@@ -74,7 +74,9 @@ def main():
     # 4. UNIT GATE (optional) ---------------------------------------------
     gate_sh = ROOT / "scripts" / "unit_gate.sh"
     if gate_sh.exists():
-        rc, out, err = run(["bash", str(gate_sh)])
+        # cwd=ROOT; pass a POSIX relative path so Git-Bash on Windows doesn't
+        # eat the backslashes of a native str(Path).
+        rc, out, err = run(["bash", "scripts/unit_gate.sh"])
         gate = last_line(out) or last_line(err) or "(no output)"
         if rc != 0:
             flags.append("UNIT GATE failed")
