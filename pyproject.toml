@@ -1,0 +1,35 @@
+[project]
+name = "grounded-hw-llm"
+version = "0.0.0"
+description = "Phase 0 scaffold: reproducible monorepo for rtlforge/ and specguard/ (config, experiment logging, eval harness)."
+readme = "README.md"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "pydantic>=2,<3",
+    "pydantic-settings>=2,<3",
+    "pyyaml>=6,<7",
+    "wandb>=0.17,<1",
+    "rich>=13,<15",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8,<9",
+    "ruff>=0.6,<1",
+]
+
+# Not an installable package: source lives at the repo root, importable via the pythonpath below.
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["common", "eval_harness", "rtlforge", "specguard"]
