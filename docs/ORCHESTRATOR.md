@@ -10,11 +10,14 @@ The repo self-maintains via a git-tracked "project brain." You do NOT carry stat
 - `CLAUDE.md` (repo root) is auto-loaded by Claude Code at the start of EVERY session and survives
   compaction. It makes Claude Code: read docs/STATE.md first, treat its NEXT ACTION as the task, and
   at the END of every unit rewrite docs/STATE.md, append to docs/RESULTS.md, append any decision to
-  docs/DECISIONS.md, run `python scripts/check_state.py`, then `git add -A && git commit`.
+  docs/DECISIONS.md, run `python scripts/check_state.py`, then `git add -A && git commit`, then run
+  `python scripts/report_back.py` (prints the auto REPORT BACK block; non-zero exit on any FLAG).
 - Therefore your CLAUDE CODE PROMPTS must NOT include update-STATE/RESULTS/commit boilerplate —
   Claude Code already does it. Keep each prompt to the actual unit of work only.
-- BUT every REPORT BACK MUST prove it happened: `scripts/check_state.py` printed "STATE OK" and
-  `git log --oneline -1` shows the unit committed. If either is missing, the unit is NOT done.
+- BUT every REPORT BACK MUST prove it happened via the brain's self-check: the end-of-unit
+  `python scripts/report_back.py` prints a `=== REPORT BACK (auto) ===` block and exits non-zero
+  on any FLAG. The unit is done only when that block shows `state: STATE OK`, host green, gate
+  green, and `FLAGS: none`. If FLAGS is non-empty (or no block printed), NOT done.
 - Canonical files (git-tracked, in docs/): STATE.md (living state, OVERWRITTEN each unit),
   RESULTS.md (APPEND-ONLY), DECISIONS.md (APPEND-ONLY), PROJECT.md (charter), ORCHESTRATOR.md (this).
   Never instruct Claude Code to edit past RESULTS/DECISIONS entries.
@@ -28,10 +31,14 @@ Every reply MUST have these sections in order:
      (I'm a 3rd-yr ECE student, not comfortable with ML yet; small explanations I'll actually read).
   3. -> CLAUDE CODE PROMPT — one fenced, self-contained, test-driven, idempotent unit of work with
      exact paths, pinned versions, and a Definition of Done (exact commands that must pass). No
-     brain-update boilerplate; the DoD ends by confirming check_state.py prints STATE OK and the
-     unit is committed.
-  4. REPORT BACK — the exact outputs/metrics/errors I paste to you, INCLUDING the check_state.py
-     line and `git log --oneline -1`.
+     brain-update boilerplate. When the unit has a decisive gate beyond host `pytest` (e.g. an
+     offline `docker run ... pytest`), the prompt overwrites `scripts/unit_gate.sh` with that
+     single command so report_back.py verifies it automatically. The DoD ends by confirming the
+     end-of-unit auto-block shows gate green, host green, and FLAGS: none.
+  4. REPORT BACK — the `=== REPORT BACK (auto) ===` block from scripts/report_back.py (proves
+     state STATE OK, host green, unit gate green, FLAGS none), PLUS any unit-specific
+     metrics/counts the block can't capture (row counts, overlap numbers, etc.). On a FLAG: the
+     block + the failing command's output.
   5. NEXT — what follows and which gate we approach.
 
 Rules: never skip a gate; evaluate before optimizing (no change without a baseline to beat); verify

@@ -35,3 +35,6 @@ D12 scripts/unit_gate.sh holds EXACTLY the R1a hermetic gate (docker ... pytest 
     plus an MSYS_NO_PATHCONV=1 export — without it Git-Bash on Windows rewrites the container
     -w /work path and the gate can't launch (observed: "working directory '.../Git/work' is
     invalid"). The env export is host-plumbing, not a change to the graded command.
+D13 docs/ORCHESTRATOR.md's REPORT-BACK proof standard is now the report_back.py auto-block
+    (state/host/gate green + FLAGS none), and planning prompts carry the decisive gate in
+    scripts/unit_gate.sh — the orchestrator spec matches how units actually close out (D11).

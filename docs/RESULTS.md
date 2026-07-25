@@ -63,3 +63,12 @@ tests/eval/`), with an MSYS_NO_PATHCONV guard so Git-Bash on Windows doesn't man
 Re-verified everything green: unit_gate.sh -> 175 passed in ~14s, exit 0; host `pytest -q
 tests/eval/` -> 8 passed, 167 skipped, 0 failed; check_state.py -> STATE OK. No harness/task
 changes; R1a deliverables unchanged. Phase/gates already correct (R1a DONE, R1b next).
+
+## 2026-07-26 — Orchestrator convention sync (doc-only) — PASS
+Taught docs/ORCHESTRATOR.md the self-verifying brain: REPORT-BACK proof is now the
+`=== REPORT BACK (auto) ===` block from scripts/report_back.py (state STATE OK + host green +
+gate green + FLAGS none) instead of a hand-pasted check_state line + git log; CLAUDE.md
+end-of-unit description now names report_back.py; the CLAUDE CODE PROMPT section tells prompts
+to overwrite scripts/unit_gate.sh with the unit's decisive gate. 4 surgical edits, no gate/STATE
+changes. DoD: grep report_back.py / unit_gate.sh / "REPORT BACK (auto)" in ORCHESTRATOR.md all
+hit; STATE.md Phase/NEXT unchanged (R1 bake-off / R1b); check_state.py -> STATE OK.
