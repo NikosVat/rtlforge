@@ -1,4 +1,8 @@
 # STATE — grounded-hw-llm   (paste THIS file to resume the planning chat)
+SYSTEM: repo self-maintains via CLAUDE.md (Claude Code auto-loads it every session) -> it reads this
+file, does the work, then rewrites this file + appends docs/RESULTS.md + docs/DECISIONS.md and commits.
+Resume PLANNING: paste this file + docs/ORCHESTRATOR.md. Resume CLAUDE CODE: just open it in the repo.
+Consistency guard: scripts/check_state.py.
 Updated: 2026-07-25
 Phase: RTLForge R0 (hermetic verifier)
 
