@@ -54,3 +54,12 @@ gate). Existing STATE/RESULTS/DECISIONS/check_state/commit steps unchanged.
 
 Notes: stdout reconfigured to UTF-8 so the FLAG glyph can't crash a cp1252 console; pytest is
 run via uv because host python lacks project deps (pydantic_settings). check_state.py -> STATE OK.
+
+## 2026-07-26 — R1a gap-fill: decisive gate wired into scripts/unit_gate.sh — PASS
+DoD Step 5 was unmet: R1a shipped without scripts/unit_gate.sh, so report_back.py logged the
+gate as "(none)" instead of verifying it. Added scripts/unit_gate.sh = the hermetic offline
+gate (`docker run --rm --network none -v "$PWD":/work -w /work rtlforge-verifier:r0 pytest -q
+tests/eval/`), with an MSYS_NO_PATHCONV guard so Git-Bash on Windows doesn't mangle -w /work.
+Re-verified everything green: unit_gate.sh -> 175 passed in ~14s, exit 0; host `pytest -q
+tests/eval/` -> 8 passed, 167 skipped, 0 failed; check_state.py -> STATE OK. No harness/task
+changes; R1a deliverables unchanged. Phase/gates already correct (R1a DONE, R1b next).

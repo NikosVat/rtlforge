@@ -31,3 +31,7 @@ D11 End-of-unit REPORT BACK (scripts/report_back.py) is print-only and exits non
     through `uv run` (project venv has the deps; host interpreter does not). The per-unit decisive
     gate is carried in scripts/unit_gate.sh (overwritten each unit), not hard-coded, so the same
     checker works across phases. Rejected: baking a fixed docker command into the checker.
+D12 scripts/unit_gate.sh holds EXACTLY the R1a hermetic gate (docker ... pytest -q tests/eval/)
+    plus an MSYS_NO_PATHCONV=1 export — without it Git-Bash on Windows rewrites the container
+    -w /work path and the gate can't launch (observed: "working directory '.../Git/work' is
+    invalid"). The env export is host-plumbing, not a change to the graded command.
