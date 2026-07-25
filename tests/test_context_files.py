@@ -1,0 +1,18 @@
+from common.paths import REPO_ROOT
+
+
+def test_context_files_exist():
+    for rel in ("STATE.md", "docs/PROJECT.md", "docs/DECISIONS.md", "docs/RESUME.md"):
+        assert (REPO_ROOT / rel).is_file(), rel
+
+
+def test_state_headers_present():
+    text = (REPO_ROOT / "STATE.md").read_text(encoding="utf-8")
+    for header in ("## Position", "## Gate status", "## NEXT ACTION"):
+        assert header in text, header
+
+
+def test_state_is_compact():
+    lines = (REPO_ROOT / "STATE.md").read_text(encoding="utf-8").splitlines()
+    non_empty = [ln for ln in lines if ln.strip()]
+    assert len(non_empty) <= 60, len(non_empty)
