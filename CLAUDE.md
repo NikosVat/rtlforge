@@ -20,6 +20,12 @@
 3. If a decision was made, append it to `docs/DECISIONS.md`.
 4. Run `python scripts/check_state.py` — it MUST print "STATE OK".
 5. `git add -A && git commit -m "<phase>: <what changed>"`. Git is the durability guarantee.
+6. After committing, run `python scripts/report_back.py` and show its block as the FINAL output
+   of the session. If it exits non-zero, put a line `⚠ ACTION NEEDED — see FLAGS above` right
+   below the block.
+7. When a unit's Definition of Done has a key gate command (e.g. an offline
+   `docker run ... pytest`), overwrite `scripts/unit_gate.sh` with that single command so
+   report_back.py verifies it automatically. Keep it to the one decisive gate.
 
 ## Invariants (never violate)
 - Never skip a gate. Evaluate before optimizing — no change without a baseline to beat.

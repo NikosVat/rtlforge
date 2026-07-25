@@ -26,3 +26,8 @@ D9  Prob099_m2014_q6c EXCLUDED (155 not 156): upstream ref/test port mismatch (Y
 D10 Held-out testbenches use the R0 sentinel protocol RTLFORGE_PASS/RTLFORGE_FAIL (not the
     TEST_PASSED/FAILED named in the R1a brief and D6) — reused the real tokens from
     rtlforge/verifier/core.py rather than introducing a second, conflicting protocol.
+D11 End-of-unit REPORT BACK (scripts/report_back.py) is print-only and exits non-zero on FLAGS,
+    so a unit cannot close green while STATE/host tests/the decisive gate are red. Host tests run
+    through `uv run` (project venv has the deps; host interpreter does not). The per-unit decisive
+    gate is carried in scripts/unit_gate.sh (overwritten each unit), not hard-coded, so the same
+    checker works across phases. Rejected: baking a fixed docker command into the checker.

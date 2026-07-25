@@ -3,7 +3,7 @@ SYSTEM: repo self-maintains via CLAUDE.md (Claude Code auto-loads it every sessi
 file, does the work, then rewrites this file + appends docs/RESULTS.md + docs/DECISIONS.md and commits.
 Resume PLANNING: paste this file + docs/ORCHESTRATOR.md. Resume CLAUDE CODE: just open it in the repo.
 Consistency guard: scripts/check_state.py.
-Updated: 2026-07-25
+Updated: 2026-07-26
 Phase: RTLForge R1 (baseline bake-off)   (R1a harness DONE, R1b bake-off next)
 
 ## Gates

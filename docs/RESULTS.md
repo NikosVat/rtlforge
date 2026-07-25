@@ -43,3 +43,14 @@ Commands + numbers:
 - Contamination: max 8-gram overlap(held_out, public) = 0.0698 < 0.15 threshold.
 
 Gate result: R1a DONE. Next: R1b baseline bake-off (model inference) using this harness.
+
+## 2026-07-26 — Brain upgrade: self-verifying REPORT BACK — PASS
+Added `scripts/report_back.py` (print-only) that runs the universal close-out checks and prints
+one compact block, exiting non-zero on any FLAG. Checks: STATE (check_state.py), COMMIT/TREE
+(git), HOST (`uv run --frozen pytest -q`; exit 5 = no-tests note, not a flag), and an optional
+`scripts/unit_gate.sh` (absent -> "(none)"). Wired into CLAUDE.md end-of-unit routine as steps
+6-7 (report_back is the FINAL session output; overwrite unit_gate.sh with the unit's decisive
+gate). Existing STATE/RESULTS/DECISIONS/check_state/commit steps unchanged.
+
+Notes: stdout reconfigured to UTF-8 so the FLAG glyph can't crash a cp1252 console; pytest is
+run via uv because host python lacks project deps (pydantic_settings). check_state.py -> STATE OK.
