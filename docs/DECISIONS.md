@@ -38,3 +38,11 @@ D12 scripts/unit_gate.sh holds EXACTLY the R1a hermetic gate (docker ... pytest 
 D13 docs/ORCHESTRATOR.md's REPORT-BACK proof standard is now the report_back.py auto-block
     (state/host/gate green + FLAGS none), and planning prompts carry the decisive gate in
     scripts/unit_gate.sh — the orchestrator spec matches how units actually close out (D11).
+D14 R1b splits the "bake-off" into a built+tested RUNNER (this unit, CPU-only, stub-proven) and
+    the actual RUN on Kaggle dual-T4 (R1c). Rationale: the gen->grade->leaderboard pipeline is
+    the risky wiring and is fully verifiable offline with an injected generate_fn returning each
+    problem's own reference; model inference adds nothing to that proof and needs a GPU. Model
+    calling is behind a lazy `import vllm` inside build_vllm_generate_fn so the whole suite runs
+    with no vllm/torch/network. No model variant is chosen yet — that decision lands in R1c after
+    real per-variant scores. Rejected: downloading weights now to run one bake-off unit (wastes
+    the free Kaggle GPU budget and blocks CPU-only CI).

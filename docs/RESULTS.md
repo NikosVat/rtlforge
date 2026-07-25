@@ -72,3 +72,21 @@ end-of-unit description now names report_back.py; the CLAUDE CODE PROMPT section
 to overwrite scripts/unit_gate.sh with the unit's decisive gate. 4 surgical edits, no gate/STATE
 changes. DoD: grep report_back.py / unit_gate.sh / "REPORT BACK (auto)" in ORCHESTRATOR.md all
 hit; STATE.md Phase/NEXT unchanged (R1 bake-off / R1b); check_state.py -> STATE OK.
+
+## 2026-07-26 — R1b: bake-off runner built + pipeline-proven on stub — PASS
+Built bake/ (the R1 baseline bake-off runner) with NO model download and NO GPU: models.py
+(pinned Qwen2.5-Coder 1.5B/3B/7B ids + DTYPE="float16" T4 constraint), prompts.py
+(build_prompt -> system+user chat msgs, extract_rtl -> last ```verilog block | ABSTAIN | malformed),
+gen.py (run_generation with an INJECTED generate_fn; build_vllm_generate_fn LAZILY imports vllm so
+tests never touch it; load_tasks tags split by filename; CLI main writes generations.jsonl),
+grade.py (grade_file -> graded.jsonl + summary.json with metrics split public vs held_out via
+eval.harness), leaderboard.py (build_leaderboard -> rows + gap=public-held, flags gap>0.15 as
+contamination). Tests tests/bake/ (prompts, grade_stub reusing the iverilog/yosys skip guard,
+leaderboard). The stub feeds each problem its OWN reference and asserts held_out pass@1==coverage==1.0
+and public pass@1==1.0 over 3 — proving gen->grade->summary end-to-end with no model.
+DoD: `python -c "import bake.gen"` OK with no vllm/torch in sys.modules; host `pytest -q tests/bake/`
+-> 7 passed, 1 skipped (grade_stub, no tools); host `pytest -q tests/eval/ tests/bake/` -> 15 passed,
+168 skipped, 0 failed; offline `scripts/unit_gate.sh` (docker --network none ... pytest tests/eval/
+tests/bake/) -> 183 passed, exit 0. scripts/unit_gate.sh now targets tests/eval/ + tests/bake/.
+check_state.py -> STATE OK. Note: tests/test_config.py fails to collect on a pre-existing missing
+dep (pydantic_settings), unrelated to this unit.

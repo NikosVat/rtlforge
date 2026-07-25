@@ -4,12 +4,12 @@ file, does the work, then rewrites this file + appends docs/RESULTS.md + docs/DE
 Resume PLANNING: paste this file + docs/ORCHESTRATOR.md. Resume CLAUDE CODE: just open it in the repo.
 Consistency guard: scripts/check_state.py.
 Updated: 2026-07-26
-Phase: RTLForge R1 (baseline bake-off)   (R1a harness DONE, R1b bake-off next)
+Phase: RTLForge R1 (baseline bake-off)   (R1a harness DONE, R1b runner DONE, R1c run next)
 
 ## Gates
 - [DONE] Phase 0 setup
 - [DONE] RTLForge R0 verifier
-- [IN_PROGRESS] RTLForge R1 baseline   (R1a eval harness + task sets done; R1b = bake-off)
+- [IN_PROGRESS] RTLForge R1 baseline   (R1a harness + R1b bake-off runner done; R1c = run it on Kaggle)
 - [pending] RTLForge R2 SFT
 - [pending] RTLForge R3 preference
 - [pending] RTLForge R4 release
@@ -29,14 +29,17 @@ Phase: RTLForge R1 (baseline bake-off)   (R1a harness DONE, R1b bake-off next)
   fixtures + a timeout path.
 
 ## NEXT ACTION
-R1b — run the baseline bake-off using the R1a harness. The eval harness + task sets are now
-built and validated (eval/harness.py grade_problem + metrics; eval/tasks/public.jsonl = 155
-VerilogEval spec-to-rtl, held_out.jsonl = 12 original probes; every reference grades clean
-offline). Next: generate RTL for each held-out problem from small DENSE Qwen-Coder variants,
-grade with grade_problem() (functional_pass / synth_clean / abstention), and record per-variant
-pass@1, overall_pass, coverage, synth_clean_rate, latch_rate.
-Exit gate: reproducible per-variant scores logged to docs/RESULTS.md; one variant chosen in
-docs/DECISIONS.md; no optimization before the baseline is recorded.
+R1c — RUN the bake-off on Kaggle dual-T4. The runner is built and pipeline-proven on a stub
+(bake/: models.py pinned Qwen ids + float16, prompts.build_prompt/extract_rtl, gen.run_generation
+with an INJECTED generate_fn + lazy build_vllm_generate_fn, grade.grade_file -> per-split
+summary.json, leaderboard.build_leaderboard with a >0.15 public-vs-held gap flag). Tests green
+host + offline docker; DoD met (no vllm/torch at import).
+Next: on Kaggle, `python -m bake.gen --model <key> --tasks eval/tasks/public.jsonl,eval/tasks/held_out.jsonl
+--out runs/<model>` for each Qwen-Coder variant (float16, greedy), then bake.grade.grade_file to
+produce summary.json, then bake.leaderboard over the three summaries.
+Exit gate: reproducible per-variant pass@1/overall/coverage/synth_clean/latch (public + held_out)
+logged to docs/RESULTS.md; one variant chosen in docs/DECISIONS.md; no optimization before the
+baseline is recorded.
 
 (Status vocab: DONE | IN_PROGRESS | NEXT | pending. Exactly one gate is IN_PROGRESS or NEXT,
  and the Phase line must name that gate.)
