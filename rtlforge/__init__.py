@@ -1,1 +1,1 @@
-"""rtlforge: placeholder package (populated in a later phase)."""
+"""RTLForge monorepo package root."""

@@ -4,12 +4,12 @@ file, does the work, then rewrites this file + appends docs/RESULTS.md + docs/DE
 Resume PLANNING: paste this file + docs/ORCHESTRATOR.md. Resume CLAUDE CODE: just open it in the repo.
 Consistency guard: scripts/check_state.py.
 Updated: 2026-07-25
-Phase: RTLForge R0 (hermetic verifier)
+Phase: RTLForge R1 (baseline bake-off)
 
 ## Gates
 - [DONE] Phase 0 setup
-- [NEXT] RTLForge R0 verifier
-- [pending] RTLForge R1 baseline
+- [DONE] RTLForge R0 verifier
+- [NEXT] RTLForge R1 baseline
 - [pending] RTLForge R2 SFT
 - [pending] RTLForge R3 preference
 - [pending] RTLForge R4 release
@@ -29,10 +29,11 @@ Phase: RTLForge R0 (hermetic verifier)
   fixtures + a timeout path.
 
 ## NEXT ACTION
-Build RTLForge R0: hermetic, network-free, hard-timeout evaluate(rtl, testbench) -> 5 signals,
-dockerized (iverilog + yosys), unit-tested on the fixture matrix.
-Exit gate: in-container `pytest rtlforge/tests/verifier/` green under `--network none`;
-host `pytest` still green (verifier tests skip when tools absent).
+Run the R1 baseline bake-off: evaluate small DENSE Qwen-Coder variants with the R0 verifier as
+the oracle (compiles/simulates/tests_passed/synthesizes; latch = penalty) on a held-out RTL task
+set, pick the base variant, and record the baseline pass rates R2 must beat.
+Exit gate: reproducible per-variant scores logged to docs/RESULTS.md; one variant chosen in
+docs/DECISIONS.md; no optimization before the baseline is recorded.
 
 (Status vocab: DONE | IN_PROGRESS | NEXT | pending. Exactly one gate is IN_PROGRESS or NEXT,
  and the Phase line must name that gate.)

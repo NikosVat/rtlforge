@@ -1,7 +1,7 @@
-.venv/
-**/__pycache__/
+.git
+__pycache__
 *.pyc
-.git/
-.env
-wandb/
-experiments/*.jsonl
+.venv
+data
+wandb
+*.vvp
