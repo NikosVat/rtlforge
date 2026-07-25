@@ -11,3 +11,5 @@ D5  Verifier signal ladder compiles<simulates<tests_passed<synthesizes, latches 
     becomes the shaped reward at R3. A design can pass tests yet be bad hardware (latch), so we
     detect that explicitly.
 D6  Testbench contract: print TEST_PASSED/TEST_FAILED then $finish; parser reads the sentinel.
+D7  R0 close-out: brain migration left stale paths in test_context_files.py; repointed to docs/
+    layout. No behavior change.
