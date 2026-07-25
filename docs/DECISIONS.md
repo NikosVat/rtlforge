@@ -13,3 +13,16 @@ D5  Verifier signal ladder compiles<simulates<tests_passed<synthesizes, latches 
 D6  Testbench contract: print TEST_PASSED/TEST_FAILED then $finish; parser reads the sentinel.
 D7  R0 close-out: brain migration left stale paths in test_context_files.py; repointed to docs/
     layout. No behavior change.
+D8  R1a task set = VerilogEval spec-to-rtl (public, 155) + 12 original held-out probes.
+    Public set vendored at a PINNED commit and committed AS normalized JSONL (offline grading);
+    the raw clone (data/) is git-ignored. Adapter embeds the golden RefModule in the testbench
+    and grades a TopModule candidate; a sentinel is injected after the upstream "Mismatches:"
+    line so the R0 verifier (RTLFORGE_PASS/FAIL) can score it. Rejected: reimplementing our own
+    testbenches for 155 problems (redundant) and grading against the upstream harness verbatim
+    (incompatible signal protocol).
+D9  Prob099_m2014_q6c EXCLUDED (155 not 156): upstream ref/test port mismatch (Y1,Y3 vs Y2,Y4),
+    ref does not compile against its own tb. Excluded with documented reason rather than
+    fabricating Y2/Y4 logic — fabricating a reference would invent data and break reproducibility.
+D10 Held-out testbenches use the R0 sentinel protocol RTLFORGE_PASS/RTLFORGE_FAIL (not the
+    TEST_PASSED/FAILED named in the R1a brief and D6) — reused the real tokens from
+    rtlforge/verifier/core.py rather than introducing a second, conflicting protocol.

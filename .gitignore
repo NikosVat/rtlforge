@@ -6,3 +6,4 @@ experiments/*.jsonl
 wandb/
 .pytest_cache/
 .ruff_cache/
+data/

@@ -17,3 +17,29 @@ Toolchain (from inside the container):
 - yosys -V    -> `Yosys 0.33 (git sha1 2584903a060)`
 
 Image: rtlforge-verifier:r0. Gate result: R0 DONE. Next: R1 baseline bake-off.
+
+## 2026-07-25 — RTLForge R1a (eval harness + task sets) — PASS
+Built and validated the offline eval harness + two task sets. No model inference in this unit.
+
+Files: eval/{harness.py, normalize.py, contamination.py, fetch_verilogeval.sh, held_out_src.py},
+eval/tasks/{public.jsonl, held_out.jsonl, held_out_refs/*.v, PROVENANCE.md, UPSTREAM_LICENSE},
+tests/eval/{test_references_pass, test_contamination, test_metrics}.py.
+
+Commands + numbers:
+- Vendored VerilogEval @ pinned SHA c498220d0a52248f8e3fdffe279075215bde2da6 (MIT, NVlabs):
+  `bash eval/fetch_verilogeval.sh && python -m eval.normalize`
+  -> public.jsonl = 155 problems, held_out.jsonl = 12 problems.
+- Adapter (RefModule oracle + TopModule candidate, sentinel injected after the upstream
+  "Mismatches:" line -> RTLFORGE_PASS/FAIL). Note: actual R0 sentinels are RTLFORGE_PASS/
+  RTLFORGE_FAIL (the R1a brief said TEST_PASSED/FAILED; reused the real ones from core.py).
+- Exclusion (1): Prob099_m2014_q6c dropped — upstream ref.sv (Y1/Y3) disagrees with its own
+  test.sv (Y2/Y4) and does not compile; documented in normalize.py::EXCLUSIONS + PROVENANCE.md
+  (156 upstream -> 155). Verified exactly this one fails; all other 155 refs pass.
+- Offline gate: `docker run --rm --network none -v "$PWD":/work -w /work rtlforge-verifier:r0
+  /venv/bin/python -m pytest -q tests/eval/` -> 175 passed in ~14s. (12 held-out refs
+  functional_pass AND synth_clean; 155 public refs functional_pass; contamination + metrics.)
+- Host: `uv run pytest -q` -> 24 passed, 175 skipped, 0 failed (reference tests skip: yosys
+  absent on host; contamination + metrics run and pass).
+- Contamination: max 8-gram overlap(held_out, public) = 0.0698 < 0.15 threshold.
+
+Gate result: R1a DONE. Next: R1b baseline bake-off (model inference) using this harness.
