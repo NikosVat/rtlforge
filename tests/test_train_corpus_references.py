@@ -8,6 +8,8 @@ verifier's own SIGKILL path.
 """
 from __future__ import annotations
 
+import shutil
+
 import pytest
 
 from eval.harness import SIGNAL_NAMES, grade_problem
@@ -15,6 +17,13 @@ from sft.train_pool import resolve_train_pool
 
 TIMEOUT_S = 10.0
 TASKS = resolve_train_pool()
+
+# Skip on a host without the EDA tools; the real run is inside rtlforge-verifier:r0.
+_MISSING = [t for t in ("iverilog", "vvp", "yosys") if shutil.which(t) is None]
+pytestmark = pytest.mark.skipif(
+    bool(_MISSING),
+    reason=f"EDA tools not on PATH: {_MISSING} (run inside the Docker container)",
+)
 
 
 @pytest.mark.parametrize("task", TASKS, ids=[t["id"] for t in TASKS])
