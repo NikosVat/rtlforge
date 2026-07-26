@@ -4,13 +4,13 @@ file, does the work, then rewrites this file + appends docs/RESULTS.md + docs/DE
 Resume PLANNING: paste this file + docs/ORCHESTRATOR.md. Resume CLAUDE CODE: just open it in the repo.
 Consistency guard: scripts/check_state.py.
 Updated: 2026-07-26
-Phase: RTLForge R1 (baseline bake-off)   (R1a harness DONE, R1b runner DONE, R1c run next)
+Phase: RTLForge R2 (SFT)   (R1 baseline DONE — base locked = qwen2.5-coder-7b)
 
 ## Gates
 - [DONE] Phase 0 setup
 - [DONE] RTLForge R0 verifier
-- [IN_PROGRESS] RTLForge R1 baseline   (R1a harness + R1b bake-off runner done; R1c = run it on Kaggle)
-- [pending] RTLForge R2 SFT
+- [DONE] RTLForge R1 baseline   (R1a harness + R1b runner + R1c graded bake-off; base = qwen2.5-coder-7b)
+- [NEXT] RTLForge R2 SFT
 - [pending] RTLForge R3 preference
 - [pending] RTLForge R4 release
 - [pending] SpecGuard S0-S4
@@ -20,7 +20,9 @@ Phase: RTLForge R1 (baseline bake-off)   (R1a harness DONE, R1b runner DONE, R1c
 - Monorepo. Laptop (RTX 3060, 6 GB VRAM) = dev + RTL verifier + SpecGuard RAG. Kaggle free
   dual-T4 (32 GB) = model training. Colab = backup.
 - Budget: $0 path. Training data self-generated + verifier-graded; no paid API required.
-- Base model: small DENSE Qwen-Coder; exact variant chosen at R1 via a baseline bake-off.
+- Base model LOCKED (R1c): qwen2.5-coder-7b (Qwen/Qwen2.5-Coder-7B-Instruct), dtype float16 on
+  T4. Won the bake-off on held-out pass@1 (1.000 vs 3b 0.917, 1.5b 0.333); no contamination
+  (public gaps all negative — public is the harder split). See bake/runs/SELECTION.md.
 - Verifier is the hard oracle. 5-signal ladder: compiles < simulates < tests_passed <
   synthesizes, and latches_inferred is a penalty.
 
@@ -29,17 +31,15 @@ Phase: RTLForge R1 (baseline bake-off)   (R1a harness DONE, R1b runner DONE, R1c
   fixtures + a timeout path.
 
 ## NEXT ACTION
-R1c — RUN the bake-off on Kaggle dual-T4. The runner is built and pipeline-proven on a stub
-(bake/: models.py pinned Qwen ids + float16, prompts.build_prompt/extract_rtl, gen.run_generation
-with an INJECTED generate_fn + lazy build_vllm_generate_fn, grade.grade_file -> per-split
-summary.json, leaderboard.build_leaderboard with a >0.15 public-vs-held gap flag). Tests green
-host + offline docker; DoD met (no vllm/torch at import).
-Next: on Kaggle, `python -m bake.gen --model <key> --tasks eval/tasks/public.jsonl,eval/tasks/held_out.jsonl
---out runs/<model>` for each Qwen-Coder variant (float16, greedy), then bake.grade.grade_file to
-produce summary.json, then bake.leaderboard over the three summaries.
-Exit gate: reproducible per-variant pass@1/overall/coverage/synth_clean/latch (public + held_out)
-logged to docs/RESULTS.md; one variant chosen in docs/DECISIONS.md; no optimization before the
-baseline is recorded.
+R2 — SFT the locked base (qwen2.5-coder-7b, float16) toward higher spec->RTL pass@1. The R1
+baseline is recorded: held-out pass@1 7b=1.000 / 3b=0.917 / 1.5b=0.333; public (155 VerilogEval)
+7b=0.381 / 3b=0.182 / 1.5b=0.200 (public is the improvement target — held-out is near-saturated
+for 7b). Verifier-graded, self-generated SFT data; no paid API. Beat the R1 baseline public
+pass@1=0.381 on held-out AND public splits, graded by the SAME offline harness (eval.harness +
+bake.grade), before any preference/RL work.
+Exit gate: SFT'd checkpoint's per-split pass@1 (graded offline in rtlforge-verifier:r0) exceeds
+the R1 baseline and is logged to docs/RESULTS.md; no optimization tricks before the SFT baseline
+is recorded.
 
 (Status vocab: DONE | IN_PROGRESS | NEXT | pending. Exactly one gate is IN_PROGRESS or NEXT,
  and the Phase line must name that gate.)

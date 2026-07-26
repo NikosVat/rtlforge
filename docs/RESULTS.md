@@ -90,3 +90,23 @@ DoD: `python -c "import bake.gen"` OK with no vllm/torch in sys.modules; host `p
 tests/bake/) -> 183 passed, exit 0. scripts/unit_gate.sh now targets tests/eval/ + tests/bake/.
 check_state.py -> STATE OK. Note: tests/test_config.py fails to collect on a pre-existing missing
 dep (pydantic_settings), unrelated to this unit.
+
+## 2026-07-26 — R1c: bake-off graded hermetically, base locked = qwen2.5-coder-7b — PASS
+Generations were produced on Kaggle dual-T4 (float16, greedy) for all 3 variants; this unit only
+GRADES + SELECTS, offline in rtlforge-verifier:r0. Extended CLIs: `python -m bake.grade --all
+bake/runs` (grade_all -> per-key graded.jsonl + summary.json, split public vs held_out),
+`python -m bake.leaderboard bake/runs` (-> bake/runs/leaderboard.md), and new `python -m
+bake.select bake/runs` (-> bake/runs/SELECTION.md, prints chosen base on last line). Precondition
+met: exactly 3 run dirs, 167 gens each (155 public + 12 held).
+Results (pass@1 public / held):
+  qwen2.5-coder-7b   0.381 / 1.000   (coverage 1.000, synth_clean 1.000, latch 0.000)
+  qwen2.5-coder-3b   0.182 / 0.917   (coverage 1.000, synth_clean 1.000, latch 0.000)
+  qwen2.5-coder-1.5b 0.200 / 0.333   (coverage 1.000, synth_clean 0.917, latch 0.000)
+Selection rule: base = argmax held-out pass@1 = 7b (1.000); nearest other (3b, 0.917) is 0.083
+behind, outside the 0.03 tie band -> no downsizing. Base = qwen2.5-coder-7b (Qwen/Qwen2.5-Coder-
+7B-Instruct). Contamination: none — all public-minus-held gaps are NEGATIVE (public is the harder
+split), so the >0.15 flag never trips.
+DoD: 3 generations.jsonl present; offline gate (docker --network none: grade --all && leaderboard
+&& select) -> writes leaderboard.md + SELECTION.md + 3 summary.json, prints "qwen2.5-coder-7b",
+exit 0; host `pytest -q tests/bake/` -> 11 passed, 1 skipped (grade_stub, no tools), 0 failed.
+scripts/unit_gate.sh now runs the grade+rank+select chain. check_state.py -> STATE OK.

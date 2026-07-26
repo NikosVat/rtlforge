@@ -1,8 +1,11 @@
 """Grade generations through the offline R0 verifier, split public vs held_out."""
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
+
+TASK_FILES = ("eval/tasks/public.jsonl", "eval/tasks/held_out.jsonl")
 
 from eval.harness import (
     coverage,
@@ -77,3 +80,34 @@ def grade_file(generations, tasks, out_dir=None, *, timeout_s: float = 10.0) -> 
             json.dump(summary, f, indent=2)
 
     return summary
+
+
+def grade_all(runs_dir, task_files=TASK_FILES) -> dict:
+    """Grade every runs_dir/<key>/generations.jsonl; write per-key graded+summary.
+
+    Returns {key: summary}. Deterministic: re-grading overwrites in place.
+    """
+    runs_dir = Path(runs_dir)
+    tasks = list(task_files)
+    out = {}
+    for key in sorted(d.name for d in runs_dir.iterdir()
+                      if (d / "generations.jsonl").exists()):
+        summary = grade_file(runs_dir / key / "generations.jsonl", tasks,
+                             out_dir=runs_dir / key)
+        out[key] = summary
+        print(f"graded {key}: "
+              f"public pass@1={summary['public']['pass_at_1']:.3f} "
+              f"held pass@1={summary['held_out']['pass_at_1']:.3f}")
+    return out
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Grade bake-off generations offline")
+    ap.add_argument("--all", dest="runs_dir", required=True,
+                    help="runs dir containing <key>/generations.jsonl")
+    args = ap.parse_args(argv)
+    grade_all(args.runs_dir)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,18 @@
+{
+  "public": {
+    "n": 155,
+    "pass_at_1": 0.2,
+    "overall_pass": 0.0064516129032258064,
+    "coverage": 0.03225806451612903,
+    "synth_clean_rate": 0.6,
+    "latch_rate": 0.2
+  },
+  "held_out": {
+    "n": 12,
+    "pass_at_1": 0.3333333333333333,
+    "overall_pass": 0.3333333333333333,
+    "coverage": 1.0,
+    "synth_clean_rate": 0.9166666666666666,
+    "latch_rate": 0.0
+  }
+}

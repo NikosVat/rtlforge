@@ -46,3 +46,12 @@ D14 R1b splits the "bake-off" into a built+tested RUNNER (this unit, CPU-only, s
     with no vllm/torch/network. No model variant is chosen yet — that decision lands in R1c after
     real per-variant scores. Rejected: downloading weights now to run one bake-off unit (wastes
     the free Kaggle GPU budget and blocks CPU-only CI).
+D15 Base model LOCKED = qwen2.5-coder-7b (Qwen/Qwen2.5-Coder-7B-Instruct), float16 on T4. R1c
+    bake-off, graded offline by the R0 verifier: held-out pass@1 7b=1.000 > 3b=0.917 > 1.5b=0.333.
+    Deterministic rule (bake/select.py): argmax held-out pass@1, with a smaller-model tie-break
+    only inside a 0.03 band — 3b is 0.083 behind, so no downsizing to a cheaper model. No
+    contamination: public-minus-held gaps are all negative (public/155 VerilogEval is harder than
+    the 12 held-out probes), so the >0.15 flag never fires. Rationale: pick the strongest base the
+    free Kaggle T4 budget can still SFT; 7b fits float16 on dual-T4. Rejected: defaulting to 1.5b/3b
+    for cheaper training — they lose >0.08 held-out pass@1 with no contamination reason to prefer
+    them. Evidence: bake/runs/SELECTION.md + leaderboard.md (regenerable via the R1c gate).
