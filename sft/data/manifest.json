@@ -1,0 +1,27 @@
+{
+  "base_model_id": "Qwen/Qwen2.5-Coder-7B-Instruct",
+  "base_model_sha": "c03e6d358207e414f1eca0bb1891e29f1db0e242",
+  "drop_histogram": {
+    "duplicate": 420,
+    "extract_fail": 0,
+    "latch_inferred": 0,
+    "verify_negative": 359
+  },
+  "kept_count": 501,
+  "per_category_kept": {
+    "arbiter_priority": 34,
+    "arithmetic": 62,
+    "combinational_gates": 70,
+    "comparators": 73,
+    "counters": 54,
+    "edge_pulse_datapath": 37,
+    "fsm": 28,
+    "mux_decoder_encoder": 104,
+    "regfile_mem": 35,
+    "shift_registers": 4
+  },
+  "raw_row_count": 1280,
+  "raw_sha256": "7f189028f8cc1dbbdbb0673486873520a1a84bbcbaa24fee777e62c848a496d3",
+  "samples_per_task": 16,
+  "verifier_image": "rtlforge-verifier:r0"
+}

@@ -4,13 +4,13 @@ file, does the work, then rewrites this file + appends docs/RESULTS.md + docs/DE
 Resume PLANNING: paste this file + docs/ORCHESTRATOR.md. Resume CLAUDE CODE: just open it in the repo.
 Consistency guard: scripts/check_state.py.
 Updated: 2026-07-26
-Phase: RTLForge R2 (SFT)   (R2a data pipeline + R2b sampler + R2c training corpus DONE — SFT run next)
+Phase: RTLForge R2 (SFT)   (R2a pipeline + R2b sampler + R2c corpus + R2d GRADED CORPUS DONE — SFT run next)
 
 ## Gates
 - [DONE] Phase 0 setup
 - [DONE] RTLForge R0 verifier
 - [DONE] RTLForge R1 baseline   (R1a harness + R1b runner + R1c graded bake-off; base = qwen2.5-coder-7b)
-- [IN_PROGRESS] RTLForge R2 SFT   (R2a build_dataset + R2b sampler/guard + R2c corpus DONE, gates green; SFT run next)
+- [IN_PROGRESS] RTLForge R2 SFT   (R2a build_dataset + R2b sampler + R2c corpus + R2d graded corpus DONE, gates green; SFT training run next)
 - [pending] RTLForge R3 preference
 - [pending] RTLForge R4 release
 - [pending] SpecGuard S0-S4
@@ -31,16 +31,22 @@ Phase: RTLForge R2 (SFT)   (R2a data pipeline + R2b sampler + R2c training corpu
   fixtures + a timeout path.
 
 ## NEXT ACTION
-SFT RUN — the training pool now exists. eval/tasks/train.jsonl holds 80 authored spec->RTL tasks
-(10 categories, each >=6), disjoint from held-out(12)+public(155) by id + 8-gram overlap 0, and
-EVERY reference is verifier-positive (full ladder, no latch) under rtlforge-verifier:r0. Next: run
-sft/kaggle_sample.py on Kaggle dual-T4 (n=16) over resolve_train_pool() to emit
-artifacts/sft/raw_completions.jsonl, pipe through sft.build_dataset under rtlforge-verifier:r0 to
-produce sft/data/train.jsonl + manifest (verifier-graded, overlap-guarded), then SFT the locked base.
-R2c is DONE: eval/tasks/train.jsonl (authored via a scratchpad generator; jsonl committed as source
-of truth), tests/test_train_corpus.py (host, 6 pass: size/categories/schema/render/ids/disjoint),
-tests/test_train_corpus_references.py (docker: 80 pass — every reference verifier-positive),
-scripts/unit_gate.sh runs the reference gate offline.
+SFT TRAINING RUN — the verifier-graded corpus now exists: sft/data/train.jsonl (501 kept
+spec->RTL examples, flat schema {task_id, category, prompt, completion=extracted RTL, source=
+"self-sft-r2", base_model_sha, verifier="r0"}) + sft/data/manifest.json, all 10 categories covered,
+disjoint from held-out(12)+public(155) by id + 8-gram overlap 0. Next: LoRA/full SFT the locked base
+(qwen2.5-coder-7b, float16) on train.jsonl on Kaggle dual-T4, then grade the checkpoint's per-split
+pass@1 offline in rtlforge-verifier:r0 (eval.harness + bake.grade) and beat the R1 baseline (public
+pass@1=0.381) on BOTH splits before any preference/RL work.
+R2d is DONE: sft/build_corpus.py INVOKES sft.build_dataset.build_dataset (R2a core: grade->filter->
+dedup->contam-guard) over artifacts/sft/raw_completions.jsonl (80 tasks x 16 samples = 1280 rows,
+base Qwen2.5-Coder-7B-Instruct sha c03e6d35), storing each kept sample's EXTRACTED RTL. Drops:
+verify_negative 359, duplicate 420, extract_fail 0, latch 0 -> kept 501 (sum=1280). Gates green:
+tests/test_sft_corpus.py (host, 5 pass: schema/disjoint/manifest-consistency/coverage/idempotency),
+tests/test_sft_corpus_references.py (docker: 502 pass — every kept row re-verified full ladder, no
+latch), scripts/unit_gate.sh runs that reference gate offline.
+R2c is DONE: eval/tasks/train.jsonl (80 authored spec->RTL tasks, jsonl = source of truth),
+tests/test_train_corpus.py (host 6 pass), tests/test_train_corpus_references.py (docker 80 pass).
 R2b is DONE: sft/sample_completions.py (DI generate_fn; reuses bake.prompts render+extract with a
 runtime parity assert; greedy idx0 / nucleus idx1..n; seeds 1234+idx; float16; records full config
 + base_model_id/sha), sft/train_pool.py (resolve_train_pool re-tags split + guard_disjoint),

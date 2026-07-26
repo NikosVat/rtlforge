@@ -93,3 +93,19 @@ D18 2026-07-26 — R2b rejection-sampling generator built + validated on fixture
     framework/fixtures (YAGNI — builders live in the generator, tests stay pure-read); making train
     tasks paraphrase held-out prompts (guard_disjoint forbids it — fresh phrasing + eval-absent port
     names, cnt->count / q->qout, keep 8-gram overlap 0).
+2026-07-26 | R2d: build the graded corpus via a thin sft/build_corpus.py that INVOKES
+    sft.build_dataset.build_dataset (do not rewrite it), store each kept sample's EXTRACTED RTL as the
+    `completion`, and follow the REAL raw schema (sft.sample_completions) not the R2d brief's imagined
+    one. | The brief's raw schema (samples[]/category/gen_config/idx/decode/text) and its `--raw/
+    --verifier-image` CLI don't exist; build_dataset emits chat `messages` via --in/--heldout/--public,
+    which is not the flat schema the R2d host test asserts. So R2d wraps the gated core and reshapes
+    its output — reuse over rewrite, honesty over silently matching a wrong spec. Storing extracted RTL
+    (pure Verilog) lets the offline gate re-verify each row directly (grade_problem on RTL, as R2c does
+    for a golden reference) and makes dedup key on normalized RTL. cap=samples_per_task(16) => never
+    caps => drop histogram {extract_fail, verify_negative, latch_inferred, duplicate}+kept is
+    exhaustive over the 1280 raw rows (the manifest self-consistency invariant). Raw lives at
+    artifacts/sft/ (gitignored, local); the graded product sft/data/train.jsonl is committed. |
+    Rejected: editing build_dataset to emit the flat schema (violates "don't rewrite the R2a-gated
+    core"); storing raw_completion with fences (would need the grader to strip fences and breaks
+    dedup-on-RTL); capping at 8 (would drop passing samples and break the exhaustive-histogram
+    invariant the host test checks).

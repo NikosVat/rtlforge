@@ -199,3 +199,33 @@ state: STATE OK  host: 58 passed, 256 skipped in 4.90s  gate: 80 passed in 4.02s
 - Honesty note: Initial generation had 8-gram collisions in sequential boilerplate with held-out
   tasks. Fixed by renaming outputs (q->qout) in shift/registers and reordering ports in modcnt10.
   (Full fix set also renamed counter outputs cnt->count; see the R2c "Disjointness note" above.)
+
+## 2026-07-26 — R2d: verifier-graded, overlap-guarded SFT corpus
+Built sft/data/train.jsonl + manifest.json from the Kaggle sampling output. sft/build_corpus.py is
+the R2d entrypoint: it INVOKES sft.build_dataset.build_dataset (the R2a-gated grade->filter->dedup->
+contamination core) rather than reimplementing it, then reshapes survivors into the flat R2d row
+schema and writes the R2d manifest. Grading is the R0 verifier as hard oracle (require_synth=True,
+allow_latch=False); cap=samples_per_task(16) so nothing is ever capped and the drop histogram stays
+exhaustive. Stored `completion` = the EXTRACTED RTL (pure Verilog via bake.prompts.extract_rtl, same
+fn the R2b sampler used — asserted), so the offline gate re-verifies each row directly (as R2c grades
+a golden reference).
+Input: artifacts/sft/raw_completions.jsonl (moved from sft/; == sample_completions.ARTIFACT_PATH;
+artifacts/ is gitignored so the raw stays a local artifact, the graded product is committed).
+  raw: 80 tasks x 16 samples = 1280 rows; base=Qwen/Qwen2.5-Coder-7B-Instruct sha c03e6d35 (uniform);
+  sample_index 0 greedy, seed==1234+idx (validated). raw_sha256 7f189028.
+Commands + results:
+  docker run --rm --network=none -v "$PWD":/w -w /w rtlforge-verifier:r0 python -m sft.build_corpus
+    -> wrote 501 kept examples. drops={extract_fail 0, verify_negative 359, latch_inferred 0,
+       duplicate 420}; 0+359+0+420+501 == 1280 (exhaustive). All 10 categories kept >=1
+       (shift_registers thinnest at 4; mux_decoder_encoder 104). dropped_contaminated 0.
+  python -m pytest tests/test_sft_corpus.py -q -> 5 passed (schema, disjoint id+8-gram=0,
+    manifest self-consistency, category coverage, byte-idempotency under injected grader).
+  bash scripts/unit_gate.sh (docker --network=none rtlforge-verifier:r0) -> 502 passed in 15.75s
+    (every kept row re-verified: compiles+simulates+tests_passed+synthesizes, latches_inferred False).
+  python scripts/check_state.py -> STATE OK.
+Reconciliation note (honesty): the R2d brief described a raw schema (samples[]/category/gen_config/
+idx/decode/text) and a `python -m sft.build_dataset --raw ... --verifier-image` CLI that do NOT
+exist. Followed the REAL schema owned by sft.sample_completions (flat per-(task,sample) rows) and the
+REAL build_dataset (chat-`messages` output, --in/--heldout/--public flags), wrapping it in
+build_corpus.py to emit the flat schema the R2d host test actually asserts. Intent (verifier-graded,
+overlap-guarded corpus + host gate + decisive offline re-verify gate + idempotent) fully met.
