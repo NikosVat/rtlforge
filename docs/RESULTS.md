@@ -127,3 +127,34 @@ Fixture manifest (through the REAL verifier): raw 6, graded 6, passing 4, droppe
 dropped_latch 1, dropped_contaminated 1 (planted held-out id 'add4'), deduped_removed 1,
 kept_after_cap 2 (good_A, good_B), synth_tier_count 2, overlap_heldout 0, overlap_public 0.
 unit_gate.sh now runs the R2a selfcheck. check_state.py -> STATE OK.
+
+## 2026-07-26 — R2b: rejection-sampling generator built + proven on fixtures/smoke — PASS
+Built the sampler machinery with NO GPU and NO real training pool (empty by design until R2c).
+sft/sample_completions.py: injectable generate_fn (DI); REUSES the R1c generation path via
+`from bake.prompts import build_prompt, extract_rtl` (eval/harness.py is grading-only — the R1c
+completions in bake/runs/ were produced through bake.prompts), with a runtime assert that the
+sampler's render == build_prompt(task). Per task: sample_index 0 greedy (temp=0, top_p=1.0),
+1..n-1 nucleus (temp=0.8, top_p=0.95); base seed 1234, per-sample seed 1234+idx; max_new_tokens
+1024, dtype float16; every config value + base_model_id (Qwen/Qwen2.5-Coder-7B-Instruct) +
+base_model_sha recorded per row -> artifacts/sft/raw_completions.jsonl (git-ignored; artifacts/
+added to .gitignore). build_sampling_generate_fn lazily imports vllm (host/tests never load it),
+mirroring bake.gen's model-load (float16) with tensor_parallel_size=2, adding per-call seed/temp/
+top_p. sft/train_pool.py: resolve_train_pool re-tags split="train" and raises EmptyTrainPool on the
+empty pool; guard_disjoint asserts train ∩ (heldout∪public) == ∅ by id AND reuses R2a's
+eval.contamination.max_overlap (8-gram) == 0. sft/kaggle_sample.py + sft/KAGGLE_SAMPLE.md
+(build-only, n=16, not run this unit).
+Commands + results:
+  python -m pytest tests/test_sft_sample_completions.py -q -> 9 passed (row count = n*n_tasks,
+    schema, greedy=idx0, seeds, template-parity, extraction-parity, guard-raises-on-heldout-id,
+    clean-pool-passes overlap 0, empty-pool raises EmptyTrainPool, smoke-fixture==step4 linkage).
+  python -m pytest tests/test_sft_build_dataset.py -q -> 8 passed (still green).
+  uv run --frozen pytest -q -> 52 passed, 176 skipped, 0 failed.
+  bash scripts/unit_gate.sh (docker --network none rtlforge-verifier:r0: sft.build_dataset on the
+    fixture fake completions) -> "SMOKE OK — train.smoke.jsonl rows=2 (verifier-positive, overlap 0)".
+Smoke funnel (through the REAL verifier): raw 4, graded 4, passing 2, dropped_failing 2 (the OR
+junks fail the AND tb), dropped_contaminated 0, deduped_removed 0, kept_after_cap 2, synth_tier 2,
+overlap_heldout 0, overlap_public 0. Committed: sft/data/train.smoke.jsonl (2 chat rows) +
+sft/data/train.smoke.manifest.json. Fixture note: the 2 fixture training tasks use ports
+in0/in1/out (NOT a/b/y) — the token-normalized overlap check flagged a/b/y as a near-duplicate of
+held-out `and2` (overlap 0.286), so renaming ports drives guard overlap back to 0. unit_gate.sh now
+runs the R2b smoke build. check_state.py -> STATE OK.

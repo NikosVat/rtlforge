@@ -3,7 +3,8 @@ __pycache__/
 *.pyc
 .env
 experiments/*.jsonl
+artifacts/
 wandb/
 .pytest_cache/
 .ruff_cache/
-data/
+/data/

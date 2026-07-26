@@ -66,3 +66,19 @@ D17 2026-07-26 — R2a SFT data pipeline: KEEP iff tests_passed AND (latch-free 
     determinism (sorted + sort_keys) makes outputs byte-reproducible for a hermetic gate. Rejected:
     a separate --tasks file (testbench travels with each raw record instead — smaller contract);
     reimplementing grading in sft/ (reused eval.harness via grade_adapter).
+D18 2026-07-26 — R2b rejection-sampling generator built + validated on fixtures only (no GPU, no
+    real training pool). The training corpus is EMPTY by design until R2c: sft.train_pool.
+    resolve_train_pool raises EmptyTrainPool, asserted as a negative test; no DoD step depends on a
+    non-empty real pool. Sampler REUSES the R1c generation path by importing bake.prompts.
+    build_prompt (render) + extract_rtl (extraction) — NOT eval/harness.py, which is grading-only;
+    the R1c bake completions were produced through bake.prompts. A runtime assert (render(task) ==
+    build_prompt(task)) locks the parity. Model-load parity with R1c is kept by mirroring bake.gen's
+    vllm.LLM(model, dtype=float16) construction in a lazily-imported build_sampling_generate_fn
+    (tensor_parallel_size=2 for dual-T4), extended with per-call seed/temperature/top_p so nucleus
+    samples vary. Decisive gate = pipe fixture fake completions through sft.build_dataset under
+    rtlforge-verifier:r0; a zero exit + non-empty train.smoke.jsonl proves overlap 0 + all rows
+    verifier-positive (build_dataset raises on overlap and keeps only passing rows). Rejected:
+    authoring the real training corpus here (that is R2c; safety/ponytail — don't fabricate training
+    data mid-unit); running kaggle_sample.py (needs a GPU + the corpus). Fixture ports are in0/in1/
+    out not a/b/y because the 8-gram guard (operators stripped) flagged a/b/y AND as a near-duplicate
+    of held-out `and2` (overlap 0.286) — the guard working as intended.
