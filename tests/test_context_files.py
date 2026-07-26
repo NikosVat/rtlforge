@@ -27,5 +27,5 @@ def test_state_is_compact():
 
 def test_orchestrator_contract_present():
     text = (REPO_ROOT / "docs/ORCHESTRATOR.md").read_text(encoding="utf-8")
-    for token in ("PROJECT_STATE", "CLAUDE CODE PROMPT"):
+    for token in ("CLAUDE CODE PROMPT", "REPORT BACK"):
         assert token in text, token

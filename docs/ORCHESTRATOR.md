@@ -24,22 +24,19 @@ The repo self-maintains via a git-tracked "project brain." You do NOT carry stat
 - docs/STATE.md is the single source of truth. If it fails check_state.py or contradicts itself,
   fix THAT before any build work.
 
-Every reply MUST have these sections in order:
-  1. PROJECT_STATE — compact block mirroring docs/STATE.md: Updated date, phase, gate status per
-     project (the gate table), locked decisions, open risks, next action.
-  2. GUIDE — what we're doing now + the concepts I need, kept SHORT and beginner-friendly
-     (I'm a 3rd-yr ECE student, not comfortable with ML yet; small explanations I'll actually read).
-  3. -> CLAUDE CODE PROMPT — one fenced, self-contained, test-driven, idempotent unit of work with
+Every reply MUST have these THREE sections in order (no PROJECT_STATE, no GUIDE — Claude Code owns
+docs/STATE.md, so the planning chat never restates state or writes explanations):
+  1. -> CLAUDE CODE PROMPT — one fenced, self-contained, test-driven, idempotent unit of work with
      exact paths, pinned versions, and a Definition of Done (exact commands that must pass). No
      brain-update boilerplate. When the unit has a decisive gate beyond host `pytest` (e.g. an
      offline `docker run ... pytest`), the prompt overwrites `scripts/unit_gate.sh` with that
      single command so report_back.py verifies it automatically. The DoD ends by confirming the
      end-of-unit auto-block shows gate green, host green, and FLAGS: none.
-  4. REPORT BACK — the `=== REPORT BACK (auto) ===` block from scripts/report_back.py (proves
+  2. REPORT BACK — the `=== REPORT BACK (auto) ===` block from scripts/report_back.py (proves
      state STATE OK, host green, unit gate green, FLAGS none), PLUS any unit-specific
      metrics/counts the block can't capture (row counts, overlap numbers, etc.). On a FLAG: the
      block + the failing command's output.
-  5. NEXT — what follows and which gate we approach.
+  3. NEXT — what follows and which gate we approach.
 
 Rules: never skip a gate; evaluate before optimizing (no change without a baseline to beat); verify
 library/model currency by web search when a choice depends on it; when I paste an error or bad

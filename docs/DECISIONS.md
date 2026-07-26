@@ -55,3 +55,5 @@ D15 Base model LOCKED = qwen2.5-coder-7b (Qwen/Qwen2.5-Coder-7B-Instruct), float
     free Kaggle T4 budget can still SFT; 7b fits float16 on dual-T4. Rejected: defaulting to 1.5b/3b
     for cheaper training — they lose >0.08 held-out pass@1 with no contamination reason to prefer
     them. Evidence: bake/runs/SELECTION.md + leaderboard.md (regenerable via the R1c gate).
+D16 2026-07-26 — Orchestrator reply format reduced to 3 sections (CLAUDE CODE PROMPT, REPORT
+    BACK, NEXT); PROJECT_STATE + GUIDE dropped since Claude Code owns docs/STATE.md.
