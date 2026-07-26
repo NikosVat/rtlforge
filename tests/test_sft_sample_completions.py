@@ -15,7 +15,7 @@ from bake.prompts import build_prompt, extract_rtl
 from sft.sample_completions import BASE_MODEL_ID, BASE_SEED, render, sample_completions
 from sft.train_fixtures import (GOOD_RAW, TRAIN_TASKS, make_fake_generate_fn,
                                 to_build_rows)
-from sft.train_pool import EmptyTrainPool, guard_disjoint, resolve_train_pool
+from sft.train_pool import guard_disjoint, resolve_train_pool
 
 ROOT = Path(__file__).resolve().parent.parent
 HELDOUT = ROOT / "eval" / "tasks" / "held_out.jsonl"
@@ -86,9 +86,10 @@ def test_guard_passes_clean_pool():
     guard_disjoint(TRAIN_TASKS, load_tasks(HELDOUT), load_tasks(PUBLIC))  # overlap 0, no raise
 
 
-def test_empty_real_pool_raises():
-    with pytest.raises(EmptyTrainPool):
-        resolve_train_pool()                      # eval/tasks/train.jsonl doesn't exist yet
+def test_real_pool_populated():
+    # R2c authored eval/tasks/train.jsonl, so the pool is no longer empty and
+    # resolve_train_pool returns the guarded corpus instead of raising EmptyTrainPool.
+    assert len(resolve_train_pool()) >= 80
 
 
 def test_smoke_fixture_is_step4_completions():

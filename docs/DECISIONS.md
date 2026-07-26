@@ -82,3 +82,14 @@ D18 2026-07-26 — R2b rejection-sampling generator built + validated on fixture
     data mid-unit); running kaggle_sample.py (needs a GPU + the corpus). Fixture ports are in0/in1/
     out not a/b/y because the 8-gram guard (operators stripped) flagged a/b/y AND as a near-duplicate
     of held-out `and2` (overlap 0.286) — the guard working as intended.
+2026-07-26 | R2c: author the 80-task spec->RTL training corpus as data (eval/tasks/train.jsonl) via a
+    one-shot scratchpad generator; commit ONLY the jsonl (source of truth) + pure-read tests, not the
+    generator. | Idempotent per the unit brief (authored data + pure-read tests); the verifier is the
+    correctness oracle, so references are certified by the docker gate not by a committed script.
+    Rationale for shape: combinational tasks get an exhaustive/random self-checking TB from a golden
+    Verilog expression; sequential tasks get a clocked shadow-model TB (held-out counter4 timing).
+    Categories = 10 (>=6 each) to comfortably clear the >=8-categories/>=6-each bar with margin at
+    exactly 80 tasks. | Rejected: hand-writing 80 bespoke testbenches (bug surface); a shared TB
+    framework/fixtures (YAGNI — builders live in the generator, tests stay pure-read); making train
+    tasks paraphrase held-out prompts (guard_disjoint forbids it — fresh phrasing + eval-absent port
+    names, cnt->count / q->qout, keep 8-gram overlap 0).

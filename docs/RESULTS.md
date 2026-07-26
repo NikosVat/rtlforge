@@ -158,3 +158,33 @@ sft/data/train.smoke.manifest.json. Fixture note: the 2 fixture training tasks u
 in0/in1/out (NOT a/b/y) — the token-normalized overlap check flagged a/b/y as a near-duplicate of
 held-out `and2` (overlap 0.286), so renaming ports drives guard overlap back to 0. unit_gate.sh now
 runs the R2b smoke build. check_state.py -> STATE OK.
+
+## 2026-07-26 — R2c: authored spec->RTL training corpus (80 tasks) + gates green — PASS
+Authored eval/tasks/train.jsonl: 80 FRESH spec->RTL tasks, schema-identical to the splits
+(dut_top,id,prompt,reference,testbench) plus a `category` field. Coverage: 10 categories, each >=6
+(combinational_gates 10, mux_decoder_encoder 10, arithmetic 10, comparators 10, arbiter_priority 10,
+counters 6, shift_registers 6, fsm 6, regfile_mem 6, edge_pulse_datapath 6). Every task carries a
+natural-language spec, an explicit top-module port interface, a self-checking testbench (drives
+inputs, checks expected outputs, prints RTLFORGE_PASS/RTLFORGE_FAIL + $finish), and a fully
+specified golden `reference` (no inferred latches). Combinational tasks use an exhaustive (<=16 input
+bits) or random self-checking TB built from a golden Verilog expression; sequential tasks use a
+clocked shadow-model TB (held-out counter4 timing: #5 clk, set inputs at edge+1, sample next edge).
+tests/test_train_corpus.py (host, pure-read): size>=80, >=8 categories each >=6, schema non-empty,
+build_prompt renders every task, ids unique, guard_disjoint vs BOTH splits. tests/
+test_train_corpus_references.py (docker): grade every reference via eval.harness.grade_problem ->
+rtlforge.verifier, assert full ladder true + latches_inferred False. unit_gate.sh now runs the
+reference gate in rtlforge-verifier:r0 under --network none.
+Commands + results:
+  python -c "from sft.train_pool import resolve_train_pool; print(len(resolve_train_pool()))" -> 80
+    (EmptyTrainPool no longer raised; guard_disjoint passes -> id + 8-gram overlap 0 vs held_out(12)
+    + public(155)).
+  python -m pytest tests/test_train_corpus.py -q -> 6 passed.
+  bash scripts/unit_gate.sh (docker --network none rtlforge-verifier:r0) -> 80 passed in 3.61s
+    (every reference compiles+simulates+tests_passed+synthesizes, latches_inferred False).
+  python scripts/check_state.py -> STATE OK.
+Disjointness note: the 8-gram guard (operators/underscores stripped, lowercased) initially flagged 10
+sequential tasks whose reference boilerplate `... always posedge clk if rst <port>` collided with
+held-out counter4 (`cnt`) and dff/shiftreg4 (`q`). Fix = rename output ports eval never uses
+(counters cnt->count, shift/reg q->qout) and reorder modcnt10's bare 4-bit header; overlap back to 0.
+All 80 references authored via a scratchpad generator (not committed); the jsonl is the source of
+truth and the tests are pure-read.
