@@ -1,0 +1,17 @@
+{
+  "deduped_removed": 1,
+  "dropped_contaminated": 1,
+  "dropped_failing": 1,
+  "dropped_latch": 1,
+  "graded": 6,
+  "kept_after_cap": 2,
+  "overlap_heldout": 0,
+  "overlap_public": 0,
+  "passing": 4,
+  "per_task_yield": {
+    "good_A": 1,
+    "good_B": 1
+  },
+  "raw": 6,
+  "synth_tier_count": 2
+}

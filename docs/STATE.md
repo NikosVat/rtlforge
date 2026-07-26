@@ -4,13 +4,13 @@ file, does the work, then rewrites this file + appends docs/RESULTS.md + docs/DE
 Resume PLANNING: paste this file + docs/ORCHESTRATOR.md. Resume CLAUDE CODE: just open it in the repo.
 Consistency guard: scripts/check_state.py.
 Updated: 2026-07-26
-Phase: RTLForge R2 (SFT)   (R1 baseline DONE — base locked = qwen2.5-coder-7b)
+Phase: RTLForge R2 (SFT)   (R2a SFT data pipeline DONE — base locked = qwen2.5-coder-7b)
 
 ## Gates
 - [DONE] Phase 0 setup
 - [DONE] RTLForge R0 verifier
 - [DONE] RTLForge R1 baseline   (R1a harness + R1b runner + R1c graded bake-off; base = qwen2.5-coder-7b)
-- [NEXT] RTLForge R2 SFT
+- [IN_PROGRESS] RTLForge R2 SFT   (R2a data pipeline DONE — sft/build_dataset.py + fixture gate green)
 - [pending] RTLForge R3 preference
 - [pending] RTLForge R4 release
 - [pending] SpecGuard S0-S4
@@ -31,6 +31,13 @@ Phase: RTLForge R2 (SFT)   (R1 baseline DONE — base locked = qwen2.5-coder-7b)
   fixtures + a timeout path.
 
 ## NEXT ACTION
+R2b — sample completions from the locked base for self-generated training tasks (NOT the
+heldout/public eval tasks), then run them through sft/build_dataset.py to produce the real
+train.jsonl + manifest. Then SFT. R2a is DONE: the pipeline (grade->filter->contam-exclude->
+dedup->cap->chat-format) is built, host-tested (tests/test_sft_build_dataset.py, 8 pass) and
+proven end-to-end on R0 fixtures through the real offline verifier (scripts/unit_gate.sh green,
+overlap 0). Below is the standing R2 objective.
+
 R2 — SFT the locked base (qwen2.5-coder-7b, float16) toward higher spec->RTL pass@1. The R1
 baseline is recorded: held-out pass@1 7b=1.000 / 3b=0.917 / 1.5b=0.333; public (155 VerilogEval)
 7b=0.381 / 3b=0.182 / 1.5b=0.200 (public is the improvement target — held-out is near-saturated

@@ -57,3 +57,12 @@ D15 Base model LOCKED = qwen2.5-coder-7b (Qwen/Qwen2.5-Coder-7B-Instruct), float
     them. Evidence: bake/runs/SELECTION.md + leaderboard.md (regenerable via the R1c gate).
 D16 2026-07-26 — Orchestrator reply format reduced to 3 sections (CLAUDE CODE PROMPT, REPORT
     BACK, NEXT); PROJECT_STATE + GUIDE dropped since Claude Code owns docs/STATE.md.
+D17 2026-07-26 — R2a SFT data pipeline: KEEP iff tests_passed AND (latch-free unless
+    --allow-latch) AND (synth unless --require-synth off); contamination drops any record whose
+    task_id OR normalized-prompt-hash (lowercase+collapse-ws+sha256) is in heldout∪public, with a
+    hard post-build assert overlap==0. Dedup on (task_id, ws-normalized completion); cap per task
+    ranked synth-first, shortest, sha256 tie-break; chat format {system(canonical),user,assistant}.
+    Rationale: verifier is the only trusted label; contamination guard protects the R1 eval splits;
+    determinism (sorted + sort_keys) makes outputs byte-reproducible for a hermetic gate. Rejected:
+    a separate --tasks file (testbench travels with each raw record instead — smaller contract);
+    reimplementing grading in sft/ (reused eval.harness via grade_adapter).

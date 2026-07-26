@@ -110,3 +110,20 @@ DoD: 3 generations.jsonl present; offline gate (docker --network none: grade --a
 && select) -> writes leaderboard.md + SELECTION.md + 3 summary.json, prints "qwen2.5-coder-7b",
 exit 0; host `pytest -q tests/bake/` -> 11 passed, 1 skipped (grade_stub, no tools), 0 failed.
 scripts/unit_gate.sh now runs the grade+rank+select chain. check_state.py -> STATE OK.
+
+## 2026-07-26 — R2a: SFT data pipeline built + proven on R0 fixtures — PASS
+Built sft/build_dataset.py (grade -> filter -> contamination-exclude -> dedup -> cap ->
+chat-format + manifest) and sft/grade_adapter.py (thin wrapper over eval.harness.grade_problem;
+reuses the R0 verifier, no duplicated grading). Grading is injectable so host tests need no
+docker; the real offline verifier is exercised by the fixture gate. Fixtures reuse existing R0
+RTL only (tests/verifier/fixtures/*) — no new Verilog authored.
+Commands + results:
+  python -m pytest tests/test_sft_build_dataset.py -q   -> 8 passed (filter/latch/require-synth/
+    dedup/contamination/cap-ranking/idempotency/chat-schema, all injected-grade).
+  bash scripts/unit_gate.sh (docker --network none, python -m sft.build_dataset --selfcheck
+    --heldout eval/tasks/held_out.jsonl --public eval/tasks/public.jsonl --timeout 10)
+    -> "SELFCHECK OK — fixtures == goldens; overlap 0", exit 0.
+Fixture manifest (through the REAL verifier): raw 6, graded 6, passing 4, dropped_failing 1,
+dropped_latch 1, dropped_contaminated 1 (planted held-out id 'add4'), deduped_removed 1,
+kept_after_cap 2 (good_A, good_B), synth_tier_count 2, overlap_heldout 0, overlap_public 0.
+unit_gate.sh now runs the R2a selfcheck. check_state.py -> STATE OK.
