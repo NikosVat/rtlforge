@@ -1,6 +1,11 @@
 # RTLForge R2e — laptop smoke config: tiny model, same fp16+sdpa+nf4 path.
 # num_train_epochs is unused by the smoke gate (the test injects max_steps=2).
 base_model: Qwen/Qwen2.5-Coder-0.5B-Instruct
+load_in_4bit: false
+device: cpu
+torch_dtype: float32
+attn_implementation: eager
+max_steps: 2
 seed: 3407
 lora_r: 16
 lora_alpha: 32
@@ -14,7 +19,7 @@ lr_scheduler_type: cosine
 warmup_ratio: 0.03
 weight_decay: 0.0
 max_length: 512
-optim: paged_adamw_8bit
+optim: adamw_torch    # CPU smoke: no bitsandbytes (paged_adamw_8bit is the T4 optim)
 logging_steps: 1
 packing: false
 completion_only_loss: true

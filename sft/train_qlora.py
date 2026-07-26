@@ -37,7 +37,7 @@ from transformers import (
 from trl import SFTConfig, SFTTrainer
 
 # R1 parity source — reuse, never reinvent.
-from bake.prompts import build_prompt, extract_rtl
+from bake.prompts import build_prompt, extract_rtl, wrap_rtl
 
 
 def load_cfg(path) -> dict:
@@ -68,31 +68,41 @@ def build_prompt_str(tokenizer, rec: dict) -> str:
     )
 
 
-def _fenced(rtl: str) -> str:
-    """R1 replies were ```verilog blocks; extract_rtl parses the last one."""
-    return f"```verilog\n{rtl}\n```"
-
-
 def build_model_and_tokenizer(cfg: dict):
-    """4-bit nf4 base + kbit-prep + LoRA config. Returns (model, tokenizer, lora)."""
-    bnb = BitsAndBytesConfig(
-        load_in_4bit=True,
-        bnb_4bit_quant_type="nf4",
-        bnb_4bit_use_double_quant=True,
-        bnb_4bit_compute_dtype=torch.float16,  # T4: fp16, NEVER bf16
-    )
-    model = AutoModelForCausalLM.from_pretrained(
-        cfg["base_model"],
-        quantization_config=bnb,
-        attn_implementation="sdpa",  # T4: sdpa, NEVER flash_attention_2
-        device_map={"": 0},
-        use_cache=False,
-    )
-    model = prepare_model_for_kbit_training(
-        model,
-        use_gradient_checkpointing=True,
-        gradient_checkpointing_kwargs={"use_reentrant": False},
-    )
+    """Load base + tokenizer + LoRA config, honoring cfg knobs.
+
+    4-bit nf4 + device_map + kbit-prep when cfg['load_in_4bit'] (the T4 path);
+    otherwise a plain fp32/fp16 load on cfg['device'] (the CPU smoke path). LoRA
+    is attached the same way in both branches.
+    """
+    dtype = getattr(torch, cfg.get("torch_dtype", "float16"))
+    attn = cfg.get("attn_implementation", "sdpa")
+    if cfg.get("load_in_4bit"):
+        bnb = BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_quant_type="nf4",
+            bnb_4bit_use_double_quant=True,
+            bnb_4bit_compute_dtype=torch.float16,  # T4: fp16, NEVER bf16
+        )
+        model = AutoModelForCausalLM.from_pretrained(
+            cfg["base_model"],
+            quantization_config=bnb,
+            attn_implementation=attn,  # T4: sdpa, NEVER flash_attention_2
+            device_map={"": 0},
+            use_cache=False,
+        )
+        model = prepare_model_for_kbit_training(
+            model,
+            use_gradient_checkpointing=True,
+            gradient_checkpointing_kwargs={"use_reentrant": False},
+        )
+    else:
+        model = AutoModelForCausalLM.from_pretrained(
+            cfg["base_model"],
+            torch_dtype=dtype,
+            attn_implementation=attn,  # smoke: eager (no sdpa/flash needed on CPU)
+            use_cache=False,
+        ).to(cfg.get("device", "cpu"))
     tokenizer = AutoTokenizer.from_pretrained(cfg["base_model"])
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
@@ -111,7 +121,7 @@ def format_dataset(cfg: dict, tokenizer) -> Dataset:
     """train.jsonl -> Dataset(prompt, completion), prompt via R1 build_prompt."""
     rows = _read_jsonl(cfg["train_file"])
     prompts = [build_prompt_str(tokenizer, r) for r in rows]
-    completions = [_fenced(r["completion"]) for r in rows]
+    completions = [wrap_rtl(r["completion"]) for r in rows]  # inverse of extract_rtl
     assert prompts and completions, "empty training dataset"
     return Dataset.from_dict({"prompt": prompts, "completion": completions})
 
@@ -120,10 +130,10 @@ def train(cfg: dict) -> SFTTrainer:
     """QLoRA SFT. cfg['max_steps'] (optional) overrides epochs for the smoke run."""
     model, tokenizer, lora = build_model_and_tokenizer(cfg)
     dataset = format_dataset(cfg, tokenizer)
-    args = SFTConfig(
+    on_cuda = cfg.get("device", "cuda:0").startswith("cuda")
+    args_kwargs = dict(
         output_dir=cfg["output_dir"],
         num_train_epochs=cfg.get("num_train_epochs", 3),
-        max_steps=cfg.get("max_steps", -1),
         per_device_train_batch_size=cfg["per_device_train_batch_size"],
         gradient_accumulation_steps=cfg["gradient_accumulation_steps"],
         learning_rate=cfg["learning_rate"],
@@ -135,13 +145,18 @@ def train(cfg: dict) -> SFTTrainer:
         max_length=cfg["max_length"],
         packing=cfg["packing"],
         completion_only_loss=cfg["completion_only_loss"],  # masks prompt to -100
-        gradient_checkpointing=True,
+        gradient_checkpointing=on_cuda,  # off on CPU smoke (no memory pressure)
         gradient_checkpointing_kwargs={"use_reentrant": False},
         seed=cfg.get("seed", 3407),
-        fp16=True,  # T4-safe mixed precision, NEVER bf16
+        fp16=(on_cuda and cfg.get("torch_dtype") == "float16"),  # T4 only, NEVER bf16
+        bf16=False,          # T4 (Turing) has no bf16; also stops trl's auto-bf16 default
+        use_cpu=not on_cuda,  # CPU smoke: satisfies the bf16/gpu validation guard
         report_to="none",
         save_strategy="no",
     )
+    if "max_steps" in cfg:
+        args_kwargs["max_steps"] = cfg["max_steps"]
+    args = SFTConfig(**args_kwargs)
     trainer = SFTTrainer(model=model, args=args, train_dataset=dataset, peft_config=lora)
     trainer.train()
     trainer.save_model(cfg["output_dir"])  # PEFT adapter

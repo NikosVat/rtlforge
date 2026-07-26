@@ -129,3 +129,10 @@ D21 2026-07-26 | Train torch inherited (not pinned); lock = filtered pip freeze;
     intact. Kernel uses ONE T4 (CUDA_VISIBLE_DEVICES=0) — QLoRA of a 7B fits one; 2nd idle. gen_max_new_
     tokens is cfg-driven (smoke 64, real 1024). | Rejected: pinning torch (CUDA/version conflicts across
     laptop vs Kaggle); tensor-parallel across both T4s (unneeded for a 7B QLoRA, adds fragility).
+D22 2026-07-27 | R2e local gate = CPU logic-smoke; GPU/4-bit path smoke-tested on Kaggle. | py3.14 host
+    has no CUDA torch + bitsandbytes; a 4-bit QLoRA smoke can't run here. So the SAME pipeline runs with
+    quantization OFF (fp32/CPU/eager, 0.5B, 2 steps) validating format/parity/mask/fence/adapter/generate,
+    while the real quantized path is a SMOKE=1 kernel preflight on the T4. Code is knob-driven
+    (load_in_4bit/device/torch_dtype/attn); bf16=False always (Turing has none + stops trl auto-bf16),
+    use_cpu on CPU, adamw_torch for smoke (paged_adamw_8bit is bnb/T4-only). | Rejected: requiring a CUDA
+    host for every unit gate (blocks laptop iteration); faking green with skips (hides real breakage).

@@ -1,6 +1,10 @@
 # RTLForge R2e — the real run: QLoRA SFT of the locked base on dual-T4 Kaggle.
 # Paths below are the Kaggle input layout produced by sft/kaggle/build_and_push.sh.
 base_model: Qwen/Qwen2.5-Coder-7B-Instruct
+load_in_4bit: true
+device: cuda:0
+torch_dtype: float16
+attn_implementation: sdpa
 seed: 3407
 lora_r: 16
 lora_alpha: 32

@@ -3,15 +3,15 @@ SYSTEM: repo self-maintains via CLAUDE.md — it reads this file, does the work,
 appends docs/RESULTS.md + docs/DECISIONS.md and commits. Resume PLANNING: paste this file +
 docs/ORCHESTRATOR.md; resume CLAUDE CODE: open it in the repo. Guard: scripts/check_state.py.
 Updated: 2026-07-26
-Phase: RTLForge R2 (SFT)   (R2a-R2d DONE — R2e SFT run IN_PROGRESS: pipeline built, smoke gate pending)
+Phase: RTLForge R2 (SFT)   (R2a-R2d DONE — R2e SFT run IN_PROGRESS: pipeline + CPU logic-smoke GREEN; T4 run pending)
 
 ## Gates
 - [DONE] Phase 0 setup
 - [DONE] RTLForge R0 verifier
 - [DONE] RTLForge R1 baseline   (base = qwen2.5-coder-7b; public pass@1=0.381, held pass@1=1.000)
 - [DONE] RTLForge R2 SFT data   (R2a-R2d: 501 verifier-graded, overlap-guarded examples)
-- [IN_PROGRESS] RTLForge R2 SFT run (R2e)   (R2e-1 QLoRA pipeline+Kaggle staging BUILT; smoke gate
-  blocked on host env; R2e-2 = human-triggered 7B run + offline grade to beat public pass@1=0.381)
+- [IN_PROGRESS] RTLForge R2 SFT run (R2e)   (R2e-1 QLoRA pipeline+Kaggle staging BUILT, CPU logic-smoke
+  green 5/5; R2e-2 = human T4 SMOKE=1 preflight + 7B run + offline grade to beat public pass@1=0.381)
 - [pending] RTLForge R3 preference
 - [pending] RTLForge R4 release
 - [pending] SpecGuard S0-S4
@@ -31,17 +31,16 @@ Phase: RTLForge R2 (SFT)   (R2a-R2d DONE — R2e SFT run IN_PROGRESS: pipeline b
 - Verifier correctness gates every downstream number -> R0 tested on good AND bad fixtures + timeout.
 - Corpus category skew: shift_registers=4 vs mux_decoder_encoder=104. Watch per-category SFT gains
   when grading R2e; note only, do not fix here.
-- R2e smoke gate cannot run on THIS laptop: host python is 3.14 (PyPI torch is CPU-only) with no CUDA
-  torch to inherit, and Windows venv uses Scripts/ not bin/ (the spec's unit_gate.sh path). The gate
-  must run on a CUDA GPU host (WSL/Linux, or Kaggle). Pipeline itself is authored + py_compile-clean.
+- R2e local gate = CPU logic-smoke (quant OFF, 0.5B, 2 steps): validates format/parity/mask/fence/
+  adapter/generate on py3.14+CPU. The 4-bit/T4 path is validated on Kaggle via kernel SMOKE=1 preflight,
+  never on this laptop. trl 1.x/transformers 5.x need bf16=False + use_cpu on CPU; T4 keeps 8-bit optim.
 
 ## NEXT ACTION
-R2e-1 close-out: run `bash scripts/unit_gate.sh` on a CUDA GPU host (WSL/Linux with the laptop's
-torch, or a Kaggle scratch kernel) so the tiny-model smoke train+parity+EOS/mask asserts pass, then
-capture `pip freeze | grep -Ei 'transformers|trl|peft|accelerate|bitsandbytes|datasets'` ->
-sft/requirements-train.lock.txt and re-run sft/kaggle/build_and_push.sh to bundle the lock.
-Then R2e-2 (human): push the dataset+kernel, run the dual-T4 QLoRA on sft/data/train.jsonl, pull the
-adapter, and grade preds offline in rtlforge-verifier:r0 on held-out(12) AND public(155).
+R2e-2 (human-triggered): set the real Kaggle owner slug in sft/kaggle/*-metadata.json, PUSH=1
+bash sft/kaggle/build_and_push.sh, run the kernel with SMOKE=1 first (T4 4-bit preflight on the 0.5B),
+then the full dual-T4 QLoRA on sft/data/train.jsonl; pull the adapter + /kaggle/working/pip_freeze.txt
+(the authoritative GPU lock), and grade preds offline in rtlforge-verifier:r0 on held-out(12) AND
+public(155). (R2e-1 done: pipeline built, CPU logic-smoke green, pure-python lock captured.)
 R2 exit gate: SFT'd per-split pass@1 must exceed R1 public pass@1=0.381 on BOTH splits, logged to
 docs/RESULTS.md — no preference/RL before that SFT baseline is recorded.
 

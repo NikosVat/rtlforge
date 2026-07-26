@@ -24,6 +24,15 @@ def build_prompt(problem: dict) -> list[dict]:
     ]
 
 
+def wrap_rtl(rtl: str) -> str:
+    """Inverse of extract_rtl: fence raw RTL as the model's ```verilog reply.
+
+    Kept next to extract_rtl so the two can never drift: extract_rtl(wrap_rtl(r))
+    == r for any r without leading/trailing newlines (the corpus completions).
+    """
+    return f"```verilog\n{rtl}\n```"
+
+
 def extract_rtl(text: str) -> tuple[str | None, bool]:
     """(rtl, abstained) from a model reply.
 

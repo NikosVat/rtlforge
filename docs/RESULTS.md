@@ -263,3 +263,23 @@ DoD results:
 Parity decisions locked (see D19-D21). Blocker is environmental, not a code defect: pipeline is
 py_compile-clean and its non-GPU asserts (parity path) are wired; the decisive smoke train awaits a
 CUDA host. Paste failing pip/pytest output from that host if versions need pinning.
+
+## 2026-07-27 — RTLForge R2e-1-fix (smoke gate runnable on Windows/py3.14 CPU) — PASS
+Made the decisive gate run locally by splitting the CPU logic-smoke (quant OFF) from the T4 GPU-path
+smoke. Targeted edits only (no rewrite of 4196146).
+- bake.prompts: +wrap_rtl (exact inverse of extract_rtl); train_qlora uses it (single source of truth).
+- train_qlora.build_model_and_tokenizer branches on cfg.load_in_4bit (4bit+device_map on T4; plain
+  load .to(cfg.device) on CPU); train() sets fp16 only on cuda+float16, gradient_checkpointing only on
+  cuda, bf16=False always, use_cpu on CPU, max_steps only if present.
+- configs: +load_in_4bit/device/torch_dtype/attn_implementation; smoke = cpu/float32/eager/max_steps 2/
+  optim adamw_torch (paged_adamw_8bit needs bnb → T4 only).
+- sft/requirements-smoke.txt (CPU, no bnb, +torch); requirements-train.txt marked Kaggle-only.
+- test moved to tests/train/test_sft_smoke.py (CPU, no cuda skip); pyproject addopts --ignore=tests/train
+  keeps it out of the base 3.14 host suite. kernel.py: SMOKE=1 preflight (real 4bit path on 0.5B) +
+  always dump pip_freeze. unit_gate.sh: portable interpreter probe + Scripts|bin.
+DoD: (a) bash scripts/unit_gate.sh -> 5 passed in 214s (fence round-trip, parity 3/3, prompt masked
+-100 + single EOS, loss finite>0 + adapter reload, generate_preds well-formed) on py3.14 CPU with
+transformers 5.14.1 / trl 1.9.1 / peft 0.19.1. (b) sft/requirements-train.lock.txt captured (accelerate
+1.14.0, datasets 5.0.0, peft 0.19.1, transformers 5.14.1, trl 1.9.1; bnb+torch pinned from Kaggle in
+R2e-2). (c) metadata json OK. (d) py_compile OK. (e) build_and_push assembles+validates (lock bundled),
+no push. (f) uv run --frozen pytest -q -> 63 passed, 758 skipped, 0 failed (tests/train ignored).

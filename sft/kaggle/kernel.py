@@ -28,6 +28,37 @@ def _pip_install_lock():
                                "-r", f"{DATASET}/requirements-train.txt"])
 
 
+def _dump_pip_freeze():
+    """Always write the authoritative Kaggle env lock (bitsandbytes+torch pinned
+    here, committed in R2e-2)."""
+    with open(f"{WORKING}/pip_freeze.txt", "w", encoding="utf-8") as f:
+        subprocess.run([sys.executable, "-m", "pip", "freeze"], stdout=f, check=True)
+
+
+def _smoke_preflight(load_cfg, train, generate_preds):
+    """GPU-path validation the laptop can't provide: the REAL quantized path
+    (4-bit/cuda/fp16) on the tiny model, 2 steps + 2 preds. Cheap sanity for the
+    T4 stack before spending the 7B run."""
+    import json as _json
+    import math
+
+    cfg = load_cfg(f"{DATASET}/sft/configs/qlora_smoke.yaml")
+    cfg.update(load_in_4bit=True, device="cuda:0", torch_dtype="float16",
+               attn_implementation="sdpa", output_dir=f"{WORKING}/smoke_out")
+    trainer = train(cfg)
+    losses = [h["loss"] for h in trainer.state.log_history if "loss" in h]
+    assert losses and math.isfinite(losses[-1]) and losses[-1] > 0.0, f"bad smoke loss: {losses}"
+
+    mini = f"{WORKING}/mini_held.jsonl"
+    src = [_json.loads(l) for l in open(cfg["heldout_file"], encoding="utf-8") if l.strip()][:2]
+    with open(mini, "w", encoding="utf-8") as f:
+        for r in src:
+            f.write(_json.dumps(r) + "\n")
+    preds = generate_preds(cfg, cfg["output_dir"], mini, f"{WORKING}/preds_smoke.jsonl")
+    assert preds and all(p.get("completion") is not None for p in preds), "smoke preds empty"
+    print(f"SMOKE OK: loss={losses[-1]:.4f}, preds={len(preds)}")
+
+
 def main():
     _pip_install_lock()
     sys.path.insert(0, DATASET)  # brings sft/ + bake/ packaged in the dataset
@@ -44,6 +75,12 @@ def main():
 
     from sft.train_qlora import generate_preds, load_cfg, train
 
+    if os.environ.get("SMOKE") == "1":
+        _smoke_preflight(load_cfg, train, generate_preds)
+        _dump_pip_freeze()
+        print("R2e SMOKE pre-flight done")
+        return
+
     cfg = load_cfg(f"{DATASET}/sft/configs/qlora_t4.yaml")
     train(cfg)  # saves the PEFT adapter to cfg['output_dir']
     adapter_dir = cfg["output_dir"]
@@ -53,8 +90,7 @@ def main():
     generate_preds(cfg, adapter_dir, cfg["public_file"],
                    f"{WORKING}/preds_public.jsonl")
 
-    with open(f"{WORKING}/pip_freeze.txt", "w", encoding="utf-8") as f:
-        subprocess.run([sys.executable, "-m", "pip", "freeze"], stdout=f, check=True)
+    _dump_pip_freeze()
     print("R2e kernel done: adapter + preds_heldout.jsonl + preds_public.jsonl written")
 
 

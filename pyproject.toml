@@ -24,6 +24,9 @@ package = false
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+# tests/train needs the heavy ML stack (trl/torch); it runs only via the R2e unit
+# gate (.venv-train), never in the base 3.14 host suite.
+addopts = "--ignore=tests/train"
 
 [tool.ruff]
 line-length = 100
