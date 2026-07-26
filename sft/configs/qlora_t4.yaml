@@ -1,0 +1,25 @@
+# RTLForge R2e — the real run: QLoRA SFT of the locked base on dual-T4 Kaggle.
+# Paths below are the Kaggle input layout produced by sft/kaggle/build_and_push.sh.
+base_model: Qwen/Qwen2.5-Coder-7B-Instruct
+seed: 3407
+lora_r: 16
+lora_alpha: 32
+lora_dropout: 0.05
+lora_target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+num_train_epochs: 3
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 16
+learning_rate: 0.0002
+lr_scheduler_type: cosine
+warmup_ratio: 0.03
+weight_decay: 0.0
+max_length: 2048          # if T4 OOMs, human drops to 1536; note this in the kernel log
+optim: paged_adamw_8bit
+logging_steps: 10
+packing: false
+completion_only_loss: true
+output_dir: /kaggle/working/sft-qwen2.5-coder-7b
+# Split + train paths as packaged in the attached Kaggle dataset dir.
+train_file: /kaggle/input/rtlforge-sft-r2e/train.jsonl
+heldout_file: /kaggle/input/rtlforge-sft-r2e/held_out.jsonl
+public_file: /kaggle/input/rtlforge-sft-r2e/public.jsonl

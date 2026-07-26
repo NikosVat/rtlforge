@@ -1,0 +1,25 @@
+# RTLForge R2e — laptop smoke config: tiny model, same fp16+sdpa+nf4 path.
+# num_train_epochs is unused by the smoke gate (the test injects max_steps=2).
+base_model: Qwen/Qwen2.5-Coder-0.5B-Instruct
+seed: 3407
+lora_r: 16
+lora_alpha: 32
+lora_dropout: 0.05
+lora_target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+num_train_epochs: 1
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 16
+learning_rate: 0.0002
+lr_scheduler_type: cosine
+warmup_ratio: 0.03
+weight_decay: 0.0
+max_length: 512
+optim: paged_adamw_8bit
+logging_steps: 1
+packing: false
+completion_only_loss: true
+output_dir: sft/smoke_out
+gen_max_new_tokens: 64    # keep the smoke generate_preds fast; real run uses 1024
+train_file: sft/data/train.jsonl
+heldout_file: eval/tasks/held_out.jsonl
+public_file: eval/tasks/public.jsonl

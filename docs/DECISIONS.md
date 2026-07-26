@@ -109,3 +109,23 @@ D18 2026-07-26 — R2b rejection-sampling generator built + validated on fixture
     core"); storing raw_completion with fences (would need the grader to strip fences and breaks
     dedup-on-RTL); capping at 8 (would drop passing samples and break the exhaustive-histogram
     invariant the host test checks).
+D19 2026-07-26 | R2e prompt/parser parity via bake.prompts, not eval/harness.py. | The R1 prompt
+    builder + reply parser that produced public pass@1=0.381 live in bake.prompts.build_prompt (returns
+    chat MESSAGES, fed to vLLM llm.chat) and bake.prompts.extract_rtl (last ```verilog block); eval/
+    harness.py is grading-only and has no build_prompt. sft.train_qlora imports both from bake.prompts
+    so the SFT prompt string == tokenizer.apply_chat_template(build_prompt(problem), add_generation_
+    prompt=True) — byte-for-byte what R1 fed the model. | Rejected: reimplementing a build_prompt(str)
+    (the task's idealized signature) — would risk template drift and invalidate the pass@1 comparison;
+    re-exporting into eval/harness.py — needless edit to an R1 artifact when the real source is bake.
+D20 2026-07-26 | SFT completions are ```verilog-fenced even though train.jsonl stores raw RTL. | R1
+    replies were fenced and extract_rtl only parses fenced blocks; the corpus deliberately stores
+    UNFENCED completion (D18: fences break dedup-on-RTL). If we SFT on raw RTL the tuned model learns
+    to emit unfenced code -> extract_rtl returns (None,False) -> every eval sample fails. format_dataset
+    wraps completion in ```verilog\n...\n``` at train time; TRL appends one EOS. | Rejected: training on
+    raw RTL (silent parity break, zeros pass@1); changing the corpus to store fences (breaks D18 dedup).
+D21 2026-07-26 | Train torch inherited (not pinned); lock = filtered pip freeze; one T4. | requirements-
+    train.txt pins only the 6 HF-stack floors so we never fight the host's CUDA torch build; the lock
+    (DoD b) is `pip freeze | grep` of just those 6, so installing it on Kaggle leaves Kaggle torch
+    intact. Kernel uses ONE T4 (CUDA_VISIBLE_DEVICES=0) — QLoRA of a 7B fits one; 2nd idle. gen_max_new_
+    tokens is cfg-driven (smoke 64, real 1024). | Rejected: pinning torch (CUDA/version conflicts across
+    laptop vs Kaggle); tensor-parallel across both T4s (unneeded for a 7B QLoRA, adds fragility).

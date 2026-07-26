@@ -8,3 +8,7 @@ wandb/
 .pytest_cache/
 .ruff_cache/
 /data/
+.venv-train/
+sft/smoke_out/
+sft/kaggle/dataset/
+sft/**/checkpoint-*/

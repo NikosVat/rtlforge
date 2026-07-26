@@ -229,3 +229,37 @@ exist. Followed the REAL schema owned by sft.sample_completions (flat per-(task,
 REAL build_dataset (chat-`messages` output, --in/--heldout/--public flags), wrapping it in
 build_corpus.py to emit the flat schema the R2d host test actually asserts. Intent (verifier-graded,
 overlap-guarded corpus + host gate + decisive offline re-verify gate + idempotent) fully met.
+
+## 2026-07-26 — RTLForge R2e-1 (QLoRA SFT pipeline + Kaggle staging) — PARTIAL (smoke gate blocked on host env)
+Built the QLoRA SFT pipeline for the locked base and staged the dual-T4 Kaggle run. Did NOT train the
+7B (human-triggered next). Train/eval parity is enforced by REUSING R1's builder/parser, not reinventing.
+
+Files added:
+- sft/train_qlora.py — load_cfg / build_model_and_tokenizer (nf4+fp16+sdpa, kbit-prep, LoRA) /
+  format_dataset (prompt via bake.prompts.build_prompt + chat template; completion ```verilog-fenced) /
+  train (SFTConfig: max_length/packing/completion_only_loss, grad-ckpt use_reentrant=False, peft_config,
+  processing_class — no tokenizer= ctor arg) / generate_preds (base+adapter, greedy, max_new_tokens=1024,
+  extract_rtl -> {id,split,prompt,completion,rtl,abstained}).
+- sft/configs/qlora_t4.yaml (real run, Kaggle input paths), sft/configs/qlora_smoke.yaml (0.5B, max_len 512).
+- sft/requirements-train.txt (floors; torch NOT pinned — inherited from host).
+- sft/kaggle/kernel.py (CUDA_VISIBLE_DEVICES=0 before torch; pip lock; train->preds->pip_freeze),
+  kernel-metadata.json + dataset-metadata.json (T4 GPU + internet + attached dataset),
+  build_and_push.sh (assemble+validate; push only if PUSH=1 & creds — default NO network).
+- tests/test_sft_smoke.py (loss finite>0; adapter reloadable; prompt masked/-100 + single-EOS; PARITY:
+  format_dataset prompt == R1 build_prompt+template; generate_preds well-formed). Skips w/o CUDA+stack.
+- scripts/unit_gate.sh overwritten with the smoke-gate command; .gitignore += venv/smoke_out/dataset/ckpt.
+
+DoD results:
+- (c) json.load both kaggle metadata -> OK.
+- (d) python -m py_compile sft/train_qlora.py sft/kaggle/kernel.py -> OK.
+- (e) bash sft/kaggle/build_and_push.sh -> assembled + validated dataset dir, no push (PUSH unset). PASS.
+- (f) uv run --frozen pytest -q -> 63 passed, 759 skipped, 0 failed (smoke test skips: no CUDA/stack). PASS.
+- (a) bash scripts/unit_gate.sh -> FLAG. Windows venv creates .venv-train/Scripts/ (not bin/), so the
+  spec's `.venv-train/bin/pip` exits 127; and host python is 3.14 with only CPU torch on PyPI (no CUDA
+  torch to inherit) — QLoRA needs CUDA+bitsandbytes. The gate must run on a CUDA GPU host (WSL/Linux/Kaggle).
+- (b) sft/requirements-train.lock.txt -> NOT produced (depends on a). build_and_push.sh falls back to
+  the floors and warns until the lock exists.
+
+Parity decisions locked (see D19-D21). Blocker is environmental, not a code defect: pipeline is
+py_compile-clean and its non-GPU asserts (parity path) are wired; the decisive smoke train awaits a
+CUDA host. Paste failing pip/pytest output from that host if versions need pinning.

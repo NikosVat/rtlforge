@@ -1,0 +1,13 @@
+{
+  "id": "nbato/rtlforge-sft-r2e-train",
+  "title": "RTLForge R2e SFT (QLoRA Qwen2.5-Coder-7B, dual-T4)",
+  "code_file": "kernel.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": ["nbato/rtlforge-sft-r2e"],
+  "competition_sources": [],
+  "kernel_sources": []
+}

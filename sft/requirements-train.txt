@@ -1,0 +1,12 @@
+# Seed floors for the QLoRA SFT stack. torch is inherited from the host GPU
+# environment (laptop for the smoke gate, Kaggle for the real run) — NOT pinned
+# here, so we never fight the CUDA build already present.
+transformers>=4.56
+trl>=0.24
+peft>=0.19
+accelerate>=1.0
+datasets>=3.0
+bitsandbytes>=0.49
+sentencepiece>=0.2
+protobuf>=4
+pyyaml>=6
