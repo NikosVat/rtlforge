@@ -20,6 +20,7 @@ cp "$ROOT/eval/tasks/public.jsonl"   "$DST/public.jsonl"
 cp "$ROOT/bake/__init__.py"          "$DST/bake/__init__.py"
 cp "$ROOT/bake/prompts.py"           "$DST/bake/prompts.py"
 cp "$ROOT/sft/__init__.py"           "$DST/sft/__init__.py"
+cp "$ROOT/sft/preds_schema.py"       "$DST/sft/preds_schema.py"
 cp "$ROOT/sft/train_qlora.py"        "$DST/sft/train_qlora.py"
 cp "$ROOT/sft/configs/"*.yaml        "$DST/sft/configs/"
 cp "$ROOT/sft/requirements-train.txt" "$DST/requirements-train.txt"
@@ -39,8 +40,8 @@ cp "$KDIR/dataset-metadata.json" "$DST/dataset-metadata.json"
 # Use relative paths (cd first) so Windows-native python isn't handed a /c/ path.
 ( cd "$KDIR" && python -c "import json; json.load(open('kernel-metadata.json'))" )
 ( cd "$DST"  && python -c "import json; json.load(open('dataset-metadata.json'))" )
-for f in train.jsonl held_out.jsonl public.jsonl bake/prompts.py sft/train_qlora.py \
-         sft/configs/qlora_t4.yaml requirements-train.txt dataset-metadata.json; do
+for f in train.jsonl held_out.jsonl public.jsonl bake/prompts.py sft/preds_schema.py \
+         sft/train_qlora.py sft/configs/qlora_t4.yaml requirements-train.txt dataset-metadata.json; do
   [ -e "$DST/$f" ] || { echo "MISSING: $DST/$f"; exit 1; }
 done
 echo "assembled + validated dataset dir -> $DST"

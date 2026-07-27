@@ -136,3 +136,13 @@ D22 2026-07-27 | R2e local gate = CPU logic-smoke; GPU/4-bit path smoke-tested o
     (load_in_4bit/device/torch_dtype/attn); bf16=False always (Turing has none + stops trl auto-bf16),
     use_cpu on CPU, adamw_torch for smoke (paged_adamw_8bit is bnb/T4-only). | Rejected: requiring a CUDA
     host for every unit gate (blocks laptop iteration); faking green with skips (hides real breakage).
+D23 2026-07-27 | The Kaggle preds are ONE preds.jsonl with a single-sourced schema {id, split:"held"|
+    "public", completion}; grading is a separate offline step (sft/grade_preds.py) that re-runs
+    extract_rtl + the R0 verifier oracle. | The pull must be gradeable to a real per-split pass@1 without
+    re-running the model, and writer/grader must never drift — so the schema lives once in
+    sft/preds_schema.py, imported by both. completion is the RAW model reply (grader owns parsing), so
+    the file stays parser-agnostic and debuggable. The decisive gate is a 2-problem fixture (one passing
+    reference, one non-compiling) that MEASURES pass@1==0.5 via the real verifier — proving the number,
+    not asserting it. | Rejected: two per-split files (more join surface, drift risk); storing rtl/
+    abstained in preds (bakes the parser into the artifact, drifts from R1); reusing bake.grade (emits
+    rates, not the ladder counts this gate needs).

@@ -283,3 +283,35 @@ transformers 5.14.1 / trl 1.9.1 / peft 0.19.1. (b) sft/requirements-train.lock.t
 1.14.0, datasets 5.0.0, peft 0.19.1, transformers 5.14.1, trl 1.9.1; bnb+torch pinned from Kaggle in
 R2e-2). (c) metadata json OK. (d) py_compile OK. (e) build_and_push assembles+validates (lock bundled),
 no push. (f) uv run --frozen pytest -q -> 63 passed, 758 skipped, 0 failed (tests/train ignored).
+
+## 2026-07-27 — RTLForge R2e-2-pre (make the SFT run gradeable offline + guard the push) — PASS*
+Wired the Kaggle artifacts to a real, offline, per-split pass@1 and guarded the human push against
+schema drift. Reused the R1 parser + verifier oracle; no version changes, no new deps.
+- sft/preds_schema.py: single source of the preds row {id, split:"held"|"public", completion}; imported
+  by BOTH the writer (train_qlora) and the grader (grade_preds) so they can't drift. split_of() maps
+  held_out.jsonl->"held".
+- train_qlora.generate_preds now emits that canonical schema (dropped rtl/abstained — grader re-runs
+  extract_rtl) and takes limit/preloaded model+tokenizer; +write_all_preds() loads once and writes ONE
+  preds.jsonl over BOTH splits. kernel.py: full run -> /kaggle/working/preds.jsonl (both splits); SMOKE=1
+  now trains 0.5B a few steps AND writes preds.jsonl on 2 of EACH split (true train->adapter->preds->
+  gradeable rehearsal), split paths pointed at the dataset copies.
+- sft/grade_preds.py (CLI --preds --split held|public|both): joins preds by id to the split's eval
+  problem+testbench, runs extract_rtl then eval.harness.grade_problem (the EXISTING hermetic oracle),
+  reports per-split pass@1 + ladder counts (compiles/simulates/tests_passed/synthesizes/latches_inferred),
+  writes sft/out/grade_report.json, one line/split. No network; honors the verifier hard timeout.
+- sft/kaggle/preflight.py (+--strict): structural (train.jsonl valid JSONL, prompt+completion, every
+  completion verilog-fenceable via wrap_rtl/extract_rtl round-trip, prints row count; kernel has SMOKE +
+  writes preds.jsonl on both splits; kernel/dataset/config slugs+paths consistent) + slug guard (WARN in
+  default, hard FAIL under --strict). build_and_push.sh ships preds_schema.py; unit_gate.sh overwritten
+  with the decisive hermetic docker command.
+DoD:
+- (a) python -m pytest -q tests/test_preflight.py tests/test_grade_preds.py -> 2 passed, 1 skipped
+  (test_grade_preds skips: no EDA tools on this py3.14 host — it runs for real in the container). PASS.
+- (b) python sft/kaggle/preflight.py -> exit 0, "train.jsonl: 501 rows", all OK; --strict -> exit 0
+  (slug 'nbato' is not a placeholder). PASS. ruff + py_compile clean on all changed files.
+- (c/d) bash scripts/unit_gate.sh (docker run --network=none rtlforge-verifier:r0 pytest tests/
+  test_grade_preds.py) -> COULD NOT RUN: Docker Desktop will not start on this laptop (daemon down,
+  process exits within 25s). *Environmental blocker only* — same class as R2e-1's CUDA-host gate. The
+  fixture asserts pass@1==0.5 EXACTLY with compiles==1 & tests_passed==1 on 2 real held-out problems
+  (one reference passes, one non-compiling), measured by the real R0 verifier; run on any Docker host.
+* = host green + preflight green; the hermetic docker gate is pending a Docker host (not a code defect).

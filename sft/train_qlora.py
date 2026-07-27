@@ -19,7 +19,6 @@ T4 (compute 7.5) has neither bf16 nor flash-attn: fp16 + sdpa + nf4 only.
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import torch
 import yaml
@@ -37,7 +36,8 @@ from transformers import (
 from trl import SFTConfig, SFTTrainer
 
 # R1 parity source — reuse, never reinvent.
-from bake.prompts import build_prompt, extract_rtl, wrap_rtl
+from bake.prompts import build_prompt, wrap_rtl
+from sft import preds_schema
 
 
 def load_cfg(path) -> dict:
@@ -164,21 +164,33 @@ def train(cfg: dict) -> SFTTrainer:
     return trainer
 
 
-def generate_preds(cfg: dict, adapter_dir, split_file, out_path) -> list[dict]:
-    """Base+adapter, R1 prompts, greedy generate. Writes {id,prompt,completion,...}.
-
-    Also emits split/rtl/abstained so the offline R0 grader (bake.grade) can score
-    the file directly. rtl/abstained come from R1's extract_rtl (parity).
-    """
+def _load_for_infer(cfg: dict, adapter_dir):
+    """Base + LoRA adapter, in eval mode, on cfg's device/quant path."""
     model, tokenizer, _ = build_model_and_tokenizer(cfg)
     model = PeftModel.from_pretrained(model, adapter_dir)
     model.eval()
+    return model, tokenizer
+
+
+def generate_preds(cfg: dict, adapter_dir, split_file, out_path=None, *,
+                   limit=None, model=None, tokenizer=None) -> list[dict]:
+    """Base+adapter, R1 prompts, greedy generate -> canonical preds rows.
+
+    Emits the single-sourced preds schema {id, split, completion} (see
+    sft.preds_schema); the grader re-runs extract_rtl, so no rtl/abstained here.
+    `limit` caps rows per split (SMOKE subset); pass a preloaded model+tokenizer
+    to avoid reloading when generating several splits.
+    """
+    if model is None or tokenizer is None:
+        model, tokenizer = _load_for_infer(cfg, adapter_dir)
 
     recs = _read_jsonl(split_file)
-    split = "held_out" if "held" in Path(split_file).name.lower() else "public"
+    if limit is not None:
+        recs = recs[:limit]
+    split = preds_schema.split_of(split_file)
     max_new = cfg.get("gen_max_new_tokens", 1024)  # R1 used max_tokens=1024
 
-    out = []
+    rows = []
     for r in recs:
         prompt = build_prompt_str(tokenizer, r)
         inputs = tokenizer(prompt, return_tensors="pt").to(model.device)
@@ -192,19 +204,23 @@ def generate_preds(cfg: dict, adapter_dir, split_file, out_path) -> list[dict]:
         text = tokenizer.decode(
             gen[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True
         )
-        rtl, abstained = extract_rtl(text)
-        out.append({
-            "id": r["id"],
-            "split": split,
-            "prompt": prompt,
-            "completion": text,
-            "rtl": rtl,
-            "abstained": abstained,
-        })
+        rows.append(preds_schema.make_row(r["id"], split, text))
 
-    out_path = Path(out_path)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    with out_path.open("w", encoding="utf-8") as f:
-        for o in out:
-            f.write(json.dumps(o) + "\n")
-    return out
+    if out_path is not None:
+        preds_schema.write(rows, out_path)
+    return rows
+
+
+def write_all_preds(cfg: dict, adapter_dir, out_path, *, limit=None) -> list[dict]:
+    """Generate BOTH eval splits with ONE model load, into a single preds.jsonl.
+
+    This is what the kernel writes to /kaggle/working/preds.jsonl (full run) and,
+    with limit=2, the SMOKE end-to-end rehearsal (train -> adapter -> preds).
+    """
+    model, tokenizer = _load_for_infer(cfg, adapter_dir)
+    rows = []
+    for split_file in (cfg["heldout_file"], cfg["public_file"]):
+        rows += generate_preds(cfg, adapter_dir, split_file,
+                               limit=limit, model=model, tokenizer=tokenizer)
+    preds_schema.write(rows, out_path)
+    return rows

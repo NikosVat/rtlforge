@@ -35,28 +35,29 @@ def _dump_pip_freeze():
         subprocess.run([sys.executable, "-m", "pip", "freeze"], stdout=f, check=True)
 
 
-def _smoke_preflight(load_cfg, train, generate_preds):
+def _smoke_preflight(load_cfg, train, write_all_preds):
     """GPU-path validation the laptop can't provide: the REAL quantized path
-    (4-bit/cuda/fp16) on the tiny model, 2 steps + 2 preds. Cheap sanity for the
-    T4 stack before spending the 7B run."""
-    import json as _json
+    (4-bit/cuda/fp16) on the tiny model, 2 steps + a true end-to-end preds
+    rehearsal (train -> adapter -> preds.jsonl on 2 of EACH split -> gradeable).
+    Cheap sanity for the T4 stack before spending the 7B run."""
     import math
 
     cfg = load_cfg(f"{DATASET}/sft/configs/qlora_smoke.yaml")
+    # Point the split paths at the Kaggle dataset copies (the yaml defaults are
+    # laptop-relative eval/tasks/*), and force the real T4 quantized path.
     cfg.update(load_in_4bit=True, device="cuda:0", torch_dtype="float16",
-               attn_implementation="sdpa", output_dir=f"{WORKING}/smoke_out")
+               attn_implementation="sdpa", output_dir=f"{WORKING}/smoke_out",
+               heldout_file=f"{DATASET}/held_out.jsonl",
+               public_file=f"{DATASET}/public.jsonl")
     trainer = train(cfg)
     losses = [h["loss"] for h in trainer.state.log_history if "loss" in h]
     assert losses and math.isfinite(losses[-1]) and losses[-1] > 0.0, f"bad smoke loss: {losses}"
 
-    mini = f"{WORKING}/mini_held.jsonl"
-    src = [_json.loads(l) for l in open(cfg["heldout_file"], encoding="utf-8") if l.strip()][:2]
-    with open(mini, "w", encoding="utf-8") as f:
-        for r in src:
-            f.write(_json.dumps(r) + "\n")
-    preds = generate_preds(cfg, cfg["output_dir"], mini, f"{WORKING}/preds_smoke.jsonl")
-    assert preds and all(p.get("completion") is not None for p in preds), "smoke preds empty"
-    print(f"SMOKE OK: loss={losses[-1]:.4f}, preds={len(preds)}")
+    rows = write_all_preds(cfg, cfg["output_dir"], f"{WORKING}/preds.jsonl", limit=2)
+    assert rows and all(r["completion"] is not None for r in rows), "smoke preds empty"
+    splits = {r["split"] for r in rows}
+    assert splits == {"held", "public"}, f"SMOKE preds must cover both splits, got {splits}"
+    print(f"SMOKE OK: loss={losses[-1]:.4f}, preds={len(rows)} across {sorted(splits)}")
 
 
 def main():
@@ -73,10 +74,10 @@ def main():
     assert torch.cuda.is_available(), "no CUDA — Kaggle GPU accelerator not enabled"
     print(f"cuda device: {torch.cuda.get_device_name(0)}")
 
-    from sft.train_qlora import generate_preds, load_cfg, train
+    from sft.train_qlora import load_cfg, train, write_all_preds
 
     if os.environ.get("SMOKE") == "1":
-        _smoke_preflight(load_cfg, train, generate_preds)
+        _smoke_preflight(load_cfg, train, write_all_preds)
         _dump_pip_freeze()
         print("R2e SMOKE pre-flight done")
         return
@@ -85,13 +86,12 @@ def main():
     train(cfg)  # saves the PEFT adapter to cfg['output_dir']
     adapter_dir = cfg["output_dir"]
 
-    generate_preds(cfg, adapter_dir, cfg["heldout_file"],
-                   f"{WORKING}/preds_heldout.jsonl")
-    generate_preds(cfg, adapter_dir, cfg["public_file"],
-                   f"{WORKING}/preds_public.jsonl")
+    # Greedy generations on BOTH splits -> one gradeable preds.jsonl (canonical
+    # {id,split,completion} schema; graded offline by sft/grade_preds.py).
+    write_all_preds(cfg, adapter_dir, f"{WORKING}/preds.jsonl")
 
     _dump_pip_freeze()
-    print("R2e kernel done: adapter + preds_heldout.jsonl + preds_public.jsonl written")
+    print("R2e kernel done: adapter + preds.jsonl (held + public) written")
 
 
 if __name__ == "__main__":

@@ -127,6 +127,7 @@ def test_generate_preds_wellformed(trained, tmp_path):
     lines = [json.loads(l) for l in open(out, encoding="utf-8") if l.strip()]
     assert len(lines) == 2
     for rec in lines:
-        assert {"id", "prompt", "completion"} <= rec.keys()
-        assert isinstance(rec["prompt"], str) and rec["prompt"]
+        assert {"id", "split", "completion"} == rec.keys()  # canonical preds schema
+        assert rec["split"] == "held"
+        assert isinstance(rec["completion"], str)
         extract_rtl(rec["completion"])  # parser runs on the output without error
