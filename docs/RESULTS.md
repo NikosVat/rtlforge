@@ -284,7 +284,7 @@ transformers 5.14.1 / trl 1.9.1 / peft 0.19.1. (b) sft/requirements-train.lock.t
 R2e-2). (c) metadata json OK. (d) py_compile OK. (e) build_and_push assembles+validates (lock bundled),
 no push. (f) uv run --frozen pytest -q -> 63 passed, 758 skipped, 0 failed (tests/train ignored).
 
-## 2026-07-27 — RTLForge R2e-2-pre (make the SFT run gradeable offline + guard the push) — PASS*
+## 2026-07-27 — RTLForge R2e-2-pre (make the SFT run gradeable offline + guard the push) — PASS
 Wired the Kaggle artifacts to a real, offline, per-split pass@1 and guarded the human push against
 schema drift. Reused the R1 parser + verifier oracle; no version changes, no new deps.
 - sft/preds_schema.py: single source of the preds row {id, split:"held"|"public", completion}; imported
@@ -309,9 +309,10 @@ DoD:
   (test_grade_preds skips: no EDA tools on this py3.14 host — it runs for real in the container). PASS.
 - (b) python sft/kaggle/preflight.py -> exit 0, "train.jsonl: 501 rows", all OK; --strict -> exit 0
   (slug 'nbato' is not a placeholder). PASS. ruff + py_compile clean on all changed files.
-- (c/d) bash scripts/unit_gate.sh (docker run --network=none rtlforge-verifier:r0 pytest tests/
-  test_grade_preds.py) -> COULD NOT RUN: Docker Desktop will not start on this laptop (daemon down,
-  process exits within 25s). *Environmental blocker only* — same class as R2e-1's CUDA-host gate. The
-  fixture asserts pass@1==0.5 EXACTLY with compiles==1 & tests_passed==1 on 2 real held-out problems
-  (one reference passes, one non-compiling), measured by the real R0 verifier; run on any Docker host.
-* = host green + preflight green; the hermetic docker gate is pending a Docker host (not a code defect).
+- (c/d) bash scripts/unit_gate.sh (MSYS_NO_PATHCONV=1 docker run --rm --network=none -v $PWD:/w -w /w
+  rtlforge-verifier:r0 pytest -q tests/test_grade_preds.py) -> 1 passed in 0.8s. The fixture MEASURES
+  pass@1==0.5 EXACTLY with compiles==1 & tests_passed==1 on 2 real held-out problems (one reference
+  passes, one non-compiling) via the real R0 verifier, hermetic (--network=none). PASS.
+  Note: Docker Desktop's GUI process exits on this laptop but the WSL2 daemon persists, so the gate
+  runs; added MSYS_NO_PATHCONV=1 so a direct git-bash run doesn't mangle `-w /w` to `W:/` (no-op off Windows).
+All DoD met: state STATE OK, host green, gate green, FLAGS none.

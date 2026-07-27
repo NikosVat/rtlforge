@@ -11,9 +11,9 @@ Phase: RTLForge R2 (SFT)   (R2a-R2d DONE — R2e SFT run IN_PROGRESS: pipeline +
 - [DONE] RTLForge R1 baseline   (base = qwen2.5-coder-7b; public pass@1=0.381, held pass@1=1.000)
 - [DONE] RTLForge R2 SFT data   (R2a-R2d: 501 verifier-graded, overlap-guarded examples)
 - [IN_PROGRESS] RTLForge R2 SFT run (R2e)   (R2e-1 QLoRA pipeline+Kaggle staging BUILT, CPU logic-smoke
-  green 5/5; R2e-2-pre BUILT: kernel writes ONE gradeable preds.jsonl on both splits, sft/grade_preds.py
-  scores it offline in the R0 verifier, sft/kaggle/preflight.py guards the push — host-green; the
-  hermetic docker gate awaits a host with Docker+rtlforge-verifier:r0 (not runnable on this laptop).
+  green 5/5; R2e-2-pre DONE: kernel writes ONE gradeable preds.jsonl on both splits, sft/grade_preds.py
+  scores it offline in the R0 verifier, sft/kaggle/preflight.py guards the push — host-green AND the
+  hermetic docker gate green (pass@1==0.5 on the 2-problem fixture, real R0 verifier, 1 passed 0.8s).
   R2e-2 = human T4 SMOKE=1 preflight + 7B run + offline grade to beat public pass@1=0.381)
 - [pending] RTLForge R3 preference
 - [pending] RTLForge R4 release
@@ -45,8 +45,7 @@ the 0.5B — now also rehearses preds.jsonl on 2 of EACH split), then the full d
 sft/data/train.jsonl; pull /kaggle/working/preds.jsonl + pip_freeze.txt (the authoritative GPU lock),
 and grade offline: `python sft/grade_preds.py --preds preds.jsonl --split both` inside
 rtlforge-verifier:r0 for per-split pass@1 on held-out(12) AND public(155).
-Also: `bash scripts/unit_gate.sh` on any Docker host to confirm the offline grader gate (pass@1==0.5 on
-the 2-problem fixture) — it could not run on this laptop (Docker daemon unavailable).
+(Offline grader gate `bash scripts/unit_gate.sh` verified green this unit: 1 passed 0.8s.)
 R2 exit gate: SFT'd per-split pass@1 must exceed R1 public pass@1=0.381 on BOTH splits, logged to
 docs/RESULTS.md — no preference/RL before that SFT baseline is recorded.
 
