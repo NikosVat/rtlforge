@@ -12,8 +12,10 @@ Phase: RTLForge R2 (SFT)   (R2a-R2d DONE — R2e SFT run IN_PROGRESS: pipeline +
 - [DONE] RTLForge R2 SFT data   (R2a-R2d: 501 verifier-graded, overlap-guarded examples)
 - [IN_PROGRESS] RTLForge R2 SFT run (R2e)   (R2e-1 QLoRA pipeline+Kaggle staging BUILT, CPU logic-smoke
   green 5/5; R2e-2-pre DONE: kernel writes ONE gradeable preds.jsonl on both splits, sft/grade_preds.py
-  scores it offline in the R0 verifier, sft/kaggle/preflight.py guards the push — host-green AND the
-  hermetic docker gate green (pass@1==0.5 on the 2-problem fixture, real R0 verifier, 1 passed 0.8s).
+  scores it offline in the R0 verifier, hermetic docker gate green (pass@1==0.5 on the 2-problem fixture,
+  1 passed 0.8s); R2e-2-pre2 DONE: preflight is a trustworthy pre-push gate — count sanity (rows!=split
+  size, >=200) + contamination re-check (train task_id vs held|public ids, hard FAIL) reusing the
+  grade_preds accessor; kernel imports sorted (ruff clean). host-green + gate green.
   R2e-2 = human T4 SMOKE=1 preflight + 7B run + offline grade to beat public pass@1=0.381)
 - [pending] RTLForge R3 preference
 - [pending] RTLForge R4 release

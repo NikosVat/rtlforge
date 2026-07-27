@@ -19,9 +19,10 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-# After the sys.path fix so a CLI run from any cwd resolves the import. Kept to
-# bake.prompts (pure stdlib) so the host preflight needs no third-party deps.
+# After the sys.path fix so a CLI run from any cwd resolves the import. bake.prompts
+# is pure stdlib; grade_preds is reused for its eval-set accessor (no third-party deps).
 from bake.prompts import extract_rtl, wrap_rtl  # noqa: E402
+from sft import grade_preds, preds_schema  # noqa: E402
 
 KDIR = ROOT / "sft" / "kaggle"
 TRAIN = ROOT / "sft" / "data" / "train.jsonl"
@@ -80,6 +81,41 @@ def structural_checks() -> tuple[bool, list[str]]:
             else:
                 if rows:
                     lines.append("OK: every row has prompt+completion and is verilog-fenceable")
+
+            # --- ids: uniqueness, count sanity, contamination (never a WARN) ---
+            # The corpus keys on task_id (the eval problem id namespace) with MANY
+            # completions per problem by design, so per-row task_id is not unique;
+            # the satisfiable "no accidental duplication" invariant is a unique
+            # (task_id, completion) per row. Contamination joins train task_id ->
+            # eval id, matching how grade_preds joins preds id -> eval id.
+            if rows and all("task_id" in r for r in rows):
+                task_ids = [r["task_id"] for r in rows]
+                pairs = [(r["task_id"], r["completion"]) for r in rows]
+                n = len(rows)
+                lines.append(f"train_rows: {n}")
+                if len(set(pairs)) != len(pairs):
+                    dups = sorted({tid for tid, _ in pairs if pairs.count((tid, _)) > 1})
+                    fail(f"train.jsonl has duplicate (task_id, completion) rows: {dups[:10]}")
+                # Reuse grade_preds' eval-set accessor; sizes derived, never hardcoded.
+                held_ids = set(grade_preds._tasks_by_id(
+                    ROOT / grade_preds.SPLIT_FILES[preds_schema.HELD]))
+                public_ids = set(grade_preds._tasks_by_id(
+                    ROOT / grade_preds.SPLIT_FILES[preds_schema.PUBLIC]))
+                if n in (len(held_ids), len(public_ids)):
+                    fail(f"train row count {n} equals an eval-split size "
+                         f"(held={len(held_ids)}, public={len(public_ids)}) — pointed at a split?")
+                elif n < 200:
+                    fail(f"train row count {n} below the 200 floor")
+                else:
+                    lines.append(f"OK: train_rows {n} is not an eval-split size and >= 200")
+                overlap = set(task_ids) & (held_ids | public_ids)
+                if overlap:
+                    fail(f"CONTAMINATION: {len(overlap)} train task_id(s) also in eval splits: "
+                         f"{sorted(overlap)[:20]}")
+                else:
+                    lines.append("contamination: none")
+            elif rows:
+                fail("train.jsonl rows missing task_id (cannot check contamination)")
 
     # --- kernel preds contract ---
     src = KERNEL.read_text(encoding="utf-8") if KERNEL.exists() else ""

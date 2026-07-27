@@ -316,3 +316,31 @@ DoD:
   Note: Docker Desktop's GUI process exits on this laptop but the WSL2 daemon persists, so the gate
   runs; added MSYS_NO_PATHCONV=1 so a direct git-bash run doesn't mangle `-w /w` to `W:/` (no-op off Windows).
 All DoD met: state STATE OK, host green, gate green, FLAGS none.
+
+## 2026-07-27 — RTLForge R2e-2-pre2 (preflight = trustworthy pre-push gate + kernel import clean) — PASS
+Turned preflight from a presence-check into a real anti-footgun gate, and cleaned the kernel imports. No
+new deps, no version changes, verifier/parser/loaders untouched.
+- sft/kaggle/preflight.py: reuses grade_preds._tasks_by_id + SPLIT_FILES (the SAME accessor grade_preds
+  joins preds by id with) to load held(12)/public(155) id sets. COUNT SANITY on the train ROW count:
+  prints "train_rows: 501", FAILs if n in {12,155} (accidental point at a split) or n<200. CONTAMINATION
+  (hard FAIL in default mode — never a WARN): train task_id ∩ (held|public) must be empty, prints
+  "contamination: none"; on collision prints the offending ids and exits non-zero. Slug WARN/--strict
+  behavior unchanged.
+  SCHEMA NOTE: train.jsonl rows key on task_id (71 distinct problems, MANY completions each — dup task_id
+  is by design) with no per-row id; eval rows key on id (same namespace). So "unique ids" was adapted to
+  a satisfiable invariant — unique (task_id, completion) per row (catches accidental row duplication;
+  the corpus already has 0) — and contamination joins train task_id -> eval id.
+- sft/kaggle/kernel.py: ruff --fix sorted the torch/transformers/trl/bitsandbytes block (I001).
+  Behavior-preserving.
+- tests/test_preflight.py: default passes + reports (train_rows, count!=split & >=200, contamination
+  none); synthetic collision (real corpus + 1 row whose task_id == a held id) -> FAIL naming that id;
+  placeholder verdict -> --strict non-zero while default 0; ruff check kernel.py exits 0.
+DoD:
+- (a) python -m pytest -q tests/test_preflight.py tests/test_grade_preds.py -> 4 passed, 1 skipped
+  (grade_preds skips: no EDA tools on host). PASS.
+- (b) python sft/kaggle/preflight.py -> exit 0; "train_rows: 501"; "contamination: none". PASS.
+- (c) python -m ruff check sft/kaggle/kernel.py -> All checks passed (exit 0). PASS.
+- (d) python sft/kaggle/preflight.py --strict -> exit 0 on the real repo (slug 'nbato' is not a
+  placeholder); the placeholder->non-zero contract is locked by test_placeholder_slug_strict_fails_
+  default_passes. PASS.
+- (e) bash scripts/unit_gate.sh -> 1 passed in 0.6s (hermetic grade gate unchanged, no regression). PASS.

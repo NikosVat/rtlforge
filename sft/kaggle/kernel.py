@@ -64,10 +64,10 @@ def main():
     _pip_install_lock()
     sys.path.insert(0, DATASET)  # brings sft/ + bake/ packaged in the dataset
 
+    import bitsandbytes
     import torch
     import transformers
     import trl
-    import bitsandbytes
 
     print(f"torch={torch.__version__} transformers={transformers.__version__} "
           f"trl={trl.__version__} bitsandbytes={bitsandbytes.__version__}")

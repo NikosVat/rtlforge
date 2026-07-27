@@ -146,3 +146,14 @@ D23 2026-07-27 | The Kaggle preds are ONE preds.jsonl with a single-sourced sche
     not asserting it. | Rejected: two per-split files (more join surface, drift risk); storing rtl/
     abstained in preds (bakes the parser into the artifact, drifts from R1); reusing bake.grade (emits
     rates, not the ladder counts this gate needs).
+D24 2026-07-27 | Preflight's train-integrity checks key on task_id, and "unique ids" means unique
+    (task_id, completion) rows — not unique task_id. | train.jsonl keys on task_id (71 problems, many
+    verifier-graded completions each — dup task_id is the corpus design, R2a-D18) and carries no per-row
+    id; eval keys on id in the same problem namespace. Asserting unique task_id would falsely fail the
+    real 501-row corpus. The satisfiable anti-footgun invariant is a unique (task_id, completion) per row
+    (catches an accidentally doubled dataset; corpus has 0), row-count sanity (!= a split size, >=200,
+    sizes derived from the loader), and contamination = distinct train task_id ∩ (held|public) empty —
+    a hard FAIL even in default mode (contamination is never a WARN). Reuses grade_preds._tasks_by_id so
+    the eval-set accessor is single-sourced with the grader. | Rejected: unique task_id (contradicts the
+    multi-completion corpus + DoD b); a WARN-level contamination check (a silent footgun); hardcoding
+    501/12/155 arithmetic (drifts when a split changes).
