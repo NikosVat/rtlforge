@@ -52,6 +52,10 @@ R2 exit gate: SFT'd per-split pass@1 must exceed R1 public pass@1=0.381 on BOTH 
 docs/RESULTS.md — no preference/RL before that SFT baseline is recorded.
 
 ## HUMAN ACTION
+(Directive to the brain: whenever a human step is needed to move forward, render THIS section as a
+compact, do-this-now guide — an ordered checklist with the exact commands and the expected result of
+each — so the operator can act without reading any code. When nothing is pending, write: HUMAN ACTION: none.)
+
 YES — the SFT training run is human-only (this laptop has no CUDA; it needs Kaggle's dual-T4). Do this
 in order, from the repo root, then paste the per-split pass@1 back to the planning chat:
 1. `python sft/kaggle/preflight.py --strict` — must end "PREFLIGHT: OK" (exit 0) and print

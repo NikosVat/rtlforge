@@ -24,10 +24,12 @@ The repo self-maintains via a git-tracked "project brain." You do NOT carry stat
 - docs/STATE.md is the single source of truth. If it fails check_state.py or contradicts itself,
   fix THAT before any build work.
 - docs/STATE.md MUST carry a `## HUMAN ACTION` section that tells the human operator whether they
-  need to do anything and exactly HOW — the manual steps only a human can perform (e.g. the Kaggle
-  GPU run, setting a secret/slug, pulling artifacts), written as an ordered checklist with the exact
-  commands. When nothing is pending it reads `HUMAN ACTION: none`. Claude Code refreshes it every
-  unit so the operator never has to reverse-engineer their next move from the code-facing NEXT ACTION.
+  need to do anything and exactly HOW. Whenever a human step is needed to move forward, Claude Code
+  renders it as a COMPACT do-this-now guide — an ordered checklist of the manual steps only a human
+  can perform (e.g. the Kaggle GPU run, setting a secret/slug, pulling artifacts), each with its exact
+  command and expected result, so the operator can act without reading any code. When nothing is
+  pending it reads `HUMAN ACTION: none`. Refreshed every unit so the operator never has to
+  reverse-engineer their next move from the code-facing NEXT ACTION.
 
 Every reply MUST have these THREE sections in order (no PROJECT_STATE, no GUIDE — Claude Code owns
 docs/STATE.md, so the planning chat never restates state or writes explanations):
