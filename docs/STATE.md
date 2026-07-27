@@ -51,5 +51,19 @@ rtlforge-verifier:r0 for per-split pass@1 on held-out(12) AND public(155).
 R2 exit gate: SFT'd per-split pass@1 must exceed R1 public pass@1=0.381 on BOTH splits, logged to
 docs/RESULTS.md — no preference/RL before that SFT baseline is recorded.
 
+## HUMAN ACTION
+YES — the SFT training run is human-only (this laptop has no CUDA; it needs Kaggle's dual-T4). Do this
+in order, from the repo root, then paste the per-split pass@1 back to the planning chat:
+1. `python sft/kaggle/preflight.py --strict` — must end "PREFLIGHT: OK" (exit 0) and print
+   "train_rows: 501" + "contamination: none". If it FAILs, fix the named item before pushing.
+2. If the Kaggle owner slug in sft/kaggle/*-metadata.json is still a placeholder, set your real Kaggle
+   username there, then `PUSH=1 bash sft/kaggle/build_and_push.sh` to upload the dataset + kernel.
+3. On Kaggle (GPU=dual-T4, internet on): run the kernel with SMOKE=1 first (4-bit T4 preflight + a 2/split
+   preds rehearsal), confirm "SMOKE OK", then run it again without SMOKE for the full QLoRA.
+4. Download /kaggle/working/preds.jsonl and pip_freeze.txt into the repo.
+5. Grade offline (no network): `python sft/grade_preds.py --preds preds.jsonl --split both` inside
+   rtlforge-verifier:r0 — read per-split pass@1 for held-out(12) AND public(155).
+(When no manual step is pending, this section reads: HUMAN ACTION: none.)
+
 (Status vocab: DONE | IN_PROGRESS | NEXT | pending. Exactly one gate is IN_PROGRESS or NEXT, and the
  Phase line must name that gate.)
