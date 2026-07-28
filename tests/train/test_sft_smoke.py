@@ -115,6 +115,22 @@ def test_loss_finite_and_adapter_reloads(trained):
     assert peft_model is not None
 
 
+def test_train_log_jsonl_captured(trained):
+    """R2e-6: the JsonlLossLogger callback records the loss trajectory to
+    output_dir/train_log.jsonl so the next run can't repeat the R2e-5 blind spot."""
+    import os
+
+    cfg, _ = trained
+    path = os.path.join(cfg["output_dir"], "train_log.jsonl")
+    assert os.path.exists(path), "train_log.jsonl not written under output_dir"
+    rows = [json.loads(l) for l in open(path, encoding="utf-8") if l.strip()]
+    assert rows, "train_log.jsonl is empty"
+    r = rows[0]
+    assert {"step", "loss", "epoch", "learning_rate"} <= r.keys(), r
+    assert isinstance(r["step"], int) and r["step"] >= 1, r
+    assert r["loss"] is not None and math.isfinite(r["loss"]), r
+
+
 def test_generate_preds_wellformed(trained, tmp_path):
     cfg, _ = trained
     split = tmp_path / "mini_held.jsonl"

@@ -435,3 +435,26 @@ DoD:
 - (c) python scripts/check_state.py -> STATE OK. PASS.
 - (d) HOST pytest: unchanged — the ONLY red is the pre-existing out-of-scope test_kernel_ruff_clean
   (R2e-2 kernel WIP). R2e-5 touched NO kernel files. unit_gate.sh -> the config audit (exit 0).
+
+## 2026-07-28 — RTLForge R2e-6 (config-fix for overfitting + loss logging) — READY FOR HUMAN RE-RUN
+Host-only config + logging change (NO retraining, NO Kaggle). Single variable under test: epochs.
+- sft/configs/qlora_t4.yaml: num_train_epochs 3->2 (PRIMARY); learning_rate HELD at 2e-4 (attributability);
+  max_steps: -1 (epochs govern). Effective steps: 501 ex / batch1 / accum16 = 31 update-steps/epoch (HF
+  floors) -> ~62 steps for 2 epochs (single-GPU eff_batch16). Every other hyperparam identical to R2e_7b
+  (lora_r16/alpha32/dropout0.05, all-proj targets, cosine, warmup0.03, max_length2048, completion_only_loss).
+- sft/train_qlora.py: new JsonlLossLogger TrainerCallback writes per-step {step,loss,epoch,learning_rate}
+  to output_dir/train_log.jsonl (flushed each log step); report_to stays 'none' (local file, no wandb) —
+  fixes the R2e-5 blind spot (the R2e_7b run captured no loss). NOTE: committing these two files also lands
+  the previously-uncommitted R2e-2 training WIP in them (dtype=float16 4-bit load + the bf16->fp32
+  trainable-param cast that made the T4 run work; gen_max_new_tokens/do_sample). kernel.py WIP untouched.
+- tests/train/test_sft_smoke.py: new test_train_log_jsonl_captured (CPU smoke path) asserts train_log.jsonl
+  exists with >=1 well-formed finite-loss row -> the logging is now gated, can't silently regress.
+DoD:
+- (a) qlora_t4.yaml: num_train_epochs=2, learning_rate=2e-4, max_steps=-1; ~62 effective steps reported. PASS.
+- (b) .venv-train pytest tests/train/test_sft_smoke.py::test_train_log_jsonl_captured -> 1 passed (116.8s);
+  train_log.jsonl written with a finite-loss row. PASS.
+- (c) python scripts/check_state.py -> STATE OK. PASS.
+- (d) HOST base pytest (uv run --frozen): only red is the pre-existing out-of-scope test_kernel_ruff_clean.
+  unit_gate.sh -> the full CPU smoke suite in .venv-train (exit 0), which gates the logging test.
+NO new pass@1 here — the 2-epoch number comes from the HUMAN Kaggle re-run (STATE HUMAN ACTION); store its
+artifacts under sft/runs/r2e_7b_ep2/.

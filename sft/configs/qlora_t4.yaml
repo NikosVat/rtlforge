@@ -10,7 +10,8 @@ lora_r: 16
 lora_alpha: 32
 lora_dropout: 0.05
 lora_target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
-num_train_epochs: 3
+num_train_epochs: 2      # R2e-6: 3->2, the single overfitting variable under test (LR held at 2e-4)
+max_steps: -1            # -1 => num_train_epochs governs (501 ex / batch1 / accum16 => 31 steps/epoch => ~62 steps)
 per_device_train_batch_size: 1
 gradient_accumulation_steps: 16
 learning_rate: 0.0002
@@ -27,3 +28,5 @@ output_dir: /kaggle/working/sft-qwen2.5-coder-7b
 train_file: /kaggle/input/rtlforge-sft-r2e/train.jsonl
 heldout_file: /kaggle/input/rtlforge-sft-r2e/held_out.jsonl
 public_file: /kaggle/input/rtlforge-sft-r2e/public.jsonl
+gen_max_new_tokens: 1024
+do_sample: false

@@ -19,6 +19,7 @@ T4 (compute 7.5) has neither bf16 nor flash-attn: fp16 + sdpa + nf4 only.
 from __future__ import annotations
 
 import json
+import os
 
 import torch
 import yaml
@@ -32,12 +33,40 @@ from transformers import (
     AutoModelForCausalLM,
     AutoTokenizer,
     BitsAndBytesConfig,
+    TrainerCallback,
 )
 from trl import SFTConfig, SFTTrainer
 
 # R1 parity source — reuse, never reinvent.
 from bake.prompts import build_prompt, wrap_rtl
 from sft import preds_schema
+
+
+class JsonlLossLogger(TrainerCallback):
+    """Write per-step {step, loss, epoch, learning_rate} to a local JSONL, flushed
+    each log step. Captures the loss trajectory the R2e_7b run lost (report_to='none'
+    left no record). The file lands under output_dir, which is pulled back from Kaggle.
+    """
+
+    def __init__(self, path: str):
+        self.path = path
+
+    def on_train_begin(self, args, state, control, **kw):
+        os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
+        open(self.path, "w", encoding="utf-8").close()  # truncate for a clean run
+
+    def on_log(self, args, state, control, logs=None, **kw):
+        if not logs or "loss" not in logs:  # skip eval/final-summary logs (no 'loss')
+            return
+        row = {
+            "step": state.global_step,
+            "loss": logs.get("loss"),
+            "epoch": logs.get("epoch"),
+            "learning_rate": logs.get("learning_rate"),
+        }
+        with open(self.path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(row) + "\n")
+            f.flush()
 
 
 def load_cfg(path) -> dict:
@@ -87,6 +116,7 @@ def build_model_and_tokenizer(cfg: dict):
         model = AutoModelForCausalLM.from_pretrained(
             cfg["base_model"],
             quantization_config=bnb,
+            dtype=torch.float16,
             attn_implementation=attn,  # T4: sdpa, NEVER flash_attention_2
             device_map={"": 0},
             use_cache=False,
@@ -158,7 +188,30 @@ def train(cfg: dict) -> SFTTrainer:
         args_kwargs["max_steps"] = cfg["max_steps"]
     args = SFTConfig(**args_kwargs)
     trainer = SFTTrainer(model=model, args=args, train_dataset=dataset, peft_config=lora)
-    trainer.train()
+    # R2e-6: capture the per-step loss trajectory to a local JSONL under output_dir.
+    trainer.add_callback(JsonlLossLogger(os.path.join(cfg["output_dir"], "train_log.jsonl")))
+    ####
+    # --- ΚΩΔΙΚΑΣ CLAUDE ΓΙΑ ΔΙΑΓΝΩΣΗ ΚΑΙ FIX ---
+    from collections import Counter
+    import torch as _t
+
+    _trainable = [(n, p) for n, p in trainer.model.named_parameters() if p.requires_grad]
+    print("[dtype] TRAINABLE:", Counter(str(p.dtype) for _, p in _trainable), flush=True)
+    for _n, _p in _trainable[:15]:
+        print(f"   {_p.dtype}  {_n}", flush=True)
+    print("[dtype] ALL:", Counter(str(p.dtype) for p in trainer.model.parameters()), flush=True)
+    print("[dtype] quant_config:", getattr(trainer.model.config, "quantization_config", None), flush=True)
+
+    _cast = 0
+    for _n, _p in trainer.model.named_parameters():
+        if _p.requires_grad and _p.dtype == _t.bfloat16:
+            _p.data = _p.data.to(_t.float32)
+            _cast += 1
+    print(f"[dtype] cast {_cast} trainable bf16 params -> fp32", flush=True)
+    # -------------------------------------------
+
+    trainer.train()  # (Αυτή η γραμμή υπήρχε ήδη, απλά βεβαιώσου ότι ο κώδικας μπήκε ΑΠΟ ΠΑΝΩ της)
+    
     trainer.save_model(cfg["output_dir"])  # PEFT adapter
     tokenizer.save_pretrained(cfg["output_dir"])
     return trainer

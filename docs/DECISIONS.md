@@ -190,3 +190,12 @@ D27 2026-07-28 | Next lever for the R2 regression = CONFIG-FIX-AND-RERUN on the 
     does not recover >= R1 (0.381 public) on BOTH splits. | Rejected: corpus rebalance first (more
     expensive, and config was not yet cleared); preference/RL (base still regressed); changing LoRA
     rank/targets (in range).
+D28 2026-07-28 | Primary overfitting fix = num_train_epochs 3->2, with learning_rate HELD at 2e-4 for
+    attributability (change ONE variable). Ordered fallbacks if 2 epochs still does not beat R1 (0.381
+    public) on BOTH splits: (i) num_train_epochs->1, (ii) learning_rate 2e-4->1e-4, (iii) corpus rebalance
+    (D26). Also added JsonlLossLogger -> output_dir/train_log.jsonl so the next run's loss trajectory is
+    captured (fixes the R2e-5 observability gap; report_to stays 'none'). | R2e-5 ruled out a masking bug
+    (PASS) and R2e-4 ruled out label/dup problems, leaving num_train_epochs=3 as the lone config outlier;
+    2 epochs is the smallest, most attributable change and cheap (same 501-ex corpus, one Kaggle run). |
+    Rejected: changing epochs AND LR together (confounds attribution); corpus rebalance first (more
+    expensive, config not yet cleared); LoRA rank/target changes (in range).
