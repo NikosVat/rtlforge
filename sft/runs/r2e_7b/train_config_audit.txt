@@ -1,0 +1,70 @@
+##############################################################################
+R2e-5 TRAIN-CONFIG AUDIT — VERDICT
+##############################################################################
+Most likely regression driver: overfitting/too-many-epochs
+Next lever: CONFIG FIX + re-run on the SAME corpus (cheap) BEFORE corpus rebalance
+Masking spot-check: PASS
+Config outliers: learning_rate=0.0002, num_train_epochs=3
+Evidence: masking is correct (loss is completion-only), so the standout outlier is num_train_epochs=3 (>2) on 501 tiny examples with LR=0.0002+cosine — a classic over-fit setting that would degrade even the most-seen category (mux_decoder_encoder -0.11 in R2e-4). The loss trajectory is unavailable to confirm memorization, which is itself a gap to fix (capture the log next run).
+
+==============================================================================
+[1] LOSS TRAJECTORY
+==============================================================================
+    STATUS: UNAVAILABLE. train_qlora.py sets report_to='none' (no W&B), the Kaggle
+    kernel stdout was NOT captured to the repo, and no wandb/experiments record for the
+    7B run exists locally. Per-step loss for the run cannot be recovered here.
+    ACTION (next run): tee the kernel stdout to /kaggle/working/train_log.txt AND/OR set
+    report_to so the HF Trainer's per-step 'loss' (logging_steps=10) is downloaded.
+
+    EPOCH/STEP MATH from the committed config (num_train_epochs, no max_steps):
+      examples=501  per_device_batch=1  grad_accum=16  epochs=3
+      single-GPU (device_map={'':0}): eff_batch=16 -> 32 steps/epoch -> ~96 steps for 3 epochs
+      dual-GPU DDP (if used):          eff_batch=32 -> 16 steps/epoch -> ~48 steps for 3 epochs
+    NOTE: a reported '48 steps' matches 3 epochs at eff_batch=32 (dual-GPU) OR
+    ~1.5 epochs at eff_batch=16; without the loss log the actual step count is
+    unconfirmed. Either way the CONFIG requests 3 full epochs (see [2]).
+
+==============================================================================
+[2] HYPERPARAM REVIEW vs QLoRA norms  (7B code model)
+==============================================================================
+    param                 value                     verdict    norm / note
+    learning_rate         0.0002                    BORDERLINE 1e-4..2e-4 typical for 7B QLoRA  [2e-4 is the top of the common range; aggressive with cosine + >1 epoch]
+    num_train_epochs      3                         OUTLIER    1..2 for a 501-example SFT set  [3 epochs on 501 tiny examples is a classic over-fitting setting]
+    lora_r                16                        OK         8..64
+    lora_alpha            32                        OK         alpha/r in 1..2  [alpha/r = 2.0]
+    lora_dropout          0.05                      OK         0.05..0.1
+    lora_target_modules   q_proj,k_proj,v_proj,o_proj,gate_proj,up_proj,down_projOK         all attn+MLP proj (comprehensive)
+    warmup_ratio          0.03                      OK         0.03..0.1
+    lr_scheduler_type     cosine                    OK         cosine/linear
+    weight_decay          0.0                       OK         0.0..0.1 (LoRA)
+    max_length            2048                      OK         >= longest prompt+completion
+    optim                 paged_adamw_8bit          OK         paged_adamw_8bit (QLoRA std)
+    completion_only_loss  True                      OK         true (mask the prompt)  [verified in [3]]
+    OUTLIERS/BORDERLINE: learning_rate=0.0002(BORDERLINE), num_train_epochs=3(OUTLIER)
+
+==============================================================================
+[3] MASKING SPOT-CHECK — reproduce train_qlora's completion_only_loss mask
+==============================================================================
+    tokenizer=Qwen/Qwen2.5-Coder-0.5B-Instruct (same chat template + vocab as the 7B base).
+    Reproduces TRL prompt-completion masking: prompt tokens -> label -100, only the
+    completion (the ```verilog block, + EOS) contributes to the loss.
+
+    --- example 1/3: task_id=accum8 ---
+    tokens: prompt=139 (all -100)  completion+eos=104 (in loss)   total=243
+    boundary: last 2 MASKED decode -> 'assistant\n'
+              first 3 IN-LOSS decode -> '```verilog'
+    checks: prompt_all_-100=True  completion_all_in_loss=True  in-loss==completion=True  => PASS
+
+    --- example 2/3: task_id=accum8 ---
+    tokens: prompt=139 (all -100)  completion+eos=96 (in loss)   total=235
+    boundary: last 2 MASKED decode -> 'assistant\n'
+              first 3 IN-LOSS decode -> '```verilog'
+    checks: prompt_all_-100=True  completion_all_in_loss=True  in-loss==completion=True  => PASS
+
+    --- example 3/3: task_id=accum8 ---
+    tokens: prompt=139 (all -100)  completion+eos=120 (in loss)   total=259
+    boundary: last 2 MASKED decode -> 'assistant\n'
+              first 3 IN-LOSS decode -> '```verilog'
+    checks: prompt_all_-100=True  completion_all_in_loss=True  in-loss==completion=True  => PASS
+
+    MASKING SPOT-CHECK: PASS (prompt is masked; loss is completion-only)

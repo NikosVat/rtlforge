@@ -179,3 +179,14 @@ D26 2026-07-28 | R2e regression cause = CATEGORY SKEW (not mislabeling, not dupl
     re-generate + re-verify, then re-run R2e. | Rejected: preference/RL (optimizes a mis-weighted base);
     re-labeling (labels already clean); dedup (already 0 dups); blaming the parser (R2e-3 exonerated it,
     parity 83/84).
+D27 2026-07-28 | Next lever for the R2 regression = CONFIG-FIX-AND-RERUN on the SAME corpus (reduce
+    num_train_epochs 3->1-2, consider learning_rate 2e-4->1e-4), tried BEFORE the R2e-4 corpus rebalance
+    (D26). | R2e-5's masking spot-check PASSES (prompt masked to -100, loss is completion-only), ruling out
+    a masking bug; the only config outlier is num_train_epochs=3 (>2) on 501 tiny examples with LR=2e-4 +
+    cosine — an over-fit setting that plausibly degrades even the most-seen category (mux_decoder_encoder
+    -0.11 in R2e-4). A config change + re-run is CHEAP (no data work) and directly testable. Also FIX the
+    observability gap: capture the training loss next run (set report_to or tee the kernel stdout) to
+    confirm/deny memorization. This RE-ORDERS D26: corpus rebalance becomes the fallback if the config fix
+    does not recover >= R1 (0.381 public) on BOTH splits. | Rejected: corpus rebalance first (more
+    expensive, and config was not yet cleared); preference/RL (base still regressed); changing LoRA
+    rank/targets (in range).

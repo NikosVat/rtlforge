@@ -410,3 +410,28 @@ DoD:
 - (c) python scripts/check_state.py -> STATE OK. PASS.
 - (d) HOST pytest: unchanged — the ONLY red is the pre-existing out-of-scope test_kernel_ruff_clean
   (R2e-2 kernel WIP). R2e-4 touched NO kernel files. Label integrity clean, so no new Open-risks flag.
+
+## 2026-07-28 — RTLForge R2e-5 (train-config audit: over-fitting / mis-tuning) — DRIVER = TOO-MANY-EPOCHS
+Analysis only (host .venv-train; NO retraining, NO Kaggle). sft/audit_train_config.py audits the committed
+sft/configs/qlora_t4.yaml and reproduces train_qlora's completion_only_loss mask with the family tokenizer
+(Qwen2.5-Coder-0.5B-Instruct == same chat template/vocab as the 7B base, offline). Full report:
+sft/runs/r2e_7b/train_config_audit.txt.
+- MASKING SPOT-CHECK: PASS (3/3). Prompt tokens (139) all label -100 through the 'assistant\n' boundary;
+  loss is exactly the ```verilog completion + EOS (in-loss decode == completion string). The masking-bug
+  catastrophe (training on prompt tokens) is RULED OUT.
+- HYPERPARAMS vs QLoRA norms: one OUTLIER num_train_epochs=3 (>2 safe range on 501 examples); one
+  BORDERLINE learning_rate=2e-4 (top of the QLoRA range, aggressive with cosine). lora_r=16/alpha=32
+  (ratio 2.0), dropout 0.05, all attn+MLP proj targets, warmup 0.03, max_length 2048, paged_adamw_8bit,
+  completion_only_loss=true — all in range.
+- LOSS TRAJECTORY: UNAVAILABLE (train_qlora sets report_to='none'; Kaggle stdout not captured; no wandb/
+  experiments record for the 7B run). 48 steps == 3 epochs at dual-GPU eff_batch=32, or ~1.5 epochs at
+  single-GPU eff_batch=16; the config requests 3 full epochs regardless. Must capture the loss next run.
+- VERDICT: driver = overfitting/too-many-epochs. Masking is clean, so the cheap next lever is a CONFIG FIX
+  (epochs 3->1-2, optionally LR 2e-4->1e-4) + RE-RUN ON THE SAME CORPUS, BEFORE the corpus rebalance (D26).
+DoD:
+- (a) .venv-train python sft/audit_train_config.py -> exit 0; writes train_config_audit.txt (4 sections +
+  top-line verdict). PASS.
+- (b) MASKING spot-check reports explicit PASS with 3 dumped masks (prompt=-100, loss=completion). PASS.
+- (c) python scripts/check_state.py -> STATE OK. PASS.
+- (d) HOST pytest: unchanged — the ONLY red is the pre-existing out-of-scope test_kernel_ruff_clean
+  (R2e-2 kernel WIP). R2e-5 touched NO kernel files. unit_gate.sh -> the config audit (exit 0).
