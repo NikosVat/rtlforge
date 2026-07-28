@@ -157,3 +157,13 @@ D24 2026-07-27 | Preflight's train-integrity checks key on task_id, and "unique 
     the eval-set accessor is single-sourced with the grader. | Rejected: unique task_id (contradicts the
     multi-completion corpus + DoD b); a WARN-level contamination check (a silent footgun); hardcoding
     501/12/155 arithmetic (drifts when a split changes).
+D25 2026-07-28 | R2e SFT baseline (7B QLoRA) regressed vs R1 on BOTH splits (public 0.368<0.381; held
+    0.833<1.000); the R2 exit gate is NOT passed; the next step is DIAGNOSIS (parity vs capability vs
+    grading), not preference/RL. | The tuned model's public loss is entirely the tests_fail bucket: 84
+    of 155 designs compile AND simulate cleanly but fail their testbench, and 83/84 keep the exact
+    reference module+port interface (only 2 completions lack a verilog fence) — so extract_rtl is fine
+    and the RTL is functionally WRONG. synthesizes(146)>compiles(141) is a definitional two-tool
+    artifact (yosys design-only -sv vs iverilog design+TB -g2012), not a grading bug. Wrong hardware is
+    a capability/data problem, so preference/RL on a regressed SFT base would optimize a broken model.
+    | Rejected: proceeding to R3 preference (no SFT baseline that beats R1); blaming the parser (parity
+    83/84); treating synthesizes>compiles as a counting bug (it is definitional, see D-verifier note).

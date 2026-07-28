@@ -344,3 +344,41 @@ DoD:
   placeholder); the placeholder->non-zero contract is locked by test_placeholder_slug_strict_fails_
   default_passes. PASS.
 - (e) bash scripts/unit_gate.sh -> 1 passed in 0.6s (hermetic grade gate unchanged, no regression). PASS.
+
+## 2026-07-28 — RTLForge R2e-3 (record 7B SFT grade + diagnose the public regression) — R2 EXIT GATE: FAILED
+Analysis only (host/container; NO training, NO Kaggle). Graded artifacts from the dual-T4 7B QLoRA run,
+scored offline in rtlforge-verifier:r0. Provenance placed under sft/runs/r2e_7b/: preds.jsonl (167 rows
+= 155 public + 12 held), pip_freeze.txt (authoritative Kaggle T4 GPU lock: torch==2.10.0+cu128,
+bitsandbytes==0.49.2, trl==1.9.1, transformers==5.14.1, peft==0.19.1, accelerate==1.14.0; 934 pkgs),
+grade_report.json, diagnosis.txt. (Operator confirmed they placed preds.jsonl + pip_freeze.txt there.)
+
+Per-split pass@1 + full ladder (n / attempted / compiles / simulates / tests_passed / synthesizes / latches):
+  held:   pass@1=0.833   12 / 12 / 12 / 12 / 10 / 12 / 0
+  public: pass@1=0.368   155 / 155 / 141 / 141 / 57 / 146 / 9
+R1 baseline: public pass@1=0.381, held pass@1=1.000.
+R2 EXIT GATE: FAILED — both splits regressed vs R1 (public 0.368<0.381; held 0.833<1.000). R2 NOT done;
+no preference/RL until an SFT run beats R1 on both splits.
+
+Diagnosis (sft/diagnose_preds.py --preds sft/runs/r2e_7b/preds.jsonl --split public; full log in
+sft/runs/r2e_7b/diagnosis.txt):
+- Independent recompute reproduces the grade EXACTLY (141/141/57/146/9). Invariant
+  tests_passed<=simulates<=compiles: PASSED (gated in eval.harness.grade_problem).
+- synthesizes=146 > compiles=141 is a DEFINITIONAL artifact, not a counting bug: compiles = iverilog
+  -g2012 on design+testbench together; synthesizes = yosys 'read_verilog -sv' on the DESIGN ONLY. 8
+  designs synthesize but fail the design+TB compile (net +5). Per-problem rungs printed in diagnosis.txt.
+- Failure-rung buckets (155): passed=57, compile_fail=14, simulate_fail=0, tests_fail=84.
+- Parity: 83/84 tests_fail keep the EXACT reference module name+ports; only 2 completions lack a
+  verilog fence. extract_rtl is harvesting the right text on the failing designs.
+- VERDICT: the loss is (ii) GENUINE WRONG LOGIC — 84 designs compile AND simulate cleanly yet fail
+  their testbench — NOT (i) parse/parity artifacts and NOT (iii) a grading/ladder bug. The fix is a
+  capability/data problem (SFT recipe, corpus quality/coverage, decoding), not the parser and not RL.
+DoD:
+- (a) sft/runs/r2e_7b/ contains preds.jsonl, pip_freeze.txt, diagnosis.txt (+ grade_report.json). PASS.
+- (b) docker run --rm --network=none -v $PWD:/w -w /w rtlforge-verifier:r0 python sft/diagnose_preds.py
+  --preds sft/runs/r2e_7b/preds.jsonl --split public -> exit 0; the synthesizes<=compiles check printed
+  the precise 146>141 definitional explanation (not an abort). PASS.
+- (c) python scripts/check_state.py -> STATE OK. PASS.
+- (d) HOST pytest (uv run --frozen pytest -q): test_state_is_compact FIXED (STATE rewritten <=60 lines).
+  One PRE-EXISTING FAIL remains OUT OF R2e-3 SCOPE: test_kernel_ruff_clean (ruff E402/I001/E401 in
+  sft/kaggle/kernel.py = uncommitted human debugging WIP from R2e-2). R2e-3 touched NO kernel files;
+  per operator decision the WIP is left untouched and carried as a FLAG + HUMAN ACTION in STATE.md.

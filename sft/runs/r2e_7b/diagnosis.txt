@@ -1,0 +1,367 @@
+==============================================================================
+R2e-3 DIAGNOSIS  preds=sft/runs/r2e_7b/preds.jsonl  split=public  n=155
+==============================================================================
+
+[a] INDEPENDENT LADDER (recomputed here, not read from grade_report.json)
+    n=155  attempted=155  abstain=0
+    compiles         = 141
+    simulates        = 141
+    tests_passed     = 57
+    synthesizes      = 146
+    latches_inferred = 9
+    ASSERT tests_passed <= simulates <= compiles : PASSED
+    CHECK  synthesizes <= compiles : VIOLATED by 8 (synthesizes=146 > compiles=141)
+    DEFINITIONAL NOTE — this is expected, NOT a counting bug:
+      rtlforge/verifier/core.py runs two INDEPENDENT tools on different inputs:
+        compiles    = iverilog -g2012 on DESIGN + TESTBENCH together
+        synthesizes = yosys 'read_verilog -sv' on the DESIGN ONLY
+      yosys(-sv) accepts SystemVerilog iverilog(-g2012) may reject, and it
+      never sees the testbench, so a design can synthesize while the
+      design+TB compile fails. 'synthesizes' is a parallel measurement, not
+      a rung above 'compiles'. The real ladder is compiles<simulates<tests_passed.
+    Per-problem rungs for every synthesizes>compiles case:
+      Prob018_mux256to1        compiles=False simulates=False tests_passed=False synthesizes=True latches=False
+      Prob064_vector3          compiles=False simulates=False tests_passed=False synthesizes=True latches=False
+      Prob078_dualedge         compiles=False simulates=False tests_passed=False synthesizes=True latches=False
+      Prob104_mt2015_muxdff    compiles=False simulates=False tests_passed=False synthesizes=True latches=False
+      Prob108_rule90           compiles=False simulates=False tests_passed=False synthesizes=True latches=False
+      Prob124_rule110          compiles=False simulates=False tests_passed=False synthesizes=True latches=False
+      Prob129_ece241_2013_q8   compiles=False simulates=False tests_passed=False synthesizes=True latches=True
+      Prob143_fsm_onehot       compiles=False simulates=False tests_passed=False synthesizes=True latches=False
+
+[b] FAILURE-RUNG BUCKETS
+    passed        = 57
+    compile_fail  = 14
+    simulate_fail = 0
+    tests_fail    = 84
+    abstain       = 0
+    (sum=155  == n=155: True)
+
+    tests_fail task_ids (84) — compiled AND simulated but failed the testbench:
+      Prob003_step_one Prob006_vectorr Prob021_mux256to1v Prob028_m2014_q4a Prob029_m2014_q4g Prob030_popcount255 Prob031_dff Prob033_ece241_2014_q1c Prob034_dff8 Prob035_count1to10 Prob037_review2015_count1k Prob038_count15 Prob040_count10 Prob041_dff8r Prob045_edgedetect2 Prob046_dff8p Prob048_m2014_q4c Prob050_kmap1 Prob053_m2014_q4d Prob054_edgedetect Prob057_kmap2 Prob060_m2014_q4k Prob061_2014_q4a Prob062_bugs_mux2 Prob063_review2015_shiftcount Prob066_edgecapture Prob067_countslow Prob068_countbcd Prob070_ece241_2013_q2 Prob073_dff16e Prob074_ece241_2014_q4 Prob079_fsm3onehot Prob080_timer Prob082_lfsr32 Prob083_mt2015_q4b Prob084_ece241_2013_q12 Prob085_shift4 Prob086_lfsr5 Prob088_ece241_2014_q5b Prob089_ece241_2014_q5a Prob091_2012_q2b Prob092_gatesv100 Prob093_ece241_2014_q3 Prob094_gatesv Prob096_review2015_fsmseq Prob097_mux9to1v Prob098_circuit7 Prob100_fsm3comb Prob107_fsm1s Prob111_fsm2s Prob112_always_case2 Prob113_2012_q1g Prob115_shift18 Prob116_m2014_q3 Prob117_circuit9 Prob120_fsm3s Prob121_2014_q3bfsm Prob122_kmap4 Prob125_kmap3 Prob126_circuit6 Prob127_lemmings1 Prob128_fsm_ps2 Prob130_circuit5 Prob132_always_if2 Prob133_2014_q3fsm Prob134_2014_q3c Prob135_m2014_q6b Prob136_m2014_q6 Prob137_fsm_serial Prob138_2012_q2fsm Prob141_count_clock Prob142_lemmings2 Prob145_circuit8 Prob146_fsm_serialdata Prob147_circuit10 Prob148_2013_q2afsm Prob149_ece241_2013_q4 Prob150_review2015_fsmonehot Prob151_review2015_fsm Prob152_lemmings3 Prob153_gshare Prob154_fsm_ps2data Prob155_lemmings4 Prob156_review2015_fancytimer
+
+[c] PARITY DUMP — 5 sampled tests_fail cases (seed=0)
+    Checks whether extract_rtl harvested the right module and its port
+    interface matches the reference (fence/name/port drift detection).
+
+--------------------------------------------------------------------------
+    (1/5) Prob111_fsm2s   dut_top=TopModule
+    parsed_module=TopModule  name_match=True  ports_match=True
+      ref  ports: ['clk', 'j', 'k', 'reset', 'out']
+      got  ports: ['clk', 'reset', 'j', 'k', 'out']
+      --- raw completion (verbatim) ---
+      | ```verilog
+      | module TopModule (
+      |     input wire clk,
+      |     input wire reset,
+      |     input wire j,
+      |     input wire k,
+      |     output reg out
+      | );
+      | 
+      | // Define states
+      | localparam OFF = 1'b0;
+      | localparam ON = 1'b1;
+      | 
+      | // Current state register
+      | reg [0:0] currentState;
+      | 
+      | always @(posedge clk or posedge reset) begin
+      |     if (reset)
+      |         currentState <= OFF;
+      |     else begin
+      |         case (currentState)
+      |             OFF:
+      |                 if (j)
+      |                     currentState <= ON;
+      |                 else
+      |                     currentState <= OFF;
+      |             ON:
+      |                 if (k)
+      |                     currentState <= OFF;
+      |                 else
+      |                     currentState <= ON;
+      |             default:
+      |                 currentState <= OFF; // Should never reach here
+      |         endcase
+      |     end
+      | end
+      | 
+      | assign out = currentState;
+      | 
+      | endmodule
+      | ```
+      --- extract_rtl parsed ---
+      | module TopModule (
+      |     input wire clk,
+      |     input wire reset,
+      |     input wire j,
+      |     input wire k,
+      |     output reg out
+      | );
+      | 
+      | // Define states
+      | localparam OFF = 1'b0;
+      | localparam ON = 1'b1;
+      | 
+      | // Current state register
+      | reg [0:0] currentState;
+      | 
+      | always @(posedge clk or posedge reset) begin
+      |     if (reset)
+      |         currentState <= OFF;
+      |     else begin
+      |         case (currentState)
+      |             OFF:
+      |                 if (j)
+      |                     currentState <= ON;
+      |                 else
+      |                     currentState <= OFF;
+      |             ON:
+      |                 if (k)
+      |                     currentState <= OFF;
+      |                 else
+      |                     currentState <= ON;
+      |             default:
+      |                 currentState <= OFF; // Should never reach here
+      |         endcase
+      |     end
+      | end
+      | 
+      | assign out = currentState;
+      | 
+      | endmodule
+
+--------------------------------------------------------------------------
+    (2/5) Prob116_m2014_q3   dut_top=TopModule
+    parsed_module=TopModule  name_match=True  ports_match=True
+      ref  ports: ['x', 'f']
+      got  ports: ['x', 'f']
+      --- raw completion (verbatim) ---
+      | ```verilog
+      | module TopModule (
+      |     input [3:0] x,
+      |     output f
+      | );
+      | 
+      | assign f = (x == 4'b0000) || (x == 4'b0101) || (x == 4'b1111) || (x == 4'b1110);
+      | 
+      | endmodule
+      | ```
+      --- extract_rtl parsed ---
+      | module TopModule (
+      |     input [3:0] x,
+      |     output f
+      | );
+      | 
+      | assign f = (x == 4'b0000) || (x == 4'b0101) || (x == 4'b1111) || (x == 4'b1110);
+      | 
+      | endmodule
+
+--------------------------------------------------------------------------
+    (3/5) Prob030_popcount255   dut_top=TopModule
+    parsed_module=TopModule  name_match=True  ports_match=True
+      ref  ports: ['in', 'out']
+      got  ports: ['in', 'out']
+      --- raw completion (verbatim) ---
+      | ```verilog
+      | module TopModule (
+      |     input [254:0] in,
+      |     output reg [7:0] out
+      | );
+      | 
+      | always @(*) begin
+      |     integer i;
+      |     integer count = 0;
+      | 
+      |     for (i = 0; i < 255; i = i + 1) begin
+      |         if (in[i] == 1'b1) begin
+      |             count = count + 1;
+      |         end
+      |     end
+      | 
+      |     out = count;
+      | end
+      | 
+      | endmodule
+      | ```
+      --- extract_rtl parsed ---
+      | module TopModule (
+      |     input [254:0] in,
+      |     output reg [7:0] out
+      | );
+      | 
+      | always @(*) begin
+      |     integer i;
+      |     integer count = 0;
+      | 
+      |     for (i = 0; i < 255; i = i + 1) begin
+      |         if (in[i] == 1'b1) begin
+      |             count = count + 1;
+      |         end
+      |     end
+      | 
+      |     out = count;
+      | end
+      | 
+      | endmodule
+
+--------------------------------------------------------------------------
+    (4/5) Prob082_lfsr32   dut_top=TopModule
+    parsed_module=TopModule  name_match=True  ports_match=True
+      ref  ports: ['clk', 'reset', 'q']
+      got  ports: ['clk', 'reset', 'q']
+      --- raw completion (verbatim) ---
+      | ```verilog
+      | module TopModule (
+      |     input wire clk,
+      |     input wire reset,
+      |     output reg [31:0] q
+      | );
+      | 
+      | reg [31:0] lfsr;
+      | 
+      | always @(posedge clk or posedge reset) begin
+      |     if (reset)
+      |         lfsr <= 32'h1;
+      |     else begin
+      |         reg [31:0] new_lfsr;
+      |         new_lfsr = {lfsr[30:0], lfsr[32] ^ lfsr[22] ^ lfsr[2] ^ lfsr[1]};
+      |         lfsr <= new_lfsr;
+      |     end
+      | end
+      | 
+      | assign q = lfsr;
+      | 
+      | endmodule
+      | ```
+      --- extract_rtl parsed ---
+      | module TopModule (
+      |     input wire clk,
+      |     input wire reset,
+      |     output reg [31:0] q
+      | );
+      | 
+      | reg [31:0] lfsr;
+      | 
+      | always @(posedge clk or posedge reset) begin
+      |     if (reset)
+      |         lfsr <= 32'h1;
+      |     else begin
+      |         reg [31:0] new_lfsr;
+      |         new_lfsr = {lfsr[30:0], lfsr[32] ^ lfsr[22] ^ lfsr[2] ^ lfsr[1]};
+      |         lfsr <= new_lfsr;
+      |     end
+      | end
+      | 
+      | assign q = lfsr;
+      | 
+      | endmodule
+
+--------------------------------------------------------------------------
+    (5/5) Prob134_2014_q3c   dut_top=TopModule
+    parsed_module=TopModule  name_match=True  ports_match=True
+      ref  ports: ['clk', 'x', 'y', 'Y0', 'z']
+      got  ports: ['clk', 'x', 'y', 'Y0', 'z']
+      --- raw completion (verbatim) ---
+      | ```verilog
+      | module TopModule (
+      |     input wire clk,
+      |     input wire x,
+      |     input wire [2:0] y,
+      |     output reg Y0,
+      |     output reg z
+      | );
+      | 
+      | reg [2:0] present_state;
+      | reg [2:0] next_state;
+      | 
+      | always @(posedge clk) begin
+      |     present_state <= next_state;
+      | end
+      | 
+      | always @(*) begin
+      |     case (present_state)
+      |         3'b000:
+      |             if (x == 0) next_state = 3'b000;
+      |             else next_state = 3'b001;
+      |         3'b001:
+      |             if (x == 0) next_state = 3'b001;
+      |             else next_state = 3'b100;
+      |         3'b010:
+      |             if (x == 0) next_state = 3'b010;
+      |             else next_state = 3'b001;
+      |         3'b011:
+      |             if (x == 0) next_state = 3'b001;
+      |             else next_state = 3'b010;
+      |         3'b100:
+      |             if (x == 0) next_state = 3'b011;
+      |             else next_state = 3'b100;
+      |         default: next_state = 3'b000; // Should not reach here due to valid states
+      |     endcase
+      | 
+      |     Y0 = next_state[0];
+      |     z = next_state[1];
+      | end
+      | 
+      | endmodule
+      | ```
+      --- extract_rtl parsed ---
+      | module TopModule (
+      |     input wire clk,
+      |     input wire x,
+      |     input wire [2:0] y,
+      |     output reg Y0,
+      |     output reg z
+      | );
+      | 
+      | reg [2:0] present_state;
+      | reg [2:0] next_state;
+      | 
+      | always @(posedge clk) begin
+      |     present_state <= next_state;
+      | end
+      | 
+      | always @(*) begin
+      |     case (present_state)
+      |         3'b000:
+      |             if (x == 0) next_state = 3'b000;
+      |             else next_state = 3'b001;
+      |         3'b001:
+      |             if (x == 0) next_state = 3'b001;
+      |             else next_state = 3'b100;
+      |         3'b010:
+      |             if (x == 0) next_state = 3'b010;
+      |             else next_state = 3'b001;
+      |         3'b011:
+      |             if (x == 0) next_state = 3'b001;
+      |             else next_state = 3'b010;
+      |         3'b100:
+      |             if (x == 0) next_state = 3'b011;
+      |             else next_state = 3'b100;
+      |         default: next_state = 3'b000; // Should not reach here due to valid states
+      |     endcase
+      | 
+      |     Y0 = next_state[0];
+      |     z = next_state[1];
+      | end
+      | 
+      | endmodule
+
+==============================================================================
+[d] VERDICT
+==============================================================================
+    interface parity: tests_fail 83/84 keep the reference name+ports; compile_fail 12/14 keep them; completions with no ```verilog fence = 2.
+    The public-split loss is dominated by GENUINE WRONG LOGIC (case ii), not
+    parse/parity artifacts (i) or a grading bug (iii). Of 155 problems,
+    57 pass, 14 fail to compile, 0 compile-but-crash, and 84 COMPILE AND
+    SIMULATE cleanly yet fail their testbench — that 84-wide tests_fail bucket is
+    the whole gap. Those designs parse (83/84 keep the exact reference
+    module name and port set), so extract_rtl is harvesting the right text; the RTL
+    is simply functionally incorrect. The synthesizes>compiles count
+    (146>141) is a definitional artifact of two
+    independent tools (see [a]), not a ladder/grading bug. The 14 compile failures
+    are a secondary tail (no-fence completions=2); worth cleaning up but they
+    cannot explain a 0.368-vs-0.381 regression on their own. CONCLUSION: the SFT'd 7B
+    is producing wrong hardware, so the fix is a capability/data problem (SFT recipe,
+    corpus quality/coverage, decoding), NOT preference/RL and NOT the parser.
