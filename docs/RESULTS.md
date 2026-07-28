@@ -485,3 +485,20 @@ DoD:
 - (c) python scripts/check_state.py -> STATE OK. PASS.
 - (d) HOST base pytest: only red is the pre-existing out-of-scope test_kernel_ruff_clean. unit_gate.sh -> the
   smoke suite (now gates BOTH loss-logging tests), exit 0.
+
+## 2026-07-28 — R2e SFT — FINAL VERDICT (headline of the whole R2e arc) — SFT is INERT vs base
+Conclusion of RTLForge R2 (SFT). Consolidation only; NO new analysis/training. All numbers were reproduced
+offline in rtlforge-verifier:r0 across R2e-3..7.
+- SFT on 501 verifier-passed traces is INERT vs base, NOT harmful. base(R1) public=0.381; SFT 3ep=0.368;
+  SFT 2ep=0.355. 4-way partition (3ep vs base): both_pass=52, both_fail=91, regressions=7, gains=5,
+  net=-2 (within noise). No harmful style adopted (dropped_clk=0, comb_swap=0). Labels clean (501/501 pass
+  their own tests, R2e-4). Masking correct (PASS, R2e-5). Overfitting hypothesis FALSIFIED (fewer epochs
+  -> worse, R2e-7).
+- BINDING CONSTRAINT: the 91 both_fail problems are 67% sequential/FSM (fsm=33, edge=17, counters=9,
+  shift=7). Neither base nor SFT solves hard unseen sequential RTL; imitation of verifier-passed traces did
+  NOT transfer to the failing mass.
+- Provenance (all committed): sft/runs/r2e_7b/ (3ep) = preds.jsonl + pip_freeze.txt (authoritative T4 lock)
+  + grade_report.json + diagnosis.txt + corpus_audit.txt + train_config_audit.txt + output_diff.txt;
+  sft/runs/r2e_7b_ep2/ (2ep) = preds.jsonl + pip_freeze.txt + grade_report.json (public=0.355/held=0.833).
+- R2 EXIT GATE (beat 0.381 on BOTH splits): NOT met by SFT. Forward fork recorded in STATE.md + DECISIONS
+  D30 (A: one targeted sequential-corpus SFT iteration | B: advance to R3 preference). DECISION PENDING.

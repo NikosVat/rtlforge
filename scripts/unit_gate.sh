@@ -1,11 +1,7 @@
 #!/usr/bin/env bash
-# R2e-6 decisive gate: run the CPU logic-smoke SFT suite (quant off, 0.5B, 2 steps) and
-# require exit 0. Beyond the existing format/parity/masking/adapter checks it now gates
-# the loss-logging: test_train_log_jsonl_captured asserts train_log.jsonl is written with
-# a finite-loss row, so the R2e-5 observability blind spot can't silently return.
-# Needs the .venv-train interpreter (torch/trl/peft/transformers); no docker, no network.
+# R2e-8 decisive gate: this is a consolidation/cold-resume unit, so the decisive check is
+# BRAIN INTEGRITY — docs/STATE.md has the required headers, is compact (<=60 non-empty
+# lines), all six brain files exist, and the orchestrator contract is present. If a cold
+# resume from STATE.md alone would be ambiguous, this fails. Fast, host-only, no network.
 set -euo pipefail
-export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
-PY=".venv-train/Scripts/python.exe"   # Windows layout (this project's primary host)
-[ -x "$PY" ] || PY=".venv-train/bin/python"   # POSIX fallback
-"$PY" -m pytest -q tests/train/test_sft_smoke.py
+uv run --frozen pytest -q tests/test_context_files.py

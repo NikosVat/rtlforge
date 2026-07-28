@@ -210,3 +210,15 @@ D29 2026-07-28 | Epochs axis EXHAUSTED (base 0.381, 3ep 0.368, 2ep 0.355 — mon
     mux_decoder_encoder(104). Also: loss logging moved to stdout sentinels after train_log.jsonl was lost a
     3rd time (ep2 pulled no train_log). | Rejected: more epoch/LR tuning (axis exhausted, config cleared and
     diff shows no config/style artifact); preference/RL (no base-competitive SFT exists yet).
+D30 2026-07-28 | R2e SFT CONCLUDED INERT — not a passing baseline. The R2 exit gate (beat R1 public 0.381 on
+    BOTH splits) is NOT met by supervised imitation of verifier-passed traces (3ep 0.368, 2ep 0.355, both <
+    0.381; net -2 vs base, labels clean, masking correct, overfitting falsified). Two forward options are
+    recorded in STATE.md for the OPERATOR to choose (decision pending): (A) ONE targeted sequential-corpus
+    SFT iteration aimed at the 91 both_fail (67% sequential: fsm/edge/counters/shift) — generate verifier-
+    filtered sequential/FSM examples, retrain 2ep with the stdout loss curve, re-grade offline vs 0.381;
+    (B) accept the inert-SFT negative result and advance to R3 preference, where programmatic grounding
+    enters via preference/RL over the verifier ladder (compiles<simulates<tests<synth) rather than
+    imitation. Loss logging is now via stdout sentinels (=== TRAIN_LOG_BEGIN/END ===) after two
+    train_log.jsonl exports were lost to the Kaggle filesystem. | Rejected: declaring R2 PASSED (SFT never
+    beat base); more epoch/LR tuning (axis exhausted, D28/D29); silently dropping the SFT result (the inert
+    finding is itself the deliverable).
