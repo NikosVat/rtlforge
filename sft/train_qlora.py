@@ -69,6 +69,16 @@ class JsonlLossLogger(TrainerCallback):
             f.flush()
 
 
+def print_train_log_sentinels(log_history) -> None:
+    """Dump the full loss trajectory to stdout between explicit sentinels. Stdout is
+    captured in Kaggle's committed notebook log even when /kaggle/working files are
+    dropped, so this is the RELIABLE channel (train_log.jsonl has been lost twice)."""
+    print("=== TRAIN_LOG_BEGIN ===", flush=True)
+    for row in log_history:
+        print(json.dumps(row), flush=True)
+    print("=== TRAIN_LOG_END ===", flush=True)
+
+
 def load_cfg(path) -> dict:
     with open(path, encoding="utf-8") as f:
         return yaml.safe_load(f)
@@ -214,6 +224,8 @@ def train(cfg: dict) -> SFTTrainer:
     
     trainer.save_model(cfg["output_dir"])  # PEFT adapter
     tokenizer.save_pretrained(cfg["output_dir"])
+    # R2e-7: also emit the trajectory to stdout (survives Kaggle /kaggle/working drops).
+    print_train_log_sentinels(trainer.state.log_history)
     return trainer
 
 

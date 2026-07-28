@@ -131,6 +131,22 @@ def test_train_log_jsonl_captured(trained):
     assert r["loss"] is not None and math.isfinite(r["loss"]), r
 
 
+def test_train_log_stdout_sentinels(trained, capsys):
+    """R2e-7: the trajectory is ALSO emitted to stdout between sentinels (the reliable
+    channel when Kaggle drops /kaggle/working). Re-emit the REAL trained log_history via
+    the same helper train() uses, and confirm a finite-loss row sits between them."""
+    from sft.train_qlora import print_train_log_sentinels
+
+    _, trainer = trained
+    print_train_log_sentinels(trainer.state.log_history)
+    out = capsys.readouterr().out
+    assert "=== TRAIN_LOG_BEGIN ===" in out, out
+    assert "=== TRAIN_LOG_END ===" in out, out
+    body = out.split("=== TRAIN_LOG_BEGIN ===", 1)[1].split("=== TRAIN_LOG_END ===", 1)[0]
+    rows = [json.loads(l) for l in body.splitlines() if l.strip().startswith("{")]
+    assert any("loss" in r and math.isfinite(r["loss"]) for r in rows), rows
+
+
 def test_generate_preds_wellformed(trained, tmp_path):
     cfg, _ = trained
     split = tmp_path / "mini_held.jsonl"

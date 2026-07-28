@@ -1,0 +1,26 @@
+{
+  "held": {
+    "n": 12,
+    "attempted": 12,
+    "pass_at_1": 0.8333333333333334,
+    "ladder": {
+      "compiles": 12,
+      "simulates": 12,
+      "tests_passed": 10,
+      "synthesizes": 12,
+      "latches_inferred": 0
+    }
+  },
+  "public": {
+    "n": 155,
+    "attempted": 155,
+    "pass_at_1": 0.3548387096774194,
+    "ladder": {
+      "compiles": 139,
+      "simulates": 139,
+      "tests_passed": 55,
+      "synthesizes": 145,
+      "latches_inferred": 9
+    }
+  }
+}

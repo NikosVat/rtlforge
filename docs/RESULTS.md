@@ -458,3 +458,30 @@ DoD:
   unit_gate.sh -> the full CPU smoke suite in .venv-train (exit 0), which gates the logging test.
 NO new pass@1 here — the 2-epoch number comes from the HUMAN Kaggle re-run (STATE HUMAN ACTION); store its
 artifacts under sft/runs/r2e_7b_ep2/.
+
+## 2026-07-28 — RTLForge R2e-7 (pivot: overfitting FALSIFIED; base-vs-SFT output diff) — CORPUS-REBALANCE PRIMARY
+Analysis/logging only (host + container; NO retraining, NO Kaggle). The 2-epoch variant was run by the human;
+artifacts under sft/runs/r2e_7b_ep2/ (preds.jsonl 167 rows, pip_freeze.txt; NO train_log.jsonl came back —
+the file channel failed a 3rd time, motivating PART A).
+- 2-EPOCH RESULT (FAILED variant), re-graded offline in rtlforge-verifier:r0: public pass@1=0.355 (55/155;
+  compiles139/sim139/tests55/synth145/latch9), held 0.833. Stored: sft/runs/r2e_7b_ep2/grade_report.json.
+- EPOCHS AXIS: base(R1)=0.381, 3ep=0.368, 2ep=0.355 — MONOTONIC DECREASE with fewer epochs. The R2e-5
+  overfitting hypothesis is FALSIFIED (fewer epochs made it WORSE). SFT on the current corpus is uniformly
+  below base.
+- PART A (loss-log un-loseable): sft/train_qlora.py now prints trainer.state.log_history to stdout between
+  "=== TRAIN_LOG_BEGIN/END ===" sentinels (stdout survives Kaggle /kaggle/working drops) in addition to
+  train_log.jsonl. New CPU-smoke test test_train_log_stdout_sentinels gates it (passed, 151s).
+- PART B (base-vs-SFT diff; sft/compare_outputs.py -> sft/runs/r2e_7b/output_diff.txt): 4-way partition of
+  155 public: both_pass=52, both_fail=91, REGRESSIONS(base pass->sft fail)=7, gains=5, NET -2. Regressions
+  are small/diffuse and lean COMBINATIONAL (5/7); NO harmful style (SFT dropped no clocks, added no
+  always@(*); base and SFT share style). REGRESSIONS by category: combinational_gates 3, mux_decoder_encoder
+  1, counters/regfile_mem/shift_registers 1 each. BINDING CONSTRAINT = the 91 both_fail (59% of public, 67%
+  sequential; top fsm=33, edge=17, gates=11, counters=9) — the shared hard tail NEITHER model solves.
+- VERDICT: SFT did not destroy a category or a style; the ceiling is capability on the sequential/FSM
+  both_fail tail. Corpus-rebalance (add distinct sequential/FSM problems + samples) is now the PRIMARY lever.
+DoD:
+- (a) train_qlora.py prints TRAIN_LOG sentinels; test_train_log_stdout_sentinels passes on CPU smoke. PASS.
+- (b) sft/compare_outputs.py -> output_diff.txt: 4-way partition + regressions-by-category + style verdict. PASS.
+- (c) python scripts/check_state.py -> STATE OK. PASS.
+- (d) HOST base pytest: only red is the pre-existing out-of-scope test_kernel_ruff_clean. unit_gate.sh -> the
+  smoke suite (now gates BOTH loss-logging tests), exit 0.

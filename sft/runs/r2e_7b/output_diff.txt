@@ -1,0 +1,269 @@
+==============================================================================
+R2e-7 BASE-vs-SFT OUTPUT DIFF  (base=R1 qwen2.5-coder-7b, sft=r2e_7b 3-epoch)
+  base preds available: True  |  public problems: 155
+==============================================================================
+
+[1] 4-WAY PARTITION (base pass@1=59/155, sft pass@1=57/155)
+    both_pass   = 52
+    both_fail   = 91
+    regressions = 7
+    gains       = 5
+    net = gains - regressions = 5 - 7 = -2
+
+    REGRESSIONS (base PASS -> sft FAIL), the key set (7):
+      Prob003_step_one Prob030_popcount255 Prob048_m2014_q4c Prob050_kmap1 Prob061_2014_q4a Prob097_mux9to1v Prob126_circuit6
+
+[2] REGRESSIONS by category (keyword heuristic) and comb/seq (objective)
+    combinational_gates   comb 3
+    counters              seq  1
+    regfile_mem           seq  1
+    shift_registers       seq  1
+    mux_decoder_encoder   comb 1
+    comb/seq: comb=5  seq=2  -> seq is 29% of regressions
+
+[3] SIDE-BY-SIDE DUMPS — 5 sampled regressions (seed=0)
+
+--------------------------------------------------------------------------
+    (1/5) Prob126_circuit6  cat=combinational_gates  seq=False
+    reference module TopModule ports=['a', 'q']
+    style base -> sft: posedge False->False  comb_always True->True  nonblocking(<=) 0->0
+      --- BASE (passed) ---
+      | module TopModule (
+      |     input [2:0] a,
+      |     output reg [15:0] q
+      | );
+      | 
+      | always @(*) begin
+      |     case (a)
+      |         3'b000: q = 16'h1232;
+      |         3'b001: q = 16'hAEE0;
+      |         3'b010: q = 16'h27D4;
+      |         3'b011: q = 16'h5A0E;
+      |         3'b100: q = 16'h2066;
+      |         3'b101: q = 16'h64CE;
+      |         3'b110: q = 16'HC526;
+      |         3'b111: q = 16'h2F19;
+      |         default: q = 16'h1232; // Default value if 'a' is not recognized
+      |     endcase
+      | end
+      | 
+      | endmodule
+      --- SFT (failed) ---
+      | module TopModule (
+      |     input [2:0] a,
+      |     output reg [15:0] q
+      | );
+      | 
+      | always @(*) begin
+      |     case (a)
+      |         3'b000: q = 16'h1232;
+      |         3'b001: q = 16'hAEE0;
+      |         3'b010: q = 16'h27D4;
+      |         3'b011: q = 16'h5A0E;
+      |         3'b100: q = 16'h2066;
+      |         3'b101: q = 16'h64CE;
+      |         3'b110: q = 16'HCF19;
+      |         default: q = 16'h1232; // Default value if a is not recognized
+      |     endcase
+      | end
+      | 
+      | endmodule
+
+--------------------------------------------------------------------------
+    (2/5) Prob050_kmap1  cat=combinational_gates  seq=False
+    reference module TopModule ports=['a', 'b', 'c', 'out']
+    style base -> sft: posedge False->False  comb_always True->True  nonblocking(<=) 0->0
+      --- BASE (passed) ---
+      | module TopModule (
+      |     input a,
+      |     input b,
+      |     input c,
+      |     output reg out
+      | );
+      | 
+      | always @(*) begin
+      |     case ({a, b, c})
+      |         3'b000: out = 0;
+      |         3'b001: out = 1;
+      |         3'b011: out = 1;
+      |         3'b010: out = 1;
+      |         3'b110: out = 1;
+      |         3'b111: out = 1;
+      |         default: out = 1; // This line is redundant but included for completeness
+      |     endcase
+      | end
+      | 
+      | endmodule
+      --- SFT (failed) ---
+      | module TopModule (
+      |     input a,
+      |     input b,
+      |     input c,
+      |     output reg out
+      | );
+      | 
+      | always @(*) begin
+      |     case ({a, b, c})
+      |         3'b000: out = 1'b0;
+      |         3'b001: out = 1'b1;
+      |         3'b011: out = 1'b1;
+      |         3'b010: out = 1'b1;
+      |         3'b110: out = 1'b1;
+      |         3'b111: out = 1'b1;
+      |         default: out = 1'bx; // Should not happen due to complete coverage
+      |     endcase
+      | end
+      | 
+      | endmodule
+
+--------------------------------------------------------------------------
+    (3/5) Prob097_mux9to1v  cat=mux_decoder_encoder  seq=False
+    reference module TopModule ports=['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'sel', 'out']
+    style base -> sft: posedge False->False  comb_always True->True  nonblocking(<=) 0->0
+      --- BASE (passed) ---
+      | module TopModule (
+      |     input [15:0] a,
+      |     input [15:0] b,
+      |     input [15:0] c,
+      |     input [15:0] d,
+      |     input [15:0] e,
+      |     input [15:0] f,
+      |     input [15:0] g,
+      |     input [15:0] h,
+      |     input [15:0] i,
+      |     input [3:0] sel,
+      |     output reg [15:0] out
+      | );
+      | 
+      | always @(*) begin
+      |     case (sel)
+      |         4'b0000: out = a;
+      |         4'b0001: out = b;
+      |         4'b0010: out = c;
+      |         4'b0011: out = d;
+      |         4'b0100: out = e;
+      |         4'b0101: out = f;
+      |         4'b0110: out = g;
+      |         4'b0111: out = h;
+      |         4'b1000: out = i;
+      |         default: out = 16'hFFFF; // Unused cases set to all '1's
+      |     endcase
+      | end
+      | 
+      | endmodule
+      --- SFT (failed) ---
+      | module TopModule (
+      |     input [15:0] a,
+      |     input [15:0] b,
+      |     input [15:0] c,
+      |     input [15:0] d,
+      |     input [15:0] e,
+      |     input [15:0] f,
+      |     input [15:0] g,
+      |     input [15:0] h,
+      |     input [15:0] i,
+      |     input [3:0] sel,
+      |     output reg [15:0] out
+      | );
+      | 
+      | always @(*) begin
+      |     case (sel)
+      |         4'b0000: out = a;
+      |         4'b0001: out = b;
+      |         4'b0010: out = c;
+      |         4'b0011: out = d;
+      |         4'b0100: out = e;
+      |         4'b0101: out = f;
+      |         4'b0110: out = g;
+      |         4'b0111: out = h;
+      |         default : out = 16'hFFFF; // Set all bits to '1' for unused cases
+      |     endcase
+      | end
+      | 
+      | endmodule
+
+--------------------------------------------------------------------------
+    (4/5) Prob003_step_one  cat=combinational_gates  seq=False
+    reference module TopModule ports=['one']
+    style base -> sft: posedge False->False  comb_always False->True  nonblocking(<=) 0->0
+      --- BASE (passed) ---
+      | module TopModule (
+      |     output one
+      | );
+      | 
+      | assign one = 1'b1;
+      | 
+      | endmodule
+      --- SFT (failed) ---
+      | module TopModule (
+      |     output reg one
+      | );
+      | 
+      | always @(*) begin
+      |     one = 1;
+      | end
+      | 
+      | endmodule
+
+--------------------------------------------------------------------------
+    (5/5) Prob030_popcount255  cat=counters  seq=False
+    reference module TopModule ports=['in', 'out']
+    style base -> sft: posedge False->False  comb_always True->True  nonblocking(<=) 0->0
+      --- BASE (passed) ---
+      | module TopModule (
+      |     input [254:0] in,
+      |     output reg [7:0] out
+      | );
+      | 
+      | always @(*) begin
+      |     out = 0;
+      |     for (integer i = 0; i < 255; i = i + 1) begin
+      |         if (in[i] == 1'b1) begin
+      |             out = out + 1;
+      |         end
+      |     end
+      | end
+      | 
+      | endmodule
+      --- SFT (failed) ---
+      | module TopModule (
+      |     input [254:0] in,
+      |     output reg [7:0] out
+      | );
+      | 
+      | always @(*) begin
+      |     integer i;
+      |     integer count = 0;
+      | 
+      |     for (i = 0; i < 255; i = i + 1) begin
+      |         if (in[i] == 1'b1) begin
+      |             count = count + 1;
+      |         end
+      |     end
+      | 
+      |     out = count;
+      | end
+      | 
+      | endmodule
+
+--------------------------------------------------------------------------
+    BOTH_FAIL TAIL (the shared ceiling — where NEITHER model succeeds):
+      both_fail=91 (59% of public); sequential=61 (67%)
+        fsm                   seq  33
+        edge_pulse_datapath   seq  17
+        combinational_gates   comb 11
+        counters              seq  9
+        shift_registers       seq  7
+        arithmetic            comb 5
+
+==============================================================================
+[4] VERDICT
+==============================================================================
+    3-epoch SFT vs base: regressions 7, gains 5, net -2 -> ~NEUTRAL, not a wholesale behavioral shift.
+    HARMFUL STYLE? NO — of 2 sequential regressions SFT dropped the clock in 0 and used always@(*) in 0; the sampled dumps show base and SFT sharing style (specific-answer churn, not a systematic rewrite).
+    regressions (7) lean COMBINATIONAL (seq 29% vs public 47%) but are small and diffuse — SFT did not destroy a category or a coding style.
+    BINDING CONSTRAINT: the 91 both_fail problems (67% sequential; top: fsm(33), edge_pulse_datapath(17), combinational_gates(11), counters(9)) — the shared hard tail neither model solves.
+    WHAT THE REBALANCE MUST DO: there is NO harmful style to remove and combinational is already
+    ~base, so the fix must ADD CAPABILITY on the both_fail tail — more DISTINCT problems + more
+    verifier-graded samples in its top categories (above), which are 67% sequential.
+    Epochs are exhausted (D28); the lever is corpus COMPOSITION, not more training on this data.

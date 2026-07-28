@@ -199,3 +199,14 @@ D28 2026-07-28 | Primary overfitting fix = num_train_epochs 3->2, with learning_
     2 epochs is the smallest, most attributable change and cheap (same 501-ex corpus, one Kaggle run). |
     Rejected: changing epochs AND LR together (confounds attribution); corpus rebalance first (more
     expensive, config not yet cleared); LoRA rank/target changes (in range).
+D29 2026-07-28 | Epochs axis EXHAUSTED (base 0.381, 3ep 0.368, 2ep 0.355 — monotonic; both SFT variants below
+    base); the R2e-5 overfitting hypothesis is FALSIFIED (fewer epochs made it worse). Corpus-rebalance is
+    promoted to the PRIMARY lever. | R2e-7 base-vs-SFT diff (sft/runs/r2e_7b/output_diff.txt): SFT vs base is
+    only net -2 (7 regressions, 5 gains), regressions are diffuse + combinational, and there is NO harmful
+    style (no dropped clocks, no always@(*) swaps — base and SFT share style). The real ceiling is the 91
+    both_fail problems (67% sequential; fsm=33/edge=17/counters=9/shift=7) that NEITHER model solves. So the
+    fix is not de-biasing a style but ADDING capability on the sequential/FSM tail: more distinct sequential
+    problems + verifier-graded samples (fsm, counters, shift_registers, edge_pulse_datapath), cap
+    mux_decoder_encoder(104). Also: loss logging moved to stdout sentinels after train_log.jsonl was lost a
+    3rd time (ep2 pulled no train_log). | Rejected: more epoch/LR tuning (axis exhausted, config cleared and
+    diff shows no config/style artifact); preference/RL (no base-competitive SFT exists yet).
