@@ -12,3 +12,4 @@ wandb/
 sft/smoke_out/
 sft/kaggle/dataset/
 sft/**/checkpoint-*/
+sft/runs/*/audit_grades.json

@@ -382,3 +382,31 @@ DoD:
   One PRE-EXISTING FAIL remains OUT OF R2e-3 SCOPE: test_kernel_ruff_clean (ruff E402/I001/E401 in
   sft/kaggle/kernel.py = uncommitted human debugging WIP from R2e-2). R2e-3 touched NO kernel files;
   per operator decision the WIP is left untouched and carried as a FLAG + HUMAN ACTION in STATE.md.
+
+## 2026-07-28 — RTLForge R2e-4 (corpus audit: explain the public regression) — CAUSE = CATEGORY SKEW
+Analysis only (host/container; NO training, NO Kaggle). sft/audit_corpus.py re-grades all 501 training
+completions through the R0 verifier and joins train categories + the SFT run's per-problem public
+pass/fail + the R1 baseline (bake/runs/qwen2.5-coder-7b/graded.jsonl). Full report in
+sft/runs/r2e_7b/corpus_audit.txt (grade cache audit_grades.json is gitignored, rebuilt on demand).
+
+Headline findings:
+- LABEL INTEGRITY: 501/501 training completions pass their OWN testbench (compiles/simulates/
+  tests_passed/synthesizes each 501/501). ZERO mislabeled — the corpus is NOT teaching wrong answers.
+- DUPLICATION: 0 exact-duplicate completions, 0 near-duplicate prompts across task_ids (71 distinct
+  prompts / 71 tasks; build already dropped 420 dups at R2a). Not a duplication problem.
+- COMBINATIONAL vs SEQUENTIAL (objective: posedge/negedge in reference): sequential logic is only 28%
+  of TRAIN completions (138/501) but 64% of PUBLIC failures (63/98) — UNDER-REPRESENTED exactly where
+  the model fails. fsm: n_train=28 vs n_public=36, pass 3/36=0.08; shift_registers: n_train=4 vs
+  n_public=10, pass 2/10=0.20.
+- BASELINE DELTA vs R1 (per category): worst NEGATIVE deltas = mux_decoder_encoder 0.56->0.44 (-0.11,
+  the MOST over-represented category, n_train=104), counters 0.31->0.23 (-0.08), combinational_gates
+  0.74->0.67 (-0.07). fsm/shift/edge did NOT regress (already floored at R1). SFT mildly DEGRADED the
+  over-trained comb categories while the under-trained sequential ones had no room to gain -> net -0.013.
+- VERDICT: CATEGORY SKEW (not mislabeling, not duplication, not the parser). Fix direction in DECISIONS D26.
+DoD:
+- (a) python sft/audit_corpus.py -> exit 0; writes corpus_audit.txt (4 sections + top-line verdict). PASS.
+- (b) unit_gate.sh (docker --network=none rtlforge-verifier:r0 python sft/audit_corpus.py) -> exit 0;
+  idempotent, grades cached by sha256(rtl+testbench). PASS.
+- (c) python scripts/check_state.py -> STATE OK. PASS.
+- (d) HOST pytest: unchanged — the ONLY red is the pre-existing out-of-scope test_kernel_ruff_clean
+  (R2e-2 kernel WIP). R2e-4 touched NO kernel files. Label integrity clean, so no new Open-risks flag.

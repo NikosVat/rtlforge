@@ -1,0 +1,65 @@
+##############################################################################
+R2e-4 CORPUS AUDIT — VERDICT
+##############################################################################
+Most likely regression mechanism: CATEGORY SKEW
+Evidence: labels are clean (501/501 pass own tests) and there is NO duplication (0 redundant rows, 0 near-dup prompts), so the regression is DISTRIBUTIONAL. Sequential logic is 28% of TRAIN completions but 64% of PUBLIC failures (UNDER-REPRESENTED); the sequential categories carry the lowest absolute pass rates (fsm=3/36, shift_registers=2/10) with the thinnest coverage (fsm n_train=28 vs n_public=36, shift_registers n_train=4 vs n_public=10). The largest NEGATIVE deltas vs R1 are mux_decoder_encoder(-0.11), counters(-0.08), combinational_gates(-0.07): SFT mildly DEGRADED the over-represented comb categories (mux_decoder_encoder n_train=104) while the floored sequential categories had no room to gain — net regression. Fix = rebalance toward sequential/FSM and trim the mux_decoder_encoder over-weight.
+(R2 EXIT GATE remains FAILED: SFT public 0.368 < R1 0.381. Fix = data, not RL/parser.)
+
+==============================================================================
+[1] LABEL INTEGRITY — re-grade all 501 training completions in the R0 verifier
+==============================================================================
+    compiles      501/501
+    simulates     501/501
+    tests_passed  501/501
+    synthesizes   501/501
+    MISLABELED (completion does NOT reach tests_passed): 0/501
+    OK — every training completion passes its own testbench (labels are clean).
+
+==============================================================================
+[2] CATEGORY DISTRIBUTION vs PUBLIC FAILURE  (public cats = keyword heuristic)
+==============================================================================
+    category              kind  n_train n_public  pub_pass_rate
+    arbiter_priority      comb       34        2       1/2=0.50
+    arithmetic            comb       62       10      5/10=0.50
+    combinational_gates   comb       70       43     29/43=0.67
+    comparators           comb       73        4       2/4=0.50
+    counters              seq        54       13      3/13=0.23
+    edge_pulse_datapath   seq        37       23      6/23=0.26
+    fsm                   seq        28       36      3/36=0.08
+    mux_decoder_encoder   comb      104        9       4/9=0.44
+    regfile_mem           seq        35        5       2/5=0.40
+    shift_registers       seq         4       10      2/10=0.20
+
+    COMBINATIONAL vs SEQUENTIAL (objective: 'posedge/negedge' in the reference)
+      train problems (71): comb=48  seq=23
+      train completions (501): comb=363  seq=138
+      public problems (155): comb=82  seq=73
+      public FAILURES (98): comb=35  seq=63   -> seq is 64% of the loss
+    VERDICT INPUT: sequential is 28% of TRAIN completions but 64% of PUBLIC failures -> UNDER-REPRESENTED where the model fails.
+
+==============================================================================
+[3] BASELINE DELTA PER CATEGORY  (SFT public rate - R1 public rate)
+==============================================================================
+    R1 public pass@1 = 59/155 = 0.381   (source: bake/runs/qwen2.5-coder-7b/graded.jsonl)
+    category              kind         R1       SFT    delta
+    mux_decoder_encoder   comb       0.56      0.44    -0.11
+    counters              seq        0.31      0.23    -0.08
+    combinational_gates   comb       0.74      0.67    -0.07
+    arithmetic            comb       0.50      0.50    +0.00
+    comparators           comb       0.50      0.50    +0.00
+    regfile_mem           seq        0.40      0.40    +0.00
+    shift_registers       seq        0.20      0.20    +0.00
+    fsm                   seq        0.06      0.08    +0.03
+    edge_pulse_datapath   seq        0.22      0.26    +0.04
+    arbiter_priority      comb       0.00      0.50    +0.50
+    WORST NEGATIVE DELTA (where SFT actively HURT vs R1):
+      mux_decoder_encoder    0.56 -> 0.44  (-0.11, n_public=9)
+      counters               0.31 -> 0.23  (-0.08, n_public=13)
+      combinational_gates    0.74 -> 0.67  (-0.07, n_public=43)
+
+==============================================================================
+[4] DUPLICATION / LEAKAGE within the 501 (manifest already dropped 420 dups at build)
+==============================================================================
+    exact-duplicate completion groups: 0  (redundant rows beyond first: 0)
+    distinct prompts: 71 across 71 task_ids (prompts repeat per task by design — 501 rows / 71 tasks).
+    near-duplicate prompt groups ACROSS task_ids: 0

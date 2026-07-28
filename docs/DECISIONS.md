@@ -167,3 +167,15 @@ D25 2026-07-28 | R2e SFT baseline (7B QLoRA) regressed vs R1 on BOTH splits (pub
     a capability/data problem, so preference/RL on a regressed SFT base would optimize a broken model.
     | Rejected: proceeding to R3 preference (no SFT baseline that beats R1); blaming the parser (parity
     83/84); treating synthesizes>compiles as a counting bug (it is definitional, see D-verifier note).
+D26 2026-07-28 | R2e regression cause = CATEGORY SKEW (not mislabeling, not duplication); the corpus-fix
+    direction is to REBALANCE the SFT corpus toward sequential/FSM logic and trim the combinational
+    over-weight — recorded now, IMPLEMENTED IN A LATER UNIT (R2f data rebalance), NOT here. | The audit
+    (sft/audit_corpus.py) proved labels clean (501/501 pass their own tests) and zero duplication, so the
+    0.368<0.381 regression is distributional: sequential logic is 28% of train completions but 64% of
+    public failures (fsm n_train=28/n_public=36 pass 0.08; shift_registers 4/10 pass 0.20), while the
+    largest negative deltas vs R1 fall on the OVER-represented comb categories SFT degraded
+    (mux_decoder_encoder 104 train, -0.11; combinational_gates -0.07). Direction: raise fsm/shift/
+    counters/edge_pulse coverage (more distinct sequential problems + samples), cap mux_decoder_encoder,
+    re-generate + re-verify, then re-run R2e. | Rejected: preference/RL (optimizes a mis-weighted base);
+    re-labeling (labels already clean); dedup (already 0 dups); blaming the parser (R2e-3 exonerated it,
+    parity 83/84).
