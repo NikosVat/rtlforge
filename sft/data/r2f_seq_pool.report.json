@@ -1,0 +1,98 @@
+{
+  "dedupe_drops": 7,
+  "families": [
+    "fsm",
+    "edge",
+    "counters",
+    "shift"
+  ],
+  "median_completion_tokens": 105.5,
+  "overlap": {
+    "held_out": {
+      "max": 0.07142857142857142,
+      "mean": 0.0014293168896950968
+    },
+    "public": {
+      "max": 0.10714285714285714,
+      "mean": 0.005587786984917556
+    }
+  },
+  "per_family": {
+    "counters": {
+      "admitted": 50,
+      "distinct_template_ids": 7,
+      "generated": 168,
+      "per_template": {
+        "cnt_down": 7,
+        "cnt_gray": 7,
+        "cnt_loadclear": 7,
+        "cnt_modn_tc": 7,
+        "cnt_ring": 7,
+        "cnt_up": 8,
+        "cnt_updown": 7
+      },
+      "target": 50
+    },
+    "edge": {
+      "admitted": 70,
+      "distinct_template_ids": 7,
+      "generated": 88,
+      "per_template": {
+        "edge_debounce": 10,
+        "edge_either": 10,
+        "edge_falling": 10,
+        "edge_one_shot": 10,
+        "edge_pulse_stretch": 10,
+        "edge_rising": 10,
+        "edge_sync2ff": 10
+      },
+      "target": 70
+    },
+    "fsm": {
+      "admitted": 140,
+      "distinct_template_ids": 12,
+      "generated": 364,
+      "per_template": {
+        "fsm_arbiter": 11,
+        "fsm_divider": 11,
+        "fsm_handshake": 12,
+        "fsm_mealy_seqdet_novl": 12,
+        "fsm_mealy_seqdet_ovl": 12,
+        "fsm_moore_seqdet_novl": 12,
+        "fsm_moore_seqdet_ovl": 12,
+        "fsm_pattern_gen": 12,
+        "fsm_saturating": 12,
+        "fsm_state_ring": 11,
+        "fsm_traffic": 12,
+        "fsm_vending": 11
+      },
+      "target": 140
+    },
+    "shift": {
+      "admitted": 40,
+      "distinct_template_ids": 6,
+      "generated": 63,
+      "per_template": {
+        "sh_arith": 4,
+        "sh_barrel": 7,
+        "sh_lfsr": 7,
+        "sh_piso": 7,
+        "sh_sipo": 7,
+        "sh_siso": 8
+      },
+      "target": 40
+    }
+  },
+  "rejections": {
+    "cap": 301,
+    "duplicate": 7,
+    "mutation_vacuous": 1,
+    "target_reached": 69,
+    "verify_fail": 5
+  },
+  "seed": 20260729,
+  "totals": {
+    "admitted": 300,
+    "generated": 683
+  }
+}

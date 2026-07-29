@@ -222,3 +222,19 @@ D30 2026-07-28 | R2e SFT CONCLUDED INERT — not a passing baseline. The R2 exit
     train_log.jsonl exports were lost to the Kaggle filesystem. | Rejected: declaring R2 PASSED (SFT never
     beat base); more epoch/LR tuning (axis exhausted, D28/D29); silently dropping the SFT result (the inert
     finding is itself the deliverable).
+D31 2026-07-29 | R2f corpus is PROGRAM-GENERATED, not model-sampled: golden RTL comes from parameterized
+    templates and enters the pool only if the hermetic R0 verifier passes it (tests_passed + latches=0 +
+    synthesizes) AND a reset-branch-mutated golden FAILS the self-checking TB (non-vacuity), then survives
+    normalized dedup, cap<=12/(family,template_id), and the R2a-D overlap guard vs BOTH eval splits. 300 items
+    (fsm 140 / edge 70 / counters 50 / shift 40), R2 schema + provenance, overlap ZERO hits (public max 0.107,
+    held max 0.071), byte-identical on re-run. | The 91 both_fail are a SHARED base ceiling; imitating more
+    self-generated traces cannot add capability the base lacks (R2e proved SFT-on-traces INERT), so the grounding
+    thesis is applied to the CORPUS itself: correctness is the verifier's, not the model's. FSMs share ONE
+    emit_fsm/simulate_fsm transition-table engine (golden RTL + Python reference derived from the same table ->
+    cannot drift); TB expected values are Python-computed; the mutation is a reset-state flip (Moore: guaranteed
+    caught at the post-reset cycle by picking a different-output state; Mealy async-reset timing handled
+    explicitly). | Rejected: model-sampling the sequential corpus (imitation is inert on the shared tail); one
+    template_id per family (violates distinct>=6 and would restate a handful of FSMs 140x); greedy in-order
+    admission (exhausted the target on 4-5 templates/family -> replaced by round-robin so >=6 templates and the
+    named debouncer are represented); an empty base_model_sha (kept a non-empty "programmatic" sentinel so
+    provenance is honest and no downstream empty-sha assertion trips).

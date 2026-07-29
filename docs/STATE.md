@@ -1,18 +1,19 @@
 # STATE — grounded-hw-llm   (paste THIS file to resume the planning chat)
 SYSTEM: repo self-maintains via CLAUDE.md — it reads this, does the work, then rewrites it +
 appends docs/RESULTS.md + docs/DECISIONS.md and commits. Guard: scripts/check_state.py.
-Updated: 2026-07-28
-Phase: RTLForge R2 (SFT) — CONCLUDED INERT; DECISION PENDING (fork A: one more SFT corpus-iter | B: advance to R3)
+Updated: 2026-07-29
+Phase: RTLForge R2 SFT (Fork A) — R2f programmatic sequential corpus; R2f-1 generator DONE, R2f-2 rebuild+retrain NEXT
 
 ## Gates
 - [DONE] Phase 0 setup
 - [DONE] RTLForge R0 verifier
 - [DONE] RTLForge R1 baseline   (qwen2.5-coder-7b; public pass@1=0.381, held pass@1=1.000)
 - [DONE] RTLForge R2 SFT data   (R2a-R2d: 501 verifier-graded, overlap-guarded examples)
-- [DONE] RTLForge R2 SFT run (R2e) — CONCLUDED INERT: did NOT beat R1 0.381 (3ep 0.368, 2ep 0.355; net -2
-  vs base, labels clean, masking PASS, overfitting falsified). Documented negative result, not a passing baseline.
-- [NEXT] RTLForge R2 decision fork (R2e-8) — operator picks A (R2f sequential-corpus SFT) or B (advance to R3)
-- [pending] RTLForge R3 preference   (becomes the active gate iff operator picks B)
+- [DONE] RTLForge R2 SFT run (R2e) — CONCLUDED INERT (3ep 0.368, 2ep 0.355 < base 0.381; not a passing baseline)
+- [DONE] RTLForge R2 decision fork (R2e-8) — operator picked A (programmatic sequential-corpus SFT iteration)
+- [DONE] RTLForge R2f-1 programmatic sequential corpus — sft/gen/seqgen.py + 300-item verifier-admitted pool
+- [NEXT] RTLForge R2 corpus-rebuild + retrain (R2f-2) — merge r2f_seq_pool into train.jsonl, retrain 2ep, re-grade
+- [pending] RTLForge R3 preference   (only if Fork A also fails to beat 0.381)
 - [pending] RTLForge R4 release
 - [pending] SpecGuard S0-S4
 - [pending] Paper
@@ -21,33 +22,26 @@ Phase: RTLForge R2 (SFT) — CONCLUDED INERT; DECISION PENDING (fork A: one more
 - Monorepo. Laptop (RTX 3060, 6 GB) = dev + RTL verifier; Kaggle free dual-T4 = training; budget $0.
 - Base model LOCKED (R1c): qwen2.5-coder-7b (Qwen/Qwen2.5-Coder-7B-Instruct), float16 on T4.
 - Verifier is the hard oracle. Ladder: compiles<simulates<tests_passed (gated); synthesizes is a PARALLEL
-  yosys(-sv, design-only) signal, not above compiles. latches = penalty.
-- R2e SFT is INERT (imitation of 501 verifier-passed traces did not beat base). Loss logging now via stdout
-  sentinels (=== TRAIN_LOG_BEGIN/END ===), after train_log.jsonl was lost to Kaggle fs twice. See RESULTS
-  "R2e SFT — FINAL VERDICT" + DECISIONS D30; provenance in sft/runs/r2e_7b/ and sft/runs/r2e_7b_ep2/.
+  yosys(-sv, design-only) signal; latches = penalty. Hermetic: docker rtlforge-verifier:r0, --network none.
+- R2f corpus is PROGRAM-GENERATED, NOT model-sampled (the 91 both_fail are a shared base ceiling; imitating
+  more traces cannot add capability). Goldens come from parameterized templates and enter the pool only if the
+  hermetic verifier passes them (tests_passed + latches=0 + synthesizes) AND a mutated golden FAILS the TB.
 
 ## Open risks
 - The 91 both_fail problems (67% sequential: fsm 33, edge 17, counters 9, shift 7) are a SHARED ceiling —
-  base itself can't do them, so option A must ADD genuine capability, not re-weight; success is not assured.
-- FLAG (out of scope): host test test_kernel_ruff_clean FAILING on ruff (E402/I001/E401) in
-  sft/kaggle/kernel.py — uncommitted human WIP from R2e-2. No R2e-3..8 unit touched kernel.py.
+  base itself can't do them, so Fork A must ADD genuine capability; success is not assured until R2f-2 grades.
+- R2f-2 will need a HUMAN Kaggle GPU retrain (host has no GPU); build the merged train.jsonl first, then hand off.
 
 ## NEXT ACTION
-DECISION PENDING — operator picks one fork; each first step below is self-contained.
-A) ONE targeted sequential-corpus SFT iteration. First step: generate verifier-filtered sequential/FSM
-   examples (target fsm/edge/counters/shift to rebalance the corpus toward the 67% both_fail mass), rebuild
-   train.jsonl, retrain 2ep capturing the stdout loss curve, and re-grade offline vs 0.381 on both splits.
-B) Advance to R3 preference (accept the inert-SFT negative result). First step: construct preference pairs
-   from the verifier ladder (compiles<simulates<tests<synth) on generated candidates — the grounding signal
-   enters as PREFERENCE, not imitation. (On pick B, set the R3 gate to NEXT.)
+R2f-2 — rebuild train.jsonl and retrain. First step: concatenate sft/data/r2f_seq_pool.jsonl (300 programmatic
+verified items: fsm 140 / edge 70 / counters 50 / shift 40) with the existing R2 corpus into a new train.jsonl
+(re-run the overlap/dedup guard on the union; keep the R2 schema), then hand off to a human Kaggle 2-epoch
+retrain capturing the stdout loss curve, and re-grade offline in rtlforge-verifier:r0 vs 0.381 on BOTH splits.
+The pool + report (sft/data/r2f_seq_pool.jsonl, .report.json) and generator (sft/gen/seqgen.py) are committed;
+determinism is byte-exact and the decisive gate (scripts/unit_gate.sh) re-verifies a 40-item sample offline.
 
 ## HUMAN ACTION
-Do-this-now — exactly ONE decision:
-Decide the R2 fork: reply 'A' (one more SFT corpus iteration on sequential logic) or 'B' (accept the
-inert-SFT result, advance to R3 preference). Paste your choice into a FRESH planning chat along with this
-STATE.md. Everything else — all R2e artifacts, provenance, and the loss-logging fix — is already committed;
-the only other pending manual item is the kernel.py ruff WIP (commit-as-own-unit or `git stash`), which does
-not block the decision.
-(When no manual step is pending, this section reads: HUMAN ACTION: none.)
+HUMAN ACTION: none. (R2f-1 is host-only and fully committed. The Kaggle GPU retrain is deferred to R2f-2,
+which first rebuilds the merged train.jsonl; that unit will surface the Kaggle hand-off when the dataset is ready.)
 
 (Status vocab: DONE | IN_PROGRESS | NEXT | pending. Exactly one gate is IN_PROGRESS/NEXT; Phase names it.)

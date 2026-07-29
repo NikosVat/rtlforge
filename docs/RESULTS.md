@@ -502,3 +502,41 @@ offline in rtlforge-verifier:r0 across R2e-3..7.
   sft/runs/r2e_7b_ep2/ (2ep) = preds.jsonl + pip_freeze.txt + grade_report.json (public=0.355/held=0.833).
 - R2 EXIT GATE (beat 0.381 on BOTH splits): NOT met by SFT. Forward fork recorded in STATE.md + DECISIONS
   D30 (A: one targeted sequential-corpus SFT iteration | B: advance to R3 preference). DECISION PENDING.
+
+## 2026-07-29 — RTLForge R2f-1 (programmatic sequential corpus: generate -> verify -> overlap-guard) — POOL BUILT
+Fork A, step 1. Program-generated (NOT model-sampled) golden RTL, admitted only if the hermetic R0 verifier
+passes it. STEP 0 also cleared the standing kernel.py ruff FLAG. Resolved reuse points (printed at run start):
+- verifier: rtlforge.verifier.evaluate + eval.harness.grade_problem/SIGNAL_NAMES; hermetic docker
+  rtlforge-verifier:r0 --network none (iverilog -g2012, vvp, yosys read_verilog -sv, design-only ladder).
+- overlap guard: eval.contamination._ngrams (8-gram) vs eval/tasks/{public.jsonl(155),held_out.jsonl(12)}.
+- R2 train.jsonl flat schema: {base_model_sha,category,completion,prompt,source,task_id,verifier}.
+Deliverables:
+- STEP 0: sft/kaggle/kernel.py ruff-clean (# noqa: E402 on deliberate post-config imports; split E401; isort
+  settled I001; wrapped E501; removed one unreachable F821 dead line `torch = mods[...]` after a `raise`).
+  py_compile OK; SMOKE_FLAG_LINE + train_qlora TRAIN_LOG sentinels + model-id untouched. test_kernel_ruff_clean
+  now PASSES (the pre-existing out-of-scope red is gone).
+- sft/gen/seqgen.py: 32 parameterized templates (fsm 12 via a shared emit_fsm/simulate_fsm transition-table
+  engine; edge 7; counters 7; shift 6). Each item = (eval-style NL spec, golden Verilog, self-checking TB whose
+  expected values are Python-computed from the same model as the golden). Admission (ALL must hold): tests_passed
+  + latches=0 + synthesizes; mutation check (a reset-branch flip MUST fail the TB -> non-vacuous); normalized-RTL
+  (identifier-normalized) + spec dedup; cap<=12/(family,template_id); overlap-guard vs BOTH splits; hard-fail on
+  any exact eval duplicate. Round-robin admission spreads across templates; threaded hermetic verify; deterministic.
+- sft/data/r2f_seq_pool.jsonl: 300 admitted (fsm 140/edge 70/counters 50/shift 40); distinct template_ids
+  12/7/7/6 (>=6 each); per-(family,template_id) <=12; overlap public max 0.107/mean 0.006, held max 0.071/mean
+  0.001 (ZERO over threshold); median completion tokens 105.5. + r2f_seq_pool.report.json (per-family
+  generated/admitted, rejection histogram, dedupe drops, per-split overlap max/mean). Records = R2 schema +
+  provenance {family,template_id,params,seed,tests_passed,latches,synthesizes}, so R2f-2 concatenates directly.
+- tests/test_r2f_seqgen.py (15): schema == real train.jsonl keys + provenance; family targets; cap; distinct>=6;
+  invariants (100% tests_passed / latches=0 / synthesizes); overlap ZERO hits vs public AND held; idempotence;
+  determinism (real re-run byte-identical to committed pool); mutation-on-8; test_pool_reverifies_offline (40).
+  EDA-backed tests skip on hosts without iverilog/vvp/yosys. scripts/unit_gate.sh -> the offline 40-item re-verify.
+DoD (all commands run):
+- (a) ruff check sft/kaggle/kernel.py -> All checks passed.
+- (b) python -m sft.gen.seqgen --seed 20260729 ... (in rtlforge-verifier:r0) -> wrote 300 items.
+- (c) second run to /tmp + cmp -> JSONL and report BYTE-IDENTICAL (determinism).
+- (d) pytest -q tests/test_r2f_seqgen.py: in-container 15 passed; host 12 passed / 3 skipped (EDA-gated).
+- (e) pytest -q: host `uv run --frozen` -> 79 passed, 762 skipped, 0 failed. (Full in-container `pytest -q`
+  aborts at collection on the PRE-EXISTING tests/test_config.py -> pydantic_settings, which the minimal verifier
+  image lacks; identical before R2f-1, NOT a regression. The R2f verifier tests run via the targeted command in (d).)
+- (f) bash scripts/unit_gate.sh -> 1 passed (offline 40-item re-verify from scratch, --network none). exit 0.
+- (g) python scripts/check_state.py -> STATE OK.

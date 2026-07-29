@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# R2e-8 decisive gate: this is a consolidation/cold-resume unit, so the decisive check is
-# BRAIN INTEGRITY — docs/STATE.md has the required headers, is compact (<=60 non-empty
-# lines), all six brain files exist, and the orchestrator contract is present. If a cold
-# resume from STATE.md alone would be ambiguous, this fails. Fast, host-only, no network.
+# R2f-1 decisive gate: re-verify a fixed 40-item sample of the programmatic
+# sequential pool FROM SCRATCH inside the hermetic R0 verifier (iverilog/vvp/
+# yosys), --network none, hard timeout. If any pooled golden fails to re-verify,
+# the corpus is not verifier-clean and this fails. This is the one check that
+# proves the admission invariant end-to-end.
 set -euo pipefail
-# report_back invokes this via a bash subprocess whose PATH has NEITHER uv nor python;
-# use an explicit interpreter path (the proven R2e-6/7 pattern). test_context_files has
-# only stdlib deps, so any pytest-equipped venv runs it instantly.
-PY=".venv-train/Scripts/python.exe"   # Windows layout (this project's primary host)
-[ -x "$PY" ] || PY=".venv-train/bin/python"   # POSIX fallback
-"$PY" -m pytest -q tests/test_context_files.py
+# Windows Git Bash: docker needs a native path and MSYS must not rewrite '/w'.
+WD="$(pwd -W 2>/dev/null || pwd)"
+MSYS_NO_PATHCONV=1 docker run --rm --network none -v "${WD}:/w" -w /w \
+    rtlforge-verifier:r0 \
+    pytest -q tests/test_r2f_seqgen.py::test_pool_reverifies_offline
