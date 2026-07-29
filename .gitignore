@@ -10,6 +10,8 @@ wandb/
 /data/
 .venv-train/
 sft/smoke_out/
+sft/out/
 sft/kaggle/dataset/
 sft/**/checkpoint-*/
 sft/runs/*/audit_grades.json
+*.bak

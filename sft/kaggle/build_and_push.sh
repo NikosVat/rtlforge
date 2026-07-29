@@ -46,9 +46,14 @@ for f in train.jsonl held_out.jsonl public.jsonl bake/prompts.py sft/preds_schem
 done
 echo "assembled + validated dataset dir -> $DST"
 
+SMOKE="${SMOKE:-0}"
+[ "$SMOKE" = "1" ] && FLAG=True || FLAG=False
+sed -i.bak -E "s/^SMOKE = (True|False).*# SMOKE_FLAG_LINE/SMOKE = ${FLAG}   # SMOKE_FLAG_LINE/" "sft/kaggle/kernel.py"
+grep -n "SMOKE_FLAG_LINE" "sft/kaggle/kernel.py"   # prints exactly what will run — read this
+
 if [ "${PUSH:-0}" = "1" ] && [ -f "${KAGGLE_CONFIG_DIR:-$HOME/.kaggle}/kaggle.json" ]; then
   echo "PUSH=1 and kaggle creds found — pushing dataset version + kernel"
-  ( cd "$DST" && kaggle datasets version -m "R2e SFT corpus + runtime" -d )
+  ( cd "$DST" && kaggle datasets version -m "R2e SFT corpus + runtime" -d --dir-mode tar )
   ( cd "$KDIR" && kaggle kernels push )
 else
   echo "No push (set PUSH=1 with ~/.kaggle/kaggle.json to enable). Manual commands:"
