@@ -1,62 +1,46 @@
 #!/usr/bin/env bash
-# Assemble (and optionally push) the Kaggle dataset dir for the R2e SFT run.
-# Default run does NO network side effects: it only assembles + validates and
-# prints the manual push commands. Set PUSH=1 (with kaggle creds present) to push.
+# Assemble (and optionally push) the R2f Kaggle dataset dir. The payload is built
+# STRICTLY from sft/kaggle/payload_manifest.json (the one declaration of what ships) —
+# every file is hash-verified against the repo, so the R2e bug (train_r2f.jsonl left
+# out of the payload) is now a hard build failure, not a 60s-into-pip surprise.
+#
+#   bash sft/kaggle/build_and_push.sh --dry-run --out /tmp/r2f_payload   # assemble only
+#   bash sft/kaggle/build_and_push.sh                                    # -> sft/kaggle/dataset
+#   SMOKE=1 PUSH=1 bash sft/kaggle/build_and_push.sh                     # smoke line + push
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KDIR="$ROOT/sft/kaggle"
-DST="$KDIR/dataset"
+OUT="$KDIR/dataset"
+DRY=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dry-run) DRY=1; shift ;;
+    --out) OUT="$2"; shift 2 ;;
+    *) echo "unknown arg: $1" >&2; exit 2 ;;
+  esac
+done
 
-rm -rf "$DST"
-mkdir -p "$DST/bake" "$DST/sft/configs"
+# Manifest-driven assembly + hash verification (fails hard on missing/drifted file).
+python "$KDIR/payload.py" build --out "$OUT"
 
-# Data the kernel reads at runtime (packaged as flat *.jsonl at the dataset root).
-cp "$ROOT/sft/data/train.jsonl"      "$DST/train.jsonl"
-cp "$ROOT/eval/tasks/held_out.jsonl" "$DST/held_out.jsonl"
-cp "$ROOT/eval/tasks/public.jsonl"   "$DST/public.jsonl"
-
-# Runtime code: the R1 prompt/parser (parity) + the SFT core + configs.
-cp "$ROOT/bake/__init__.py"          "$DST/bake/__init__.py"
-cp "$ROOT/bake/prompts.py"           "$DST/bake/prompts.py"
-cp "$ROOT/sft/__init__.py"           "$DST/sft/__init__.py"
-cp "$ROOT/sft/preds_schema.py"       "$DST/sft/preds_schema.py"
-cp "$ROOT/sft/train_qlora.py"        "$DST/sft/train_qlora.py"
-cp "$ROOT/sft/configs/"*.yaml        "$DST/sft/configs/"
-cp "$ROOT/sft/requirements-train.txt" "$DST/requirements-train.txt"
-
-# The exact resolved stack, if the smoke gate has produced it yet; otherwise the
-# kernel falls back to the floors in requirements-train.txt.
-if [ -f "$ROOT/sft/requirements-train.lock.txt" ]; then
-  cp "$ROOT/sft/requirements-train.lock.txt" "$DST/requirements-train.lock.txt"
-else
-  echo "WARN: sft/requirements-train.lock.txt missing (run the smoke gate to produce it); kernel will use floors."
+if [ "$DRY" = "1" ]; then
+  echo "dry-run: payload assembled at $OUT (no kernel edit, no push)"
+  exit 0
 fi
 
-# Kaggle needs the dataset metadata inside the dir it uploads.
-cp "$KDIR/dataset-metadata.json" "$DST/dataset-metadata.json"
-
-# Validate: metadata parses and every required artifact is present.
-# Use relative paths (cd first) so Windows-native python isn't handed a /c/ path.
-( cd "$KDIR" && python -c "import json; json.load(open('kernel-metadata.json'))" )
-( cd "$DST"  && python -c "import json; json.load(open('dataset-metadata.json'))" )
-for f in train.jsonl held_out.jsonl public.jsonl bake/prompts.py sft/preds_schema.py \
-         sft/train_qlora.py sft/configs/qlora_t4.yaml requirements-train.txt dataset-metadata.json; do
-  [ -e "$DST/$f" ] || { echo "MISSING: $DST/$f"; exit 1; }
-done
-echo "assembled + validated dataset dir -> $DST"
-
+# Set the run mode in the kernel the operator will push (kernel also honors $SMOKE env).
 SMOKE="${SMOKE:-0}"
 [ "$SMOKE" = "1" ] && FLAG=True || FLAG=False
-sed -i.bak -E "s/^SMOKE = (True|False).*# SMOKE_FLAG_LINE/SMOKE = ${FLAG}   # SMOKE_FLAG_LINE/" "sft/kaggle/kernel.py"
-grep -n "SMOKE_FLAG_LINE" "sft/kaggle/kernel.py"   # prints exactly what will run — read this
+sed -i.bak -E "s/^SMOKE = (True|False).*# SMOKE_FLAG_LINE/SMOKE = ${FLAG}   # SMOKE_FLAG_LINE/" "$KDIR/kernel_r2f.py"
+grep -n "SMOKE_FLAG_LINE" "$KDIR/kernel_r2f.py"   # prints exactly what will run — read this
 
 if [ "${PUSH:-0}" = "1" ] && [ -f "${KAGGLE_CONFIG_DIR:-$HOME/.kaggle}/kaggle.json" ]; then
   echo "PUSH=1 and kaggle creds found — pushing dataset version + kernel"
-  ( cd "$DST" && kaggle datasets version -m "R2e SFT corpus + runtime" -d --dir-mode tar )
+  ( cd "$OUT"  && kaggle datasets version -m "R2f payload (manifest-pinned)" -d --dir-mode tar )
   ( cd "$KDIR" && kaggle kernels push )
 else
   echo "No push (set PUSH=1 with ~/.kaggle/kaggle.json to enable). Manual commands:"
-  echo "  (cd $DST && kaggle datasets version -m 'R2e SFT corpus + runtime' -d)   # first time: kaggle datasets create -p ."
+  echo "  (cd $OUT  && kaggle datasets version -m 'R2f payload (manifest-pinned)' -d)   # first time: kaggle datasets create -p ."
   echo "  (cd $KDIR && kaggle kernels push)"
 fi

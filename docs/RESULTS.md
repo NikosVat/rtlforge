@@ -609,3 +609,39 @@ Built the merged corpus + probe, then froze grade_r2f, the W1-W4 verdict, and th
       (test_r2f_mix 5 + test_r2f_verdict 8: clean-win/no-localize-FAIL/tie/regression/held-drop-1-pass/-3-fail).
   (d) test -f sft/kaggle/R2F_RUN.md -> present.
   (e) python scripts/check_state.py -> STATE OK.
+
+## 2026-07-29 — R2f-2b dataset payload fix + hash-pinned fail-fast preflight
+
+ROOT CAUSE (files not packaged, NOT a stale version): sft/kaggle/build_and_push.sh copied
+sft/data/train.jsonl (the R2e corpus); train_r2f.jsonl + r2f_probe.jsonl were a manual `cp`
+afterthought in R2F_RUN.md, outside the build script's rm -rf'd copy set — so they were never in
+the pushed payload. Kaggle attached the R2e-slugged dataset (traceback path
+/kaggle/input/datasets/nvatopoulos/rtlforge-sft-r2e/train_r2f.jsonl), kernel_r2f.py hit
+FileNotFoundError at cfg["train_file"] AFTER 60s of pip. train() never ran; no GPU time on a bad corpus.
+
+FIX:
+- sft/kaggle/payload.py + payload_manifest.json — ONE declared payload: 13 files hash-pinned
+  (sha256 from repo), scalars from train_r2f.report.json {train_rows:771, probe_rows:30} + counted
+  {public_rows:155, held_rows:12}. `payload.py freeze` regenerates; `build` verifies repo vs frozen
+  hash and HARD-FAILS on missing/drift.
+- build_and_push.sh rewritten: assembles STRICTLY from the manifest (--dry-run --out for tests); the
+  manifest ships inside the payload.
+- kernel_r2f._preflight() runs FIRST (before _pip_install_lock, both smoke+full): exactly-ONE
+  requirements-train.txt glob (>1 = AMBIGUOUS hard-fail), manifest present (else STALE DATASET),
+  every listed file present (catches r2f_probe.jsonl), row counts match scalars (truncation), sha256
+  match (byte flip). Prints "[preflight] payload OK: <slug>, train_rows=771, manifest sha256 <12>"
+  and writes r2f_preflight.json (provenance -> R2f-3 grade). Module top-level made import-safe
+  (torch/GPU asserts moved into _hw_check under __main__) so host tests drive it.
+
+COMMANDS + RESULTS:
+- bash sft/kaggle/build_and_push.sh --dry-run --out /tmp/r2f_payload
+    -> built payload (13 files, scalars={'train_rows':771,'probe_rows':30,'public_rows':155,'held_rows':12})
+    -> train_r2f.jsonl + r2f_probe.jsonl present, all 13 sha256 match
+- pytest -q tests/test_r2f_payload.py tests/test_r2f_kernel_config_matches_r2e.py -> 11 passed (host)
+- pytest -q (host) -> 101 passed, 767 skipped, 1 ignored (tests/test_config.py: pre-existing host env
+  gap, ModuleNotFoundError pydantic_settings; unrelated to this unit, files untouched)
+- bash scripts/unit_gate.sh (docker rtlforge-verifier:r0, --network none) -> 24 passed
+  (test_r2f_payload + test_r2f_kernel_config_matches_r2e + test_r2f_mix + test_r2f_verdict)
+
+NO hyperparameter, corpus, or retraining-logic change. Config-identity test still byte-identical
+(cfg.update differs only in train_file/output_dir). PASS.

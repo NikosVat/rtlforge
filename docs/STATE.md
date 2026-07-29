@@ -2,7 +2,7 @@
 SYSTEM: repo self-maintains via CLAUDE.md — it reads this, does the work, then rewrites it +
 appends docs/RESULTS.md + docs/DECISIONS.md and commits. Guard: scripts/check_state.py.
 Updated: 2026-07-29
-Phase: RTLForge R2 SFT (Fork A) — R2f-2 corpus mix + PRE-REGISTERED verdict FROZEN & committed; R2f-3 human Kaggle retrain + grade NEXT
+Phase: RTLForge R2 SFT (Fork A) — R2f-2b payload packaging fixed + hash-pinned fail-fast preflight committed; R2f-3 human Kaggle retrain + grade NEXT
 
 ## Gates
 - [DONE] Phase 0 setup
@@ -15,6 +15,12 @@ Phase: RTLForge R2 SFT (Fork A) — R2f-2 corpus mix + PRE-REGISTERED verdict FR
 - [DONE] RTLForge R2f-1b gate audit — re-verify proven REAL and FALSIFIABLE (pool unchanged)
 - [DONE] RTLForge R2f-2 corpus mix + frozen grading/verdict — train_r2f.jsonl (771), r2f_probe.jsonl (30),
   grade_r2f + r2f_verdict (W1-W4) committed BEFORE any R2f number; frozen both_fail-seq target (91/61)
+- [DONE] RTLForge R2f-2b payload packaging fix — root cause: build_and_push.sh copied train.jsonl and the two
+  R2f data files were a manual `cp` afterthought never in the pushed payload (R2e run died 60s into pip).
+  Fix: sft/kaggle/payload_manifest.json (13 files hash-pinned + scalars 771/30/155/12) is the single declared
+  payload; build_and_push.sh assembles STRICTLY from it (hard-fails on missing/drifted); kernel_r2f._preflight
+  runs BEFORE pip (exactly-one-dataset glob, manifest present, files present, row counts, sha256), so a
+  stale/wrong payload is unrunnable. Config-identity test still byte-identical. host+docker gates green.
 - [NEXT] RTLForge R2 corpus retrain + grade (R2f-3) — human Kaggle 2ep on train_r2f, grade offline, run verdict
 - [pending] RTLForge R3 preference   (only if Fork A also fails to beat 0.381)
 - [pending] RTLForge R4 release
@@ -43,16 +49,27 @@ Phase: RTLForge R2 SFT (Fork A) — R2f-2 corpus mix + PRE-REGISTERED verdict FR
 
 ## NEXT ACTION
 R2f-3 — human runs the Kaggle 2-epoch retrain on train_r2f.jsonl per sft/kaggle/R2F_RUN.md (kernel_r2f.py;
-hyperparams byte-identical to R2e, only the data file changed). Capture the stdout loss curve between the
-=== TRAIN_LOG_BEGIN/END === sentinels; pull preds.jsonl (held+public+probe). Then OFFLINE in
-rtlforge-verifier:r0: python -m sft.eval.grade_r2f --preds preds.jsonl --out grade_r2f.json, then
-python -m sft.eval.r2f_verdict --baseline <R1 grade> --r2f grade_r2f.json. The verdict is frozen; do NOT
-retune it. R2f-2 outputs are byte-exact idempotent and the offline gate (scripts/unit_gate.sh) runs
-test_r2f_mix + test_r2f_verdict in-container.
+hyperparams byte-identical to R2e, only the data file changed). The payload is now packaged from
+sft/kaggle/payload_manifest.json and kernel_r2f._preflight verifies it before pip prints the
+"[preflight] payload OK: rtlforge-sft-r2e, train_rows=771, manifest sha256 ..." line. Capture the stdout loss
+curve between the === TRAIN_LOG_BEGIN/END === sentinels + that preflight line; pull preds.jsonl
+(held+public+probe). Then OFFLINE in rtlforge-verifier:r0: python -m sft.eval.grade_r2f --preds preds.jsonl
+--out grade_r2f.json, then python -m sft.eval.r2f_verdict --baseline <R1 grade> --r2f grade_r2f.json. The
+verdict is frozen; do NOT retune it. The offline gate (scripts/unit_gate.sh) now runs test_r2f_payload +
+test_r2f_kernel_config_matches_r2e + test_r2f_mix + test_r2f_verdict in-container (24 green).
 
 ## HUMAN ACTION
-HUMAN ACTION: R2f-3 Kaggle GPU retrain. Everything host-side (merged corpus, probe, kernel, grading harness,
-frozen verdict, frozen target set) is committed. Follow sft/kaggle/R2F_RUN.md steps 1-6; paste the loss-curve
-stdout block and drop preds.jsonl at sft/runs/r2f/preds.jsonl for offline grading.
+HUMAN ACTION: R2f-3 Kaggle GPU retrain. Everything host-side (manifest-pinned payload, probe, kernel with
+fail-fast preflight, grading harness, frozen verdict + target set) is committed. Follow sft/kaggle/R2F_RUN.md
+steps 1-6 IN ORDER:
+  1. bash sft/kaggle/build_and_push.sh --dry-run --out sft/kaggle/dataset  (expect "13 files, ... train_rows: 771")
+  2. push a NEW dataset VERSION (slug rtlforge-sft-r2e) + kaggle kernels push
+  3. CONFIRM the attached dataset VERSION timestamp matches your push (the step that failed last time; an old
+     version has no manifest and the kernel aborts with STALE DATASET)
+  4. SMOKE=1 PUSH=1 run first (GPU T4 x2) — expect the "[preflight] payload OK" line within ~1s, then SMOKE OK
+  5. full run — expect "R2f kernel done: adapter + preds.jsonl (held + public + probe) written"
+  6. copy back: the preflight line + the TRAIN_LOG sentinel block; drop preds.jsonl at sft/runs/r2f/preds.jsonl
+If preflight prints STALE/AMBIGUOUS/INCOMPLETE/ROW COUNT/HASH MISMATCH: re-attach the fresh version, do NOT
+hand-copy files. Then R2f-3 grades offline.
 
 (Status vocab: DONE | IN_PROGRESS | NEXT | pending. Exactly one gate is IN_PROGRESS/NEXT; Phase names it.)

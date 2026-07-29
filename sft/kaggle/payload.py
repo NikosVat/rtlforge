@@ -1,0 +1,150 @@
+"""Single source of truth for the R2f Kaggle payload.
+
+The R2e bug: build_and_push.sh copied train.jsonl and the two R2f data files
+(train_r2f.jsonl, r2f_probe.jsonl) were a manual `cp` afterthought outside the
+script — so they never made the pushed dataset and the GPU run died 60s in.
+
+Fix: payload_manifest.json (committed next to this file) is the ONE declaration of
+what ships — every file, its FROZEN sha256, and the scalar row counts the kernel
+asserts. Nothing is copied that is not in the manifest.
+
+  freeze   recompute hashes + scalars from the repo, rewrite the committed manifest.
+           Run once when the corpus/runtime legitimately changes, then commit.
+  build    verify every repo file against the manifest's frozen hash, then assemble
+           the payload dir (manifest ships inside it). HARD-FAILS on any missing file
+           or hash drift — a hand-edited/stale corpus cannot be packaged.
+
+Pure stdlib, no repo imports: runs from any cwd (`python sft/kaggle/payload.py ...`)
+and the Kaggle-side preflight (sft/kaggle/kernel_r2f.py) reuses the same sha256/count
+checks reimplemented stdlib-only against the shipped manifest.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import shutil
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+MANIFEST = Path(__file__).resolve().parent / "payload_manifest.json"
+REPORT = ROOT / "sft" / "data" / "train_r2f.report.json"
+
+# The ONLY declaration of payload contents. (src relative to repo ROOT, dst in payload).
+# Scalars are derived — data files are also asserted by row count on Kaggle.
+FILES: list[tuple[str, str]] = [
+    # data the kernel trains/evals/grades on
+    ("sft/data/train_r2f.jsonl", "train_r2f.jsonl"),
+    ("sft/data/r2f_probe.jsonl", "r2f_probe.jsonl"),
+    ("eval/tasks/public.jsonl", "public.jsonl"),
+    ("eval/tasks/held_out.jsonl", "held_out.jsonl"),
+    # configs (hyperparameters + smoke)
+    ("sft/configs/qlora_t4.yaml", "sft/configs/qlora_t4.yaml"),
+    ("sft/configs/qlora_smoke.yaml", "sft/configs/qlora_smoke.yaml"),
+    # the SFT stack pins
+    ("sft/requirements-train.txt", "requirements-train.txt"),
+    ("sft/requirements-train.lock.txt", "requirements-train.lock.txt"),
+    # packaged sft/ + bake/ runtime trees (the kernel's import graph)
+    ("sft/__init__.py", "sft/__init__.py"),
+    ("sft/preds_schema.py", "sft/preds_schema.py"),
+    ("sft/train_qlora.py", "sft/train_qlora.py"),
+    ("bake/__init__.py", "bake/__init__.py"),
+    ("bake/prompts.py", "bake/prompts.py"),
+]
+
+# scalar name -> payload dst whose non-empty line count it pins (asserted in preflight)
+ROW_SCALARS = {
+    "train_rows": "train_r2f.jsonl",
+    "probe_rows": "r2f_probe.jsonl",
+    "public_rows": "public.jsonl",
+    "held_rows": "held_out.jsonl",
+}
+
+
+def sha256(path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 16), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def count_rows(path) -> int:
+    with open(path, encoding="utf-8") as f:
+        return sum(1 for ln in f if ln.strip())
+
+
+def _scalars() -> dict:
+    # train_rows/probe_rows come from the corpus report (never hardcoded); the two
+    # eval splits are counted directly.
+    rep = json.loads(REPORT.read_text(encoding="utf-8"))
+    c = rep["counts"]
+    return {
+        "train_rows": c["merged_total"],
+        "probe_rows": c["probe"],
+        "public_rows": count_rows(ROOT / "eval/tasks/public.jsonl"),
+        "held_rows": count_rows(ROOT / "eval/tasks/held_out.jsonl"),
+    }
+
+
+def freeze() -> dict:
+    files = []
+    for src, dst in FILES:
+        p = ROOT / src
+        if not p.exists():
+            raise SystemExit(f"freeze: repo missing {src}")
+        files.append({"src": src, "dst": dst, "sha256": sha256(p)})
+    manifest = {"unit": "R2f", "files": files, "scalars": _scalars()}
+    MANIFEST.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    print(f"froze {len(files)} files, scalars={manifest['scalars']}")
+    return manifest
+
+
+def build(out) -> Path:
+    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    out = Path(out)
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+    for e in manifest["files"]:
+        src = ROOT / e["src"]
+        if not src.exists():
+            raise SystemExit(f"build: repo missing {e['src']}")
+        actual = sha256(src)
+        if actual != e["sha256"]:
+            raise SystemExit(
+                f"build: hash drift {e['src']}: manifest={e['sha256'][:12]} "
+                f"repo={actual[:12]} — re-freeze (python sft/kaggle/payload.py freeze) "
+                "if the change is intended, then commit.")
+        dst = out / e["dst"]
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst)
+    # ship the manifest itself (preflight verifies the payload against it)
+    shutil.copyfile(MANIFEST, out / "payload_manifest.json")
+    # kaggle needs dataset-metadata.json in the uploaded dir; slug varies per run so
+    # it is NOT hash-pinned.
+    meta = ROOT / "sft/kaggle/dataset-metadata.json"
+    if meta.exists():
+        shutil.copyfile(meta, out / "dataset-metadata.json")
+    print(f"built payload -> {out} ({len(manifest['files'])} files, "
+          f"scalars={manifest['scalars']})")
+    return out
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("freeze", help="rewrite payload_manifest.json from the repo")
+    b = sub.add_parser("build", help="assemble the hash-verified payload dir")
+    b.add_argument("--out", required=True)
+    args = ap.parse_args(argv)
+    if args.cmd == "freeze":
+        freeze()
+    elif args.cmd == "build":
+        build(args.out)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

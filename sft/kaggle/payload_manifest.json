@@ -1,0 +1,76 @@
+{
+  "unit": "R2f",
+  "files": [
+    {
+      "src": "sft/data/train_r2f.jsonl",
+      "dst": "train_r2f.jsonl",
+      "sha256": "de24d3523308f54ed8350c109b82bafa729730bc30afdddbccf9881607353bf1"
+    },
+    {
+      "src": "sft/data/r2f_probe.jsonl",
+      "dst": "r2f_probe.jsonl",
+      "sha256": "735e0d1d37c08a1d17fe32a418dc9769d31e8a38bc643b13a5454b743d39abdd"
+    },
+    {
+      "src": "eval/tasks/public.jsonl",
+      "dst": "public.jsonl",
+      "sha256": "5a28fbe7887937e98e54757ecad97872c64c034925fac79ff1efe627d8599688"
+    },
+    {
+      "src": "eval/tasks/held_out.jsonl",
+      "dst": "held_out.jsonl",
+      "sha256": "6c9a24dcb9c881a916d28dfb32f08dc35e654a23ea89770bf1a09268f63f59ce"
+    },
+    {
+      "src": "sft/configs/qlora_t4.yaml",
+      "dst": "sft/configs/qlora_t4.yaml",
+      "sha256": "198818ce5b7246f19ad8d83b4634a82f6919c0e5cfb69fd290fb642cb0e5250a"
+    },
+    {
+      "src": "sft/configs/qlora_smoke.yaml",
+      "dst": "sft/configs/qlora_smoke.yaml",
+      "sha256": "0cd40ba73c6c6cc05c1775d2403fab0166c8387207a38299ef31e994dc397033"
+    },
+    {
+      "src": "sft/requirements-train.txt",
+      "dst": "requirements-train.txt",
+      "sha256": "e34a3a1c3a9e54f966e219c007086e83f214482c514776fa216c542217228fed"
+    },
+    {
+      "src": "sft/requirements-train.lock.txt",
+      "dst": "requirements-train.lock.txt",
+      "sha256": "473ea54593f5337b599604df3cde6d01a8c1b0ba876dd7cc41af7d8d8c37027d"
+    },
+    {
+      "src": "sft/__init__.py",
+      "dst": "sft/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "src": "sft/preds_schema.py",
+      "dst": "sft/preds_schema.py",
+      "sha256": "b8e2643f4781a4d3114905c3cbbff45a14695fae7089ecfc0a3e7598a7247493"
+    },
+    {
+      "src": "sft/train_qlora.py",
+      "dst": "sft/train_qlora.py",
+      "sha256": "1111dd7ccb2d0d34b8ebfddcf3fcfa444a5f4fcbb8b11a89c4eb423b65eb50e0"
+    },
+    {
+      "src": "bake/__init__.py",
+      "dst": "bake/__init__.py",
+      "sha256": "347ac1ee0167b651eaaeb3f756288f017df03262bc1e95a97b06471f1a0e521f"
+    },
+    {
+      "src": "bake/prompts.py",
+      "dst": "bake/prompts.py",
+      "sha256": "08584bae7f6d6be08bd1cddc8ddda9fb34476bdd00999f9f69eeb44249332db7"
+    }
+  ],
+  "scalars": {
+    "train_rows": 771,
+    "probe_rows": 30,
+    "public_rows": 155,
+    "held_rows": 12
+  }
+}

@@ -1,71 +1,104 @@
-# R2f Kaggle run — operator checklist
+# R2f Kaggle run — operator checklist (strictly ordered)
 
-Human-run GPU job (the laptop has no GPU). Copies the R2e procedure; the ONLY
-training change is the dataset: `train_r2f.jsonl` (771) instead of `train.jsonl`
-(501). Everything else — LoRA/LR/epochs/batch/precision — is unchanged because the
-kernel loads the same `sft/configs/qlora_t4.yaml`. Each step lists its exact command
-and the expected result. You do not need to open any `.py` to run this.
+Human-run GPU job (the laptop has no GPU). The ONLY training change vs R2e is the
+dataset: `train_r2f.jsonl` (771) instead of `train.jsonl`. Everything else —
+LoRA/LR/epochs/batch/precision — is unchanged (same `sft/configs/qlora_t4.yaml`).
 
-Prereqs: `~/.kaggle/kaggle.json` present; Docker Desktop running; run from the repo
-root in Git Bash.
+**Why this checklist changed (R2f-2b):** the previous run died 60s into pip because
+`train_r2f.jsonl` was never in the pushed dataset — it was a manual `cp` afterthought.
+The payload is now built from a hash-pinned manifest, and the kernel refuses to run on
+a stale/wrong payload (`_preflight`). Do every step in order; do not skip step 3's
+VERSION confirmation — that is the step that failed last time.
+
+Prereqs: `~/.kaggle/kaggle.json` present; run from the repo root in Git Bash.
 
 ---
 
-## 1. Assemble the dataset dir (adds the two R2f data files)
+## 1. Build the payload (manifest-pinned, hash-verified)
 
 ```bash
-bash sft/kaggle/build_and_push.sh          # assembles sft/kaggle/dataset/ (R2e base)
-cp sft/data/train_r2f.jsonl  sft/kaggle/dataset/train_r2f.jsonl
-cp sft/data/r2f_probe.jsonl  sft/kaggle/dataset/r2f_probe.jsonl
+bash sft/kaggle/build_and_push.sh --dry-run --out sft/kaggle/dataset
 ```
-Expected: `assembled + validated dataset dir -> .../sft/kaggle/dataset`, and the two
-`cp`s leave `train_r2f.jsonl` + `r2f_probe.jsonl` in that dir. (build_and_push also
-packages `held_out.jsonl`, `public.jsonl`, `sft/`, `bake/`, configs, and the lock.)
-
-## 2. Point the kernel at kernel_r2f.py + a NEW slug (do not overwrite R2e)
-
-Edit `sft/kaggle/kernel-metadata.json`:
-```json
-"id": "nvatopoulos/rtlforge-sft-r2f-train",
-"code_file": "kernel_r2f.py",
+Expected last two lines:
 ```
-Leave `"dataset_sources": ["nvatopoulos/rtlforge-sft-r2e"]`, `enable_gpu: true`.
-Expected: the pushed kernel runs `kernel_r2f.py` and is a new kernel, not the R2e one.
+built payload -> .../sft/kaggle/dataset (13 files, scalars={'train_rows': 771, 'probe_rows': 30, 'public_rows': 155, 'held_rows': 12})
+dry-run: payload assembled at sft/kaggle/dataset (no kernel edit, no push)
+```
+If it prints `build: repo missing ...` or `build: hash drift ...`, STOP — the corpus
+changed since it was frozen. Re-freeze only if the change is intended:
+`python sft/kaggle/payload.py freeze` then commit, then rebuild.
 
-## 3. Push the dataset version + the kernel
+Sanity (both R2f data files really are in the payload):
+```bash
+test -f sft/kaggle/dataset/train_r2f.jsonl && test -f sft/kaggle/dataset/r2f_probe.jsonl && echo OK
+```
+
+## 2. Push a NEW dataset VERSION + the kernel
+
+The dataset slug stays `nvatopoulos/rtlforge-sft-r2e`; you push a NEW VERSION whose
+payload contains `payload_manifest.json` + `train_r2f.jsonl` (the old versions do not).
+`kernel-metadata.json` runs `kernel_r2f.py` as a distinct kernel (`...-r2f-train`), so
+the R2e kernel is untouched.
 
 ```bash
-(cd sft/kaggle/dataset && kaggle datasets version -m "R2f corpus (train_r2f + probe)" -d)
-(cd sft/kaggle       && kaggle kernels push)
+(cd sft/kaggle/dataset && kaggle datasets version -m "R2f payload (manifest-pinned)" -d)
+(cd sft/kaggle        && kaggle kernels push)
 ```
 Expected: dataset version uploads; `kaggle kernels push` prints the kernel URL.
 
-## 4. Run on Kaggle — Accelerator = GPU T4 x2
+## 3. Confirm the NEW dataset VERSION is the one attached (the step that failed)
 
-Open the kernel URL → Settings → Accelerator → **GPU T4 x2** → Save & Run All. The
-kernel asserts `n==2` T4s and stops early if not. Expected end-of-log line:
-`R2f kernel done: adapter + preds.jsonl (held + public + probe) written`.
+Open the kernel URL → **Data** panel. Confirm the attached
+`nvatopoulos/rtlforge-sft-r2e` version's timestamp matches the push you just did.
+Attaching an OLD version (no manifest) is exactly the R2e failure — the kernel will
+refuse it (`STALE DATASET`). Ensure EXACTLY ONE dataset is attached (the kernel
+hard-fails on >1).
 
-Where things land (in `/kaggle/working`, the notebook Output tab):
+## 4. SMOKE run first (cheap T4 rehearsal), Accelerator = GPU T4 x2
+
+Rebuild+push with the smoke flag, then Save & Run All with **GPU T4 x2**:
+```bash
+SMOKE=1 PUSH=1 bash sft/kaggle/build_and_push.sh          # sets SMOKE=True line, pushes
+```
+Expected in the log, EARLY (within ~1s, before any pip):
+```
+[preflight] payload OK: rtlforge-sft-r2e, train_rows=771, manifest sha256 <12 hex>
+```
+then `SMOKE OK: loss=...` and `R2f SMOKE pre-flight done`.
+
+**If instead you see `STALE DATASET` / `AMBIGUOUS DATASET` / `PAYLOAD INCOMPLETE` /
+`ROW COUNT MISMATCH` / `HASH MISMATCH`:** the attached payload is wrong. Go back to
+step 3 and attach the fresh version you just pushed (detach all others), then re-run.
+Do NOT hand-copy files into the dataset — rebuild via step 1.
+
+## 5. Full run
+
+```bash
+PUSH=1 bash sft/kaggle/build_and_push.sh                   # SMOKE defaults to False
+```
+Save & Run All (GPU T4 x2). Expected: the same `[preflight] payload OK` line, then
+end-of-log `R2f kernel done: adapter + preds.jsonl (held + public + probe) written`.
+
+Outputs (in `/kaggle/working`, the Output tab):
 - `r2f_adapter/`        — the PEFT LoRA adapter
-- `preds.jsonl`         — greedy preds for **held + public + probe** ({id,split,completion})
-- `r2f_manifest.json`   — dataset, corpus_size=771, the acknowledged step-count confound
+- `preds.jsonl`         — greedy preds for held + public + probe ({id,split,completion})
+- `r2f_manifest.json`   — corpus_size=771, decode, the acknowledged step-count confound,
+                          and the `preflight` block (slug + manifest sha256 = provenance)
+- `r2f_preflight.json`  — the payload record the grade traces back to
 - `pip_freeze.txt`      — env provenance
 
-## 5. Copy back (the trusted channel is STDOUT, not the fs)
+## 6. Copy back (the trusted channel is STDOUT)
 
-From the run log, copy the loss curve **including both sentinel lines**:
+Copy from the run log, INCLUDING both sentinel lines and the preflight line:
 ```
+[preflight] payload OK: rtlforge-sft-r2e, train_rows=771, manifest sha256 <12 hex>
 === TRAIN_LOG_BEGIN ===
 {...per-step {step,epoch,loss}...}
 === TRAIN_LOG_END ===
 ```
-Download from Output: `preds.jsonl`, `r2f_manifest.json`, `pip_freeze.txt`. Put
-`preds.jsonl` at `sft/runs/r2f/preds.jsonl` and paste the loss block into the R2f-3
-RESULTS entry. (train_log.jsonl was lost to the Kaggle fs twice — the sentinels are
-authoritative.)
-
-## 6. Grade offline + apply the pre-registered verdict (R2f-3, in the container)
+Download from Output: `preds.jsonl`, `r2f_manifest.json`, `r2f_preflight.json`,
+`pip_freeze.txt`. Put `preds.jsonl` at `sft/runs/r2f/preds.jsonl`, paste the loss
+block + the preflight line into the R2f-3 RESULTS entry. Then grade offline (R2f-3):
 
 ```bash
 WD="$(pwd -W)"
@@ -75,7 +108,6 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none -v "$WD:/w" -w /w \
 python -m sft.eval.r2f_verdict --baseline <R1_baseline_grade.json> \
     --r2f sft/runs/r2f/grade_r2f.json --out sft/runs/r2f/verdict.json
 ```
-Expected: grade prints `public:/held:/probe:` pass@1 lines (and FAILS LOUDLY if the
-decode config drifted from R1c); the verdict prints `"pass": true|false` with W1-W4
-and the template-memorization delta. The verdict is frozen — do not touch its
-thresholds.
+Expected: grade prints `public:/held:/probe:` pass@1 (FAILS LOUDLY on decode drift);
+verdict prints `"pass": true|false` with W1-W4 + the template-memorization delta. The
+verdict is frozen — do not touch its thresholds.
