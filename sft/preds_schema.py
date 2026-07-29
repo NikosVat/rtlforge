@@ -13,13 +13,17 @@ from pathlib import Path
 
 HELD = "held"
 PUBLIC = "public"
-SPLITS = (HELD, PUBLIC)
+PROBE = "probe"  # R2f: in-distribution templated holdout (template-memorization diagnostic)
+SPLITS = (HELD, PUBLIC, PROBE)
 _REQUIRED = frozenset({"id", "split", "completion"})
 
 
 def split_of(split_file) -> str:
     """Canonical split label for an eval split filename (held_out.jsonl -> 'held')."""
-    return HELD if "held" in Path(split_file).name.lower() else PUBLIC
+    name = Path(split_file).name.lower()
+    if "probe" in name:
+        return PROBE
+    return HELD if "held" in name else PUBLIC
 
 
 def make_row(id: str, split: str, completion: str) -> dict:

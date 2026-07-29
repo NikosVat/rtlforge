@@ -251,3 +251,30 @@ D32 2026-07-29 | R2f-1 re-verify gate is REAL, not vacuous — KEEP the pool as-
     make items pass (none failed, so nothing to weaken); putting the 300-item full-pool re-verify or the network
     hermeticity probe INTO the decisive gate (kept the gate to the 4 fast falsifiability checks; full-pool is a
     one-off, hermeticity runs in the full suite).
+
+2026-07-29 | R2f-2: freeze the PRE-REGISTERED W1-W4 verdict (sft/eval/r2f_verdict.py) and the both_fail-seq
+    target set BEFORE any R2f number exists; grade_r2f + verdict committed UNRUN.
+  - Rationale: a stop rule is only real if the win/lose code predates the result. W1 public>0.381 strict; W2
+    LOCALIZATION (net gain on the frozen both_fail-sequential target is positive AND the majority of net public
+    gain) is the load-bearing discriminator for the unfixable $0 corpus-size confound (771>501 => more optimizer
+    steps, no matched-size control) — a generic step-count effect lifts problems diffusely, the sequential corpus
+    should lift the sequential shared ceiling; W3 held drop<=1; W4 non-seq regression<=2. Thresholds hardcoded,
+    no CLI knobs. Also emits the probe-vs-public template-memorization delta as a reportable finding.
+  - Alternatives rejected: deriving/tuning any threshold after seeing R2f numbers (defeats pre-registration);
+    CLI-configurable thresholds (a knob is a post-hoc lever); "compensating" the step-count confound by retuning
+    LR/epochs (unmeasurable at $0, and would change more than the data file).
+  | Frozen target set derived LIVE in-container (grade the R2e 3-epoch preds fresh), NOT from the hash-keyed
+    audit_grades cache. Rationale: the cache missed 2 preds (gave both_fail=89), the live grade reproduces
+    compare_outputs.py EXACTLY (base 59, r2e 57, both_fail=91, sequential target=61) — fidelity to the number the
+    task pre-registers. Alternative rejected: shipping the cache-derived 89/61 as "the 91" (dishonest drift).
+  | Overlap "exact task-level duplicate" gate uses RAW whitespace-normalized equality, NOT seqgen's
+    identifier-normalized rtl_hash. Rationale: normalized hashing false-positives on trivial gates that are
+    legitimately distinct tasks in both corpora (train `nor2` = eval `Prob011_norgate`: same boolean function,
+    different module/ports — not leakage). The genuine R2a-R2d guard (eval.contamination) is an 8-gram overlap
+    RATIO (reported per-split max/mean), not exact-hash; the pre-cleared 501 originals must not fail on a stricter
+    check they never faced. Alternative rejected: dropping `nor2` (it is not contamination) or relaxing seqgen.
+  | Kernel change is data-file-only: kernel_r2f.py is byte-identical to kernel.py in the qlora_t4.yaml load +
+    cfg.update hyperparam block except train_file + output_dir (enforced by test_r2f_kernel_config_matches_r2e).
+    Loss curve via stdout === TRAIN_LOG_BEGIN/END === sentinels (train_log.jsonl lost to the Kaggle fs twice);
+    probe preds added as a 3rd split; step-count confound recorded in the run manifest, NOT compensated.
+    Alternative rejected: retuning any hyperparameter to "match" R1's step count.

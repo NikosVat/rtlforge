@@ -580,3 +580,32 @@ DoD (all commands run):
 - (e) python -c "...r2f_reverify_audit.json..." -> total_wall_clock_s(40-sample)=1.16, subprocess_invocations=120,
   full_pool 300/300.
 - (f) python scripts/check_state.py -> STATE OK.
+
+## 2026-07-29 — R2f-2 corpus mix + FROZEN grading/verdict (no training, no grading here)
+WHY THIS ORDER: the stop rule is only real if the win/lose code is committed BEFORE any R2f number exists.
+Built the merged corpus + probe, then froze grade_r2f, the W1-W4 verdict, and the both_fail-seq target set.
+- Frozen W2 target set (sft/eval/derive_target_set.py, LIVE grade in rtlforge-verifier:r0, NOT the audit cache):
+  base_public_pass=59, r2e_public_pass=57, both_fail=91 (reproduces compare_outputs.py EXACTLY),
+  target = both_fail ∩ is_sequential = 61. Committed sft/eval/r2f_target_set.json.
+- `python -m sft.data.build_r2f_mix --seed 20260729` -> merged=771 (orig 501 + seq 270), probe=30
+  (fsm14/edge7/counters5/shift4, 28 distinct template_ids), dedupe drops=0, hard_dup_hits=0.
+  overlap vs eval: public max=0.0395 mean=0.0009; held max=0.0263 mean=0.0002 (8-gram ratio, eval.contamination).
+  token-length confound (honest): merged median 75 (mean 122.8) vs 501-only median 60 (mean 65.8); the 270 seq
+  items skew long (median 105.5, max 1813 — the onehot FSM arbiter). NOTE: the overlap "exact dup" gate uses
+  RAW (whitespace) equality, not identifier-normalized hashing, else trivial gates false-positive (train `nor2`
+  ~ eval `Prob011_norgate`: same boolean fn, different task — NOT leakage).
+- `--out /tmp/mix2.jsonl && cmp` -> byte-identical (idempotent).
+- grade_r2f: reuses R1c path (extract_rtl -> grade_problem), grades held+public+probe, asserts decode==R1c
+  (greedy, gen_max_new_tokens=1024) and FAILS LOUDLY on drift; per-problem ladder+latches+synth+ABSTENTION+seq tag.
+- r2f_verdict: PASS = W1(pub>0.381 strict) & W2(target gain>0 AND majority of net public gain) & W3(held drop<=1)
+  & W4(non-seq regression<=2); emits probe-vs-public template-memorization delta. LIMITATION documented in-file.
+- kernel_r2f.py: faithful copy of kernel.py; ONLY the data file (train.jsonl->train_r2f.jsonl) + output_dir change;
+  adds === TRAIN_LOG_BEGIN/END === stdout sentinels, probe preds, run manifest (step-count confound acknowledged).
+- Verification:
+  (a) `uv run --frozen pytest -q` (host) -> 94 passed, 767 skipped, 0 failed.
+  (b) `python -m pytest -q tests/test_r2f_mix.py tests/test_r2f_verdict.py tests/test_r2f_kernel_config_matches_r2e.py`
+      -> 15 passed.
+  (c) `bash scripts/unit_gate.sh` (rtlforge-verifier:r0, --network none) -> 13 passed in 2.02s
+      (test_r2f_mix 5 + test_r2f_verdict 8: clean-win/no-localize-FAIL/tie/regression/held-drop-1-pass/-3-fail).
+  (d) test -f sft/kaggle/R2F_RUN.md -> present.
+  (e) python scripts/check_state.py -> STATE OK.

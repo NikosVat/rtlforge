@@ -1,0 +1,75 @@
+{
+  "by_category": {
+    "arbiter_priority": 34,
+    "arithmetic": 62,
+    "combinational_gates": 70,
+    "comparators": 73,
+    "counters": 99,
+    "edge_pulse_datapath": 100,
+    "fsm": 154,
+    "mux_decoder_encoder": 104,
+    "regfile_mem": 35,
+    "shift_registers": 40
+  },
+  "by_source": {
+    "programmatic-seqgen-r2f": 270,
+    "self-sft-r2": 501
+  },
+  "counts": {
+    "merged_total": 771,
+    "original": 501,
+    "pool": 300,
+    "probe": 30,
+    "sequential_into_mix": 270
+  },
+  "dedupe": {
+    "dropped_count": 0,
+    "dropped_ids": [],
+    "method": "normalized-RTL sha256 + whitespace-normalized spec fingerprint vs 501 originals"
+  },
+  "overlap_vs_eval": {
+    "hard_dup_hits": 0,
+    "held_out": {
+      "max": 0.0263,
+      "mean": 0.0002
+    },
+    "public": {
+      "max": 0.0395,
+      "mean": 0.0009
+    }
+  },
+  "probe": {
+    "distinct_template_ids": 28,
+    "per_family": {
+      "counters": 5,
+      "edge": 7,
+      "fsm": 14,
+      "shift": 4
+    },
+    "purpose": "in-distribution templated holdout; sharp probe gain without real-eval movement = template memorization, a reportable finding"
+  },
+  "seed": 20260729,
+  "token_length": {
+    "merged": {
+      "max": 1813,
+      "mean": 122.79,
+      "median": 75,
+      "min": 23,
+      "n": 771
+    },
+    "original_only": {
+      "max": 192,
+      "mean": 65.76,
+      "median": 60,
+      "min": 23,
+      "n": 501
+    },
+    "sequential_into_mix": {
+      "max": 1813,
+      "mean": 228.61,
+      "median": 105.5,
+      "min": 58,
+      "n": 270
+    }
+  }
+}
