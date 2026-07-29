@@ -2,7 +2,7 @@
 SYSTEM: repo self-maintains via CLAUDE.md — it reads this, does the work, then rewrites it +
 appends docs/RESULTS.md + docs/DECISIONS.md and commits. Guard: scripts/check_state.py.
 Updated: 2026-07-29
-Phase: RTLForge R2 SFT (Fork A) — R2f programmatic sequential corpus; R2f-1 generator DONE, R2f-2 rebuild+retrain NEXT
+Phase: RTLForge R2 SFT (Fork A) — R2f programmatic sequential corpus; R2f-1 gate AUDITED (R2f-1b: re-verify proven real + falsifiable), R2f-2 rebuild+retrain NEXT
 
 ## Gates
 - [DONE] Phase 0 setup
@@ -12,6 +12,9 @@ Phase: RTLForge R2 SFT (Fork A) — R2f programmatic sequential corpus; R2f-1 ge
 - [DONE] RTLForge R2 SFT run (R2e) — CONCLUDED INERT (3ep 0.368, 2ep 0.355 < base 0.381; not a passing baseline)
 - [DONE] RTLForge R2 decision fork (R2e-8) — operator picked A (programmatic sequential-corpus SFT iteration)
 - [DONE] RTLForge R2f-1 programmatic sequential corpus — sft/gen/seqgen.py + 300-item verifier-admitted pool
+- [DONE] RTLForge R2f-1b gate audit — re-verify is REAL (120 real iverilog/vvp/yosys subprocs for the 40-sample;
+  full pool 300/300 re-verified from scratch in-container) and now FALSIFIABLE (ignore-recorded-fields /
+  negative-controls / hard-timeout / hermetic tests). 1.73s explained: tiny designs, yosys ~13ms median.
 - [NEXT] RTLForge R2 corpus-rebuild + retrain (R2f-2) — merge r2f_seq_pool into train.jsonl, retrain 2ep, re-grade
 - [pending] RTLForge R3 preference   (only if Fork A also fails to beat 0.381)
 - [pending] RTLForge R4 release
@@ -38,7 +41,9 @@ verified items: fsm 140 / edge 70 / counters 50 / shift 40) with the existing R2
 (re-run the overlap/dedup guard on the union; keep the R2 schema), then hand off to a human Kaggle 2-epoch
 retrain capturing the stdout loss curve, and re-grade offline in rtlforge-verifier:r0 vs 0.381 on BOTH splits.
 The pool + report (sft/data/r2f_seq_pool.jsonl, .report.json) and generator (sft/gen/seqgen.py) are committed;
-determinism is byte-exact and the decisive gate (scripts/unit_gate.sh) re-verifies a 40-item sample offline.
+determinism is byte-exact and the decisive gate (scripts/unit_gate.sh) now re-verifies a 40-item sample offline
+AND proves that re-verify is falsifiable (poisoned-record / negative-control / hard-timeout tests). R2f-1b
+confirmed 300/300 re-verify clean (sft/data/r2f_reverify_audit.json), so the pool enters R2f-2 UNCHANGED.
 
 ## HUMAN ACTION
 HUMAN ACTION: none. (R2f-1 is host-only and fully committed. The Kaggle GPU retrain is deferred to R2f-2,

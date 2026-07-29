@@ -540,3 +540,43 @@ DoD (all commands run):
   image lacks; identical before R2f-1, NOT a regression. The R2f verifier tests run via the targeted command in (d).)
 - (f) bash scripts/unit_gate.sh -> 1 passed (offline 40-item re-verify from scratch, --network none). exit 0.
 - (g) python scripts/check_state.py -> STATE OK.
+
+## 2026-07-29 — RTLForge R2f-1b (audit the R2f-1 re-verify gate: real or vacuous?) — GATE IS REAL, now FALSIFIABLE
+Audit only; pool UNCHANGED (0 items removed). Settled whether `test_pool_reverifies_offline`'s ~1.73s wall-clock
+meant the 40-item re-verify was vacuous. VERDICT: the gate is REAL and the 1.73s is honest.
+- STEP 0 (clean tree): stranded-after-9a45fe5 Kaggle infra committed separately (a844447): nbato->nvatopoulos
+  account rename (dataset/kernel metadata), build_and_push SMOKE toggle + `--dir-mode tar`, bitsandbytes==0.49.2
+  pin. Gitignored sft/out/ + *.bak; deleted stale kernel.py.bak (a `sed -i.bak` byproduct). Tree clean.
+- STEP 1 (host skips): `uv run --frozen pytest -q -rs` -> 79 passed / 767 skipped. Histogram: ALL 767 skips are
+  EDA-gated on the missing host tool `yosys` — 758 via the shared project EDA guard (9 sites), 8 the
+  test_r2f_seqgen `needs_eda` tests, 1 the verifier-evaluate guard. ZERO non-EDA skips. => every host-skipped
+  check is a sim/synth check the docker gate is SOLELY responsible for.
+- STEP 2 (read the path, from code): (a) re-verify invokes the REAL verifier per item — design_from_record reads
+  only structural fields {family,template_id,params,seed,task_id}, NEVER the recorded {tests_passed,latches,
+  synthesizes}; real_grader -> rtlforge.verifier.evaluate -> spawns iverilog/vvp/yosys; no cache/hash read.
+  (b) INSTRUMENTED COUNT: 120 subprocess invocations for the 40-sample = 40 iverilog + 40 vvp + 40 yosys
+  (1 evaluate/item, 3 subprocs/evaluate). (c) yosys IS re-run per item (40 synth calls), fresh synthesizes +
+  latch each time.
+- WHY 1.73s IS HONEST (sft/data/r2f_reverify_audit.json): tiny ~30-line designs; per-tool means iverilog 6.9ms,
+  vvp 4.2ms, yosys 18.2ms (synth median 13.4ms) under Icarus 12.0 / Yosys 0.33. 40-sample pure re-verify wall
+  = 1.16s; pytest's 1.73s adds collection/fixture overhead. Prior "1-2 orders too fast" estimate assumed
+  100-300ms/tool — wrong for a minimal container on trivial modules.
+- STEP 3 (make it falsifiable) — 4 new gate tests + 1 audit-emitter, all verified in-container:
+  test_reverify_ignores_recorded_fields (poison tests_passed=False/latches=99/synth=False -> recomputed result
+  UNCHANGED, still 40/40); test_reverify_rejects_negative_controls (C1 empty-module same-ports / C2 FSM
+  next-state frozen / C3 reset-branch inverted -> each tests_passed=False); test_reverify_enforces_timeout
+  (non-terminating TB killed at hard timeout, timed_out=True, elapsed<timeout+slack, never passes);
+  test_reverify_is_hermetic (outbound socket to 8.8.8.8:53 must be UNREACHABLE — asserts real --network none,
+  not a constant). pool[0] discriminates on the SAME item: golden passes, empty-module + mutant fail.
+- STEP 4 (full-pool re-verify, one-off): ALL 300 re-verified from scratch in-container -> 300/300 pass, 0
+  failures, 10.8s wall. No item removed; pool + report NOT regenerated (byte-identical).
+- STEP 5: audit shows the gate was REAL -> no fix to the re-verify path needed; hardened with falsifiability
+  tests instead (did NOT weaken any admission criterion).
+DoD (all commands run):
+- (a) git status --porcelain -> empty (clean tree).
+- (b) `uv run --frozen pytest -q -rs` (host) -> 79 passed, 767 skipped (all EDA-gated on yosys), 0 failed.
+- (c) `uv run --frozen pytest -q tests/test_r2f_seqgen.py` (host) -> 12 passed, 8 skipped (EDA-gated).
+- (d) bash scripts/unit_gate.sh (in rtlforge-verifier:r0, --network none) -> 4 passed in 6.31s.
+- (e) python -c "...r2f_reverify_audit.json..." -> total_wall_clock_s(40-sample)=1.16, subprocess_invocations=120,
+  full_pool 300/300.
+- (f) python scripts/check_state.py -> STATE OK.

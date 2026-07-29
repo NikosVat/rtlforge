@@ -199,3 +199,181 @@ def test_pool_reverifies_offline(pool):
         assert sig["tests_passed"], f"{r['task_id']}: re-verify tests_passed False"
         assert sig["synthesizes"], f"{r['task_id']}: re-verify synth False"
         assert not sig["latches_inferred"], f"{r['task_id']}: re-verify latch inferred"
+
+
+# --- R2f-1b audit: prove the gate is FALSIFIABLE (a gate that can't fail is not
+# a gate). The re-verify path must (1) ignore its own recorded answer key,
+# (2) reject broken RTL, (3) enforce the hard timeout, (4) run hermetically. ---
+
+
+@needs_eda
+def test_reverify_ignores_recorded_fields(pool):
+    """Poison every recorded verdict (tests_passed/latches/synthesizes) and hand
+    that to the re-verify path. The recomputed signal must be UNCHANGED (still
+    100% pass) — if it flips, the path is reading its own answer key, not the tools."""
+    import copy
+    step = max(1, len(pool) // 40)
+    sample = copy.deepcopy(pool[::step][:40])
+    for r in sample:
+        r["tests_passed"] = False
+        r["latches"] = 99
+        r["synthesizes"] = False
+    for r in sample:
+        d = sg.design_from_record(r)
+        sig = sg.real_grader(d.rtl, d.testbench)
+        assert sig["tests_passed"], f"{r['task_id']}: recompute ignored, read recorded False"
+        assert sig["synthesizes"], f"{r['task_id']}: recompute ignored, read recorded False"
+        assert not sig["latches_inferred"], f"{r['task_id']}: recompute ignored recorded latch"
+
+
+@needs_eda
+def test_reverify_rejects_negative_controls(pool):
+    """Three broken variants built from REAL pooled goldens MUST fail re-verify.
+    C1 empty module (same ports, no logic); C2 FSM next-state transition deleted
+    (frozen in reset state); C3 reset branch inverted (the generator's own mutant)."""
+    # C1 — empty module with the same port list: outputs undriven (x) => mismatch.
+    d0 = sg.design_from_record(pool[0])
+    L = [f"module {d0.dut_top} (", "    input wire clk,"]
+    for nm, w in d0.in_ports:
+        L.append(f"    input wire {sg.vec(w)} {nm},")
+    L.append(",\n".join(f"    output reg {sg.vec(w)} {nm}" for nm, w in d0.out_ports))
+    L.append(");\nendmodule\n")
+    empty = "\n".join(L)
+    c1 = sg.real_grader(empty, d0.testbench)
+    assert not c1["tests_passed"], f"C1 {d0.dut_top}: empty-module control MUST fail"
+
+    # C2 — delete an FSM's forward transitions (state frozen at reset). Pick the
+    # first fsm item whose golden output varies, so a stuck FSM is guaranteed to
+    # diverge somewhere in the run.
+    c2 = None
+    for r in pool:
+        if r["family"] != "fsm":
+            continue
+        d = sg.design_from_record(r)
+        if len({tuple(sorted(e.items())) for e in d.expected}) > 1:
+            c2 = (r, d)
+            break
+    assert c2, "no fsm item with varying output to build C2 from"
+    r2, d2 = c2
+    frozen = d2.rtl.replace("state <= nstate;", "state <= state;")
+    assert frozen != d2.rtl, f"C2 {r2['task_id']}: expected a next-state line to delete"
+    s2 = sg.real_grader(frozen, d2.testbench)
+    assert not s2["tests_passed"], f"C2 {r2['task_id']}: frozen-FSM control MUST fail"
+
+    # C3 — reset branch inverted: the generator's own mutant_rtl, which admission
+    # already proved fails. Re-prove it here through the same re-verify path.
+    s3 = sg.real_grader(d0.mutant_rtl, d0.testbench)
+    assert not s3["tests_passed"], f"C3 {d0.dut_top}: reset-inverted control MUST fail"
+
+
+@needs_eda
+def test_reverify_enforces_timeout(pool):
+    """A non-terminating testbench must hit the hard timeout and be reported as a
+    failure — not hang, not pass. Assert elapsed < timeout + slack (killed, not run)."""
+    import time
+    from rtlforge.verifier import evaluate
+    d = sg.design_from_record(pool[0])
+    hang_tb = "`timescale 1ns/1ps\nmodule tb;\n  initial begin\n    forever #5;\n  end\nendmodule\n"
+    t = 2.0
+    t0 = time.perf_counter()
+    r = evaluate(d.rtl, hang_tb, timeout_s=t)
+    elapsed = time.perf_counter() - t0
+    assert not r.tests_passed, "non-terminating TB must NOT pass"
+    assert r.timed_out, "non-terminating TB must be reported timed_out"
+    assert elapsed < t + 8.0, f"elapsed {elapsed:.1f}s: timeout not enforced (hung)"
+
+
+@needs_eda
+def test_reverify_is_hermetic():
+    """Prove --network none is ACTUALLY in effect at runtime (not asserted from a
+    constant): an outbound connection must be unreachable. Fails loudly if the
+    verifier suite is run in-container WITHOUT isolation."""
+    import socket
+    try:
+        with socket.create_connection(("8.8.8.8", 53), timeout=2.0):
+            reachable = True
+    except OSError:
+        reachable = False
+    assert not reachable, "outbound network reachable — runner is NOT hermetic (need --network none)"
+
+
+@needs_eda
+def test_full_pool_reverifies_and_emit_audit(pool):
+    """STEP 3+4 audit artifact. Re-verify the 40-item gate sample (timing every
+    real subprocess) AND the full 300-item pool from scratch; emit
+    sft/data/r2f_reverify_audit.json. Asserts 3 subprocess spawns/item (the gate
+    is not vacuous) and that the whole pool re-verifies clean."""
+    import subprocess as _sp
+    import time
+    from collections import Counter
+
+    import rtlforge.verifier.core as core
+
+    calls = []
+    orig = core._run
+
+    def timed(cmd, cwd, timeout):
+        t0 = time.perf_counter()
+        r = orig(cmd, cwd, timeout)
+        calls.append([cmd[0], round((time.perf_counter() - t0) * 1000, 2)])
+        return r
+
+    core._run = timed
+    try:
+        step = max(1, len(pool) // 40)
+        sample = pool[::step][:40]
+        per_item = []
+        t0 = time.perf_counter()
+        for r in sample:
+            base = len(calls)
+            d = sg.design_from_record(r)
+            sig = sg.real_grader(d.rtl, d.testbench)
+            ms = {"iverilog": None, "vvp": None, "yosys": None}
+            for tool, dt in calls[base:]:
+                ms[tool] = dt
+            per_item.append({"task_id": r["task_id"], "family": r["family"],
+                             "compile_ms": ms["iverilog"], "sim_ms": ms["vvp"],
+                             "synth_ms": ms["yosys"], "tests_passed": sig["tests_passed"],
+                             "synthesizes": sig["synthesizes"],
+                             "latches_inferred": sig["latches_inferred"]})
+        sample_wall = time.perf_counter() - t0
+        sample_calls = list(calls)
+
+        full_fail = []
+        t1 = time.perf_counter()
+        for r in pool:
+            d = sg.design_from_record(r)
+            sig = sg.real_grader(d.rtl, d.testbench)
+            if not (sig["tests_passed"] and sig["synthesizes"]
+                    and not sig["latches_inferred"]):
+                full_fail.append({"task_id": r["task_id"], "family": r["family"],
+                                  "template_id": r["template_id"],
+                                  "params": r["params"], **sig})
+        full_wall = time.perf_counter() - t1
+    finally:
+        core._run = orig
+
+    def _ver(cmd):
+        try:
+            p = _sp.run(cmd, capture_output=True, text=True, timeout=15)
+            return (p.stdout + p.stderr).strip().splitlines()[0]
+        except Exception as e:  # noqa: BLE001
+            return f"<{e}>"
+
+    audit = {
+        "sample_size": len(sample),
+        "subprocess_invocations": len(sample_calls),
+        "per_tool_invocations": dict(Counter(c[0] for c in sample_calls)),
+        "total_wall_clock_s": round(sample_wall, 3),
+        "per_item": per_item,
+        "full_pool": {"n": len(pool), "passes": len(pool) - len(full_fail),
+                      "failures": full_fail, "wall_clock_s": round(full_wall, 3)},
+        "tools": {"iverilog": _ver(["iverilog", "-V"]),
+                  "yosys": _ver(["yosys", "-V"])},
+    }
+    (ROOT / "sft" / "data" / "r2f_reverify_audit.json").write_text(
+        json.dumps(audit, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+
+    assert len(sample_calls) == 3 * len(sample), (
+        f"expected 3 real subprocs/item, got {len(sample_calls)} — gate may be vacuous")
+    assert not full_fail, f"full-pool re-verify FAILURES: {full_fail}"

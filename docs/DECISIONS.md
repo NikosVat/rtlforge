@@ -238,3 +238,16 @@ D31 2026-07-29 | R2f corpus is PROGRAM-GENERATED, not model-sampled: golden RTL 
     admission (exhausted the target on 4-5 templates/family -> replaced by round-robin so >=6 templates and the
     named debouncer are represented); an empty base_model_sha (kept a non-empty "programmatic" sentinel so
     provenance is honest and no downstream empty-sha assertion trips).
+
+D32 2026-07-29 | R2f-1 re-verify gate is REAL, not vacuous — KEEP the pool as-is; harden the gate rather than
+    fix it. Audit (R2f-1b) instrumented the 40-item re-verify: 120 real subprocess spawns (40 iverilog + 40 vvp
+    + 40 yosys), yosys re-run per item; the recorded {tests_passed,latches,synthesizes} are never read by the
+    path (design_from_record uses only structural fields). The ~1.73s is honest — tiny designs, yosys ~13ms
+    median — not a skip or short-circuit. Full pool re-verified 300/300 from scratch. Gate widened from 1 test
+    to 4 (added ignore-recorded-fields, negative-controls, hard-timeout; plus off-gate hermetic + audit-JSON
+    tests) so a gate that cannot fail is impossible. | Rejected: rewriting the re-verify path to grade
+    rec["completion"] directly instead of the rebuilt RTL (a separate host test already proves rebuild ==
+    committed byte-for-byte, so it would add code for no added assurance); weakening any admission criterion to
+    make items pass (none failed, so nothing to weaken); putting the 300-item full-pool re-verify or the network
+    hermeticity probe INTO the decisive gate (kept the gate to the 4 fast falsifiability checks; full-pool is a
+    one-off, hermeticity runs in the full suite).
