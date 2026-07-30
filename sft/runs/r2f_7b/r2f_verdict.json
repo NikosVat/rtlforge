@@ -1,0 +1,34 @@
+{
+  "W1_public_beats_baseline": {
+    "bar": 0.381,
+    "baseline_pass_at_1": 0.3806,
+    "ok": true,
+    "r2f_pass_at_1": 0.4
+  },
+  "W2_localization": {
+    "net_public_gain": 3,
+    "net_target_gain": 7,
+    "ok": true,
+    "rule": "net_target_gain > 0 AND net_target_gain is the majority of net_public_gain",
+    "target_size": 61
+  },
+  "W3_heldout_regression_guard": {
+    "held_drop": 1,
+    "ok": true,
+    "rule": "drop of more than 1 problem fails"
+  },
+  "W4_no_catastrophic_forgetting": {
+    "nonseq_regression": 3,
+    "nonseq_size": 82,
+    "ok": false,
+    "rule": "non-seq must not regress by more than 2"
+  },
+  "pass": false,
+  "template_memorization": {
+    "delta": 0.2667,
+    "note": "large positive delta => templates memorized, not capability learned",
+    "probe_pass_at_1": 0.6667,
+    "public_pass_at_1": 0.4
+  },
+  "verdict": "FAIL \u2014 R2 closes as a confirmed negative result"
+}

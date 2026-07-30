@@ -16,6 +16,10 @@ dependencies = [
 dev = [
     "pytest>=8,<9",
     "ruff>=0.6,<1",
+    # test_config.py imports common.config -> pydantic_settings at collection time.
+    # It is already a runtime dep, but declaring it here pins it into the test
+    # toolchain so a dev/test-only install can never drop it (the R2f-2b host FLAG).
+    "pydantic-settings>=2,<3",
 ]
 
 # Not an installable package: source lives at the repo root, importable via the pythonpath below.

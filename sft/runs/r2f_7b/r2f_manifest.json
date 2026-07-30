@@ -1,0 +1,29 @@
+{
+  "unit": "R2f",
+  "dataset": "/kaggle/input/datasets/nvatopoulos/rtlforge-sft-r2e/train_r2f.jsonl",
+  "corpus_size": 771,
+  "epochs": 2,
+  "confound": "corpus 501->771 at fixed 2 epochs => more optimizer steps than R1/R2e; acknowledged, NOT compensated (no $0 matched-size control run)",
+  "decode": {
+    "do_sample": false,
+    "gen_max_new_tokens": 1024
+  },
+  "output_dir": "/kaggle/working/r2f_adapter",
+  "preds_splits": [
+    "held",
+    "public",
+    "probe"
+  ],
+  "preflight": {
+    "slug": "rtlforge-sft-r2e",
+    "dataset": "/kaggle/input/datasets/nvatopoulos/rtlforge-sft-r2e",
+    "manifest_sha256": "7498eefa3e43b45fda44eee167065fa21c164d894d20b5ae057ce92f6fbb02de",
+    "scalars": {
+      "train_rows": 771,
+      "probe_rows": 30,
+      "public_rows": 155,
+      "held_rows": 12
+    },
+    "line": "[preflight] payload OK: rtlforge-sft-r2e, train_rows=771, manifest sha256 7498eefa3e43"
+  }
+}

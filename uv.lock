@@ -77,6 +77,7 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "pydantic-settings" },
     { name = "pytest" },
     { name = "ruff" },
 ]
@@ -92,6 +93,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "pydantic-settings", specifier = ">=2,<3" },
     { name = "pytest", specifier = ">=8,<9" },
     { name = "ruff", specifier = ">=0.6,<1" },
 ]

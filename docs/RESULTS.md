@@ -645,3 +645,70 @@ COMMANDS + RESULTS:
 
 NO hyperparameter, corpus, or retraining-logic change. Config-identity test still byte-identical
 (cfg.update differs only in train_file/output_dir). PASS.
+
+## 2026-07-30 — R2f-3 integrity checks + GRADE + FROZEN VERDICT (Fork A concluded)
+WHY THIS ORDER: pre-grade integrity FIRST (a void run must not be graded), then the unmodified
+grader, then the pre-registered verdict VERBATIM. No metric/threshold/decode code was touched.
+
+STEP 0 — host FLAG root cause + fix. tests/test_config.py was ADDED at Phase 0 (071dce1, 2026-07-25)
+and NEVER modified since — NOT introduced by R2f-2b. It imports common.config -> pydantic_settings.
+pydantic-settings has been a pinned project dep since Phase 0 (pyproject >=2,<3; uv.lock 2.14.2) and IS
+present in .venv (py3.11.15). The FLAG appears ONLY under BARE `python -m pytest` on the host 3.14
+interpreter, which has NO project deps; it never "passed then broke". `uv run --frozen pytest -q
+tests/test_config.py` -> 2 passed. FIX (no skipif): pinned `pydantic-settings>=2,<3` into
+[dependency-groups] dev; `uv lock --offline` (172ms, no net); `uv run --frozen pytest` still green.
+
+STEP 1 — ADAPTER PROVENANCE (FLAG). The r2f LoRA adapter is NOT on local disk (repo-wide sweep: no
+*.safetensors/adapter_* outside .venv). r2f_manifest.output_dir=/kaggle/working/r2f_adapter (ephemeral).
+=> adapter exists only in the Kaggle session. Recorded in STATE HUMAN ACTION with retrieval steps; sha256
++ bytes CANNOT be recorded until it lands. R3 preference / reproducibility is BLOCKED on this retrieval.
+
+STEP 2 — MASKING (decisive; PASS, run is NOT void). Recomputed labels with the RUN's exact tokenizer
+(Qwen/Qwen2.5-Coder-7B-Instruct) + TRL 1.9.1 collator (completion_only_loss, packing=false,
+max_length=2048, keep_start), driving trl.data_utils._tokenize + the real add_eos/tokenize_fn logic.
+  originals(501): supervised_fraction mean 0.443 / median 0.427 / min 0.229; sup-tok mean 108.8 ==
+    completion-tok mean 108.8 (exact identity); 0 truncated, 0 fully-masked, 0 prefix-violations.
+  sequential(270): frac mean 0.574 / median 0.495 / min 0.351; sup-tok mean 335.9 vs completion 345.8;
+    4 truncated, 0 fully-masked, 0 prefix-violations.
+Sequential answers are MORE supervised than originals (not starved); for all non-truncated records
+n_supervised == completion tokens (prompt fully masked, answer fully supervised — 3 spot-checks confirm).
+Artifact sft/runs/r2f_7b/masking_report.json; permanent invariant tests/test_r2f_masking.py (6 tests).
+
+STEP 3 — LOSS CURVES (PROVENANCE GAP, reported not faked). Neither sft/runs/r2e_7b_ep2/ nor
+sft/runs/r2f_7b/ carries a committed train_log.jsonl or a copied === TRAIN_LOG === block — both loss
+trajectories live only in Kaggle stdout, which was not copied back for R2f (same fs loss that bit
+train_log.jsonl twice). A side-by-side step/epoch/loss table is therefore NOT reconstructable from the
+repo -> flagged for the operator. Base-model per-corpus token-loss (40-item) requires the 7B base weights
+(~15 GB, NOT cached) + CPU forward on a 6 GB-VRAM laptop -> infeasible on host; deferred to Kaggle. The
+masking evidence (seq richly supervised) + the graded eval below already bear on benign-vs-fatal.
+
+STEP 4 — PREDS INTEGRITY (PASS, safe to grade). sft/runs/r2f_7b/preds.jsonl = 197 rows = public 155 +
+held 12 + probe 30 (== payload_manifest scalars). 0 empty/None completions. probe ids == r2f_probe.jsonl
+ids (set-equal, matched on id not order). Truncation @gen_max_new_tokens=1024: held 0/12, public 8/155,
+probe 2/30 hit 1024 (legitimate non-termination, still gradeable). Decode in r2f_manifest.json
+{do_sample:false, gen_max_new_tokens:1024} == R1c recorded config (grade_r2f also asserts this) -> no STOP.
+Permanent tests/test_r2f_preds_integrity.py (4 tests).
+
+STEP 5 — GRADE (grade_r2f.py UNMODIFIED, hermetic R0, --network none):
+  held:   pass@1=0.917 n=12  attempted=12 abstained=0 tests_passed=11
+  public: pass@1=0.400 n=155 attempted=155 abstained=0 tests_passed=62
+  probe:  pass@1=0.667 n=30  attempted=30 abstained=0 tests_passed=20
+R1 baseline reshaped from the canonical bake/runs/qwen2.5-coder-7b/graded.jsonl (sft.eval.r1_baseline_grade,
+lossless, not re-graded) reproduces R1 EXACTLY: public 59/155=0.381, held 12/12=1.000.
+
+STEP 6 — VERDICT (r2f_verdict.py UNMODIFIED, VERBATIM):
+  W1_public_beats_baseline: ok=true  baseline=0.3806 r2f=0.4 bar=0.381
+  W2_localization:          ok=true  net_public_gain=3 net_target_gain=7 target_size=61
+  W3_heldout_regression:    ok=true  held_drop=1
+  W4_no_catastrophic_forgetting: ok=FALSE nonseq_regression=3 (>2) nonseq_size=82
+  pass=false  verdict="FAIL — R2 closes as a confirmed negative result"
+  template_memorization: probe 0.6667 vs public 0.4 delta +0.2667 (templates memorized, not capability)
+
+PROVENANCE (sha256): payload_manifest 7498eefa3e43...; preds 34c5e52c...; grade_r2f faa8e21b...;
+r1_baseline_grade 8b93a78a...; r2f_verdict 0d6a78f2...; masking_report 9e0d393a...; adapter=ABSENT.
+preflight line: "[preflight] payload OK: rtlforge-sft-r2e, train_rows=771, manifest sha256 7498eefa3e43".
+
+STEP 7 — GATE (asserts harness sound + grade reproducible, NOT verdict==PASS):
+  bash scripts/unit_gate.sh (rtlforge-verifier:r0, --network none) -> 20 passed in 3.37s
+  (test_r2f_masking 6 + test_r2f_preds_integrity 4 + test_r2f_verdict 8 + test_r2f_grade_reproducible 2;
+   the last re-grades a fixed 25-public subset twice -> byte-identical).
