@@ -25,7 +25,7 @@ same 2 epochs the optimizer takes MORE steps than R2e/R1. This is recorded in th
 run manifest; nothing is retuned to hide it (there is no $0 matched-size control).
 """
 # ---- RUN MODE (line rewritten by build_and_push.sh — do not reformat) ----
-SMOKE = True   # SMOKE_FLAG_LINE
+SMOKE = False   # SMOKE_FLAG_LINE
 import glob  # noqa: E402
 import hashlib  # noqa: E402
 import json  # noqa: E402
