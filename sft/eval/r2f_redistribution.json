@@ -379,6 +379,69 @@
     ],
     "w4_net_note": "7 non-seq broke, 4 fixed => W4 net regression = 3"
   },
+  "seq_x_both_fail": {
+    "reconciliation": {
+      "expected": {
+        "broken": 10,
+        "fixed": 13,
+        "n": 155,
+        "net": 3,
+        "w4_nonseq_net": -3
+      },
+      "nonseq_row_net": -3,
+      "ok": true,
+      "sum_broken": 10,
+      "sum_fixed": 13,
+      "sum_n": 155,
+      "sum_net": 3
+    },
+    "table": {
+      "non_sequential": {
+        "in_both_fail": {
+          "base_pass": 0,
+          "broken": 0,
+          "fixed": 3,
+          "n": 30,
+          "net": 3,
+          "r2f_pass": 3,
+          "unchanged_fail": 27,
+          "unchanged_pass": 0
+        },
+        "not_both_fail": {
+          "base_pass": 50,
+          "broken": 7,
+          "fixed": 1,
+          "n": 52,
+          "net": -6,
+          "r2f_pass": 44,
+          "unchanged_fail": 1,
+          "unchanged_pass": 43
+        }
+      },
+      "sequential": {
+        "in_both_fail": {
+          "base_pass": 0,
+          "broken": 0,
+          "fixed": 7,
+          "n": 61,
+          "net": 7,
+          "r2f_pass": 7,
+          "unchanged_fail": 54,
+          "unchanged_pass": 0
+        },
+        "not_both_fail": {
+          "base_pass": 9,
+          "broken": 3,
+          "fixed": 2,
+          "n": 12,
+          "net": -1,
+          "r2f_pass": 8,
+          "unchanged_fail": 1,
+          "unchanged_pass": 6
+        }
+      }
+    }
+  },
   "summary_claim": "SUPPORTED: targeted imitation SFT moved capability between categories rather than adding it. Net public change is +3 problems (indistinguishable from noise, McNemar p~0.68), decomposing into 13 fixed and 10 broken. The fixes are localized to the sequential shared-ceiling both_fail set (all 10 both_fail fixes, 0 both_fail regressions), while the breaks fall on previously-passing (mostly combinational) problems ({'non_sequential': 7, 'edge': 1, 'shift': 1, 'fsm': 1}). Non-seq shows 7 regressions offset by 4 fixes (W4 net -3). Capability was redistributed toward the trained distribution, not increased.",
   "synthesizes": {
     "base": 143,

@@ -21,6 +21,17 @@
 | in_both_fail_91 | 91 | 10 | 0 | 0 | 81 | +10 |
 | not_both_fail_64 | 64 | 3 | 10 | 49 | 2 | -7 |
 
+## Cross-cutting 2x2: sequential x both_fail membership (public)
+
+> The two partitions RESULTS.md quoted (`not_both_fail net -7`, `non_sequential net -3`) cross-cut. These four disjoint cells reconcile both.
+
+| row \\ col | in_both_fail (base_pass, r2f_pass, fixed, broken, net) | not_both_fail (base_pass, r2f_pass, fixed, broken, net) |
+|---|---|---|
+| sequential | 0, 7, 7, 0, +7 | 9, 8, 2, 3, -1 |
+| non_sequential | 0, 3, 3, 0, +3 | 50, 44, 1, 7, -6 |
+
+_Reconciliation: sum fixed=13 (expect 13), broken=10 (expect 10), net=+3 (expect +3), n=155 (expect 155); non_sequential row net=-3 (expect W4 -3) => OK._
+
 ## Named regressions
 
 | id | split | category | base_rung | r2f_rung | failure note |

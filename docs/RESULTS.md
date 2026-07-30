@@ -850,3 +850,29 @@ COMMANDS + VERIFICATION:
   uv run --frozen pytest -q tests/test_r2f_redistribution.py -> 5 passed.
   derive_target_set.py re-run in rtlforge-verifier:r0 (--network none) -> both_fail=91 target=61,
     frozen fields byte-equal to HEAD (only new both_fail_ids key added).
+
+===================== 2026-07-30 — R3-1 STEP 0 (presentation fix; verdict UNCHANGED) =====================
+
+The R2-CLOSE block quoted `not_both_fail net -7` (a both_fail-MEMBERSHIP partition) next to
+`non_sequential -3` (a sequential-CATEGORY partition). Those are two DIFFERENT partitions that
+CROSS-CUT, so read side by side they look like an arithmetic error. They are not. The full 2x2
+(sft/eval/r2f_redistribution.py `seq_x_both_fail`, regenerated into r2f_redistribution.{json,md})
+decomposes the 155 public problems into four disjoint cells, each (base_pass, r2f_pass, fixed, broken, net):
+
+  row \ col          | in_both_fail                       | not_both_fail
+  -------------------|------------------------------------|-----------------------------------
+  sequential         | 0, 7, 7 fixed, 0 broken, net +7    | 9, 8, 2 fixed, 3 broken, net -1     (n 61 | 12)
+  non_sequential     | 0, 3, 3 fixed, 0 broken, net +3    | 50, 44, 1 fixed, 7 broken, net -6   (n 30 | 52)
+
+Reconciliation (asserted in code + tests/test_r2f_redistribution.py::test_seq_x_both_fail_2x2_reconciles):
+  sum fixed = 7+2+3+1 = 13 ; sum broken = 0+3+0+7 = 10 ; sum net = +3 ; sum n = 155  -> matches the
+  reported public totals (13 fixed / 10 broken / +3).
+  in_both_fail COLUMN = 10 fixed / 0 broken  -> reconciles the `+10 / 0` both_fail line.
+  not_both_fail COLUMN = 3 fixed / 10 broken (net -7)  -> the `not_both_fail net -7` number.
+  non_sequential ROW net = +3 -6 = -3  -> equals W4 nonseq_regression = 3 (the FROZEN FAIL).
+  The two quoted numbers cross-cut at ONE cell (non_seq INTERSECT not_both_fail = -6): it is counted
+  by BOTH the not_both_fail column (-7) and the non_sequential row (-3). No discrepancy; no hand-reconcile.
+
+COMMAND: python -m sft.eval.r2f_redistribution --out sft/eval/r2f_redistribution.json
+  -> "public transitions: fixed=13 broken=10 ... net=+3"; 2x2 reconciliation ok=True.
+The pre-registered W1-W4 verdict (pass=false, FAIL on W4) is UNCHANGED — this is presentation only.

@@ -104,6 +104,48 @@ def _split_by(bmap, rmap, keyfn):
     return {k: _transitions(bmap, rmap, ids) for k, ids in sorted(groups.items())}
 
 
+def _cell(bmap, rmap, ids):
+    """A 2x2 cell: transitions PLUS the base/r2f pass counts the presentation needs.
+    base_pass = unchanged_pass + broken; r2f_pass = unchanged_pass + fixed (identities)."""
+    t = _transitions(bmap, rmap, ids)
+    t["base_pass"] = t["unchanged_pass"] + t["broken"]
+    t["r2f_pass"] = t["unchanged_pass"] + t["fixed"]
+    return t
+
+
+def _seq_x_both_fail(bmap, rmap, both_fail):
+    """The cross-cutting 2x2 (STEP 0 presentation fix): rows {sequential, non_sequential}
+    x cols {in_both_fail, not_both_fail}. RESULTS.md quoted `not_both_fail net -7` (a
+    both_fail-membership partition) next to `non_sequential net -3` (a sequential-category
+    partition) — two DIFFERENT partitions that cross-cut, so together they read as an
+    arithmetic error. This table shows the four disjoint cells that reconcile both, with an
+    explicit sum check against the reported totals (13 fixed / 10 broken / +3) and W4's -3."""
+    def cell(seq, inbf):
+        ids = [i for i in bmap
+               if bool(bmap[i].get("sequential")) == seq and (i in both_fail) == inbf]
+        return _cell(bmap, rmap, ids)
+    table = {
+        "sequential": {"in_both_fail": cell(True, True),
+                       "not_both_fail": cell(True, False)},
+        "non_sequential": {"in_both_fail": cell(False, True),
+                           "not_both_fail": cell(False, False)},
+    }
+    cells = [c for row in table.values() for c in row.values()]
+    nonseq_net = sum(table["non_sequential"][k]["net"] for k in ("in_both_fail", "not_both_fail"))
+    recon = {
+        "sum_fixed": sum(c["fixed"] for c in cells),
+        "sum_broken": sum(c["broken"] for c in cells),
+        "sum_net": sum(c["net"] for c in cells),
+        "sum_n": sum(c["n"] for c in cells),
+        "nonseq_row_net": nonseq_net,
+        "expected": {"fixed": 13, "broken": 10, "net": 3, "n": 155, "w4_nonseq_net": -3},
+    }
+    recon["ok"] = (recon["sum_fixed"] == 13 and recon["sum_broken"] == 10
+                   and recon["sum_net"] == 3 and recon["sum_n"] == 155
+                   and nonseq_net == -3)
+    return {"table": table, "reconciliation": recon}
+
+
 def _abstention(bmap, rmap):
     def rate(m, ids=None):
         ids = list(m) if ids is None else ids
@@ -151,6 +193,7 @@ def run(out_path=None, *, base_path=BASE_GRADE, r2f_path=R2F_GRADE,
         "in_both_fail_91": _transitions(bpub, rpub, [i for i in bpub if i in both_fail]),
         "not_both_fail_64": _transitions(bpub, rpub, [i for i in bpub if i not in both_fail]),
     }
+    seq_x_both_fail = _seq_x_both_fail(bpub, rpub, both_fail)
 
     # named regressions: the 7 non-seq public breaks (W4 net=3 after 4 non-seq fixes)
     # + the 1 held break. Also name the 4 non-seq fixes so the net is auditable.
@@ -191,6 +234,7 @@ def run(out_path=None, *, base_path=BASE_GRADE, r2f_path=R2F_GRADE,
         "by_group": by_group,
         "by_category": by_category,
         "by_both_fail": by_both_fail,
+        "seq_x_both_fail": seq_x_both_fail,
         "fixed_by_group": dict(sorted(fixed_by_group.items())),
         "broken_by_group": dict(sorted(broken_by_group.items())),
         "regressions_named": {
@@ -237,7 +281,24 @@ def _markdown(r) -> str:
           "|---|---|---|---|---|---|---|"]
     for k, t in r["by_both_fail"].items():
         L.append(_md_row(k, t))
-    L += ["", "## Named regressions", "",
+    sx = r["seq_x_both_fail"]
+    rec = sx["reconciliation"]
+    L += ["", "## Cross-cutting 2x2: sequential x both_fail membership (public)", "",
+          "> The two partitions RESULTS.md quoted (`not_both_fail net -7`, `non_sequential "
+          "net -3`) cross-cut. These four disjoint cells reconcile both.", "",
+          "| row \\\\ col | in_both_fail (base_pass, r2f_pass, fixed, broken, net) | "
+          "not_both_fail (base_pass, r2f_pass, fixed, broken, net) |",
+          "|---|---|---|"]
+    for row in ("sequential", "non_sequential"):
+        def _c(k):
+            c = sx["table"][row][k]
+            return f"{c['base_pass']}, {c['r2f_pass']}, {c['fixed']}, {c['broken']}, {c['net']:+d}"
+        L.append(f"| {row} | {_c('in_both_fail')} | {_c('not_both_fail')} |")
+    L += ["", f"_Reconciliation: sum fixed={rec['sum_fixed']} (expect 13), broken="
+          f"{rec['sum_broken']} (expect 10), net={rec['sum_net']:+d} (expect +3), n="
+          f"{rec['sum_n']} (expect 155); non_sequential row net={rec['nonseq_row_net']:+d} "
+          f"(expect W4 -3) => {'OK' if rec['ok'] else 'FLAG: DOES NOT RECONCILE'}._",
+          "", "## Named regressions", "",
           "| id | split | category | base_rung | r2f_rung | failure note |",
           "|---|---|---|---|---|---|"]
     for d in r["regressions_named"]["nonseq_public_broken"]:

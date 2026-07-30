@@ -52,6 +52,30 @@ def test_named_regressions_locked(tmp_path):
     assert "net regression = 3" in reg["w4_net_note"]
 
 
+def test_seq_x_both_fail_2x2_reconciles(tmp_path):
+    """STEP 0 presentation fix: the cross-cutting 2x2 must reconcile to the reported
+    totals (13/10/+3) and its non_sequential row net must equal W4's -3."""
+    rep = R.run(str(tmp_path / "r.json"))
+    sx = rep["seq_x_both_fail"]
+    rec = sx["reconciliation"]
+    assert rec["ok"], f"2x2 does not reconcile — FLAG: {rec}"
+    assert (rec["sum_fixed"], rec["sum_broken"], rec["sum_net"], rec["sum_n"]) == (13, 10, 3, 155)
+    assert rec["nonseq_row_net"] == -3   # = W4 nonseq_regression 3
+    t = sx["table"]
+    # the both_fail COLUMN is +10/0 (seq 7 + non-seq 3 fixed, 0 broken) — reconciles the
+    # `in_both_fail +10` line; the not_both_fail COLUMN is 3 fixed / 10 broken (net -7).
+    inbf = [t[r]["in_both_fail"] for r in ("sequential", "non_sequential")]
+    notbf = [t[r]["not_both_fail"] for r in ("sequential", "non_sequential")]
+    assert sum(c["fixed"] for c in inbf) == 10 and sum(c["broken"] for c in inbf) == 0
+    assert sum(c["fixed"] for c in notbf) == 3 and sum(c["broken"] for c in notbf) == 10
+    # every cell is internally consistent and base_pass in a both_fail cell is 0 by defn
+    for c in inbf + notbf:
+        _consistent(c)
+        assert c["base_pass"] == c["unchanged_pass"] + c["broken"]
+    for c in inbf:
+        assert c["base_pass"] == 0   # base fails all of both_fail by construction
+
+
 def test_abstention_and_synthesis_reported(tmp_path):
     rep = R.run(str(tmp_path / "r.json"))
     # abstention is a measured feature: neither model abstained (0/155)
