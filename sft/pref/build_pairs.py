@@ -39,6 +39,7 @@ import math
 from pathlib import Path
 
 from sft.pref import pool as poolmod
+from sft.pref.validate_candidates import structural as _structural
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 FIXTURE_CANDS = ROOT / "sft/pref/fixtures/r3_candidates.fixture.jsonl"
@@ -210,6 +211,11 @@ def _report(pairs, cap_info, dropped_no_signal, guard, seed, fixture) -> dict:
 # --- driver ------------------------------------------------------------------
 
 def build(candidates_path, out_path=None, *, seed=SEED, verify=True, timeout_s=10.0) -> dict:
+    # Ingest gate (R3-2a): refuse malformed candidates before anything consumes them. Structural
+    # only — coverage/--strict stays operator-run so the small pre-graded fixtures still pass.
+    guard = _structural(candidates_path)
+    if not guard.ok:
+        raise SystemExit(f"candidate validation failed: {guard.errors[0]}")
     cands = poolmod._read_jsonl(candidates_path)
     fixture = str(candidates_path) == str(FIXTURE_CANDS)
     _ensure_signals(cands, verify=verify, timeout_s=timeout_s)

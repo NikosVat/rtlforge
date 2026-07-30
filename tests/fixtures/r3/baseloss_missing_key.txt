@@ -1,0 +1,4 @@
+[preflight] payload OK: rtlforge-sft-r2e, train_rows=771, manifest sha256 0123456789ab
+=== BASELOSS_BEGIN ===
+{"note": "x", "originals": {"n": 40}, "templated_sequential": {"n": 270, "mean_token_loss": 0.4}}
+=== BASELOSS_END ===

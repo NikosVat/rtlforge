@@ -1,0 +1,2 @@
+{"family": "combinational", "prompt": "Design a 2-input AND gate named and2 with inputs a,b and output y.", "reference": "module and2(input a,b, output y); assign y=a&b; endmodule", "source": "original", "task_id": "stub_and2"}
+{"family": "fsm", "prompt": "Design a Moore FSM stub_fsm_x with clk, rst, in, out.", "reference": "module stub_fsm_x(input clk,rst,in, output reg out); endmodule", "source": "templated_seq", "task_id": "stub_fsm_x"}

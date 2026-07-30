@@ -2,7 +2,7 @@
 SYSTEM: repo self-maintains via CLAUDE.md — it reads this, does the work, then rewrites it +
 appends docs/RESULTS.md + docs/DECISIONS.md and commits. Guard: scripts/check_state.py.
 Updated: 2026-07-30
-Phase: RTLForge R3-2 candidate generation — HUMAN Kaggle run of kernel_r3 (sampled k=8); R3-1 machinery DONE
+Phase: RTLForge R3-2 candidate generation — HUMAN Kaggle run of kernel_r3 (sampled k=8); R3-1 machinery + R3-2a ingest validator/BASELOSS parser DONE
 
 ## Gates
 - [DONE] Phase 0 setup
@@ -16,8 +16,13 @@ Phase: RTLForge R3-2 candidate generation — HUMAN Kaggle run of kernel_r3 (sam
 - [DONE] RTLForge R3-1 preference MACHINERY — pool (sft/pref/pool.py), pair builder (sft/pref/build_pairs.py),
   FROZEN stop rule (sft/eval/r3_verdict.py UNRUN), sampling kernel (sft/kaggle/kernel_r3.py), abstention probe
   (sft/eval/abstention_probe.py). NO training. Gate green (docker 19). RESULTS 2026-07-30.
+- [DONE] RTLForge R3-2a candidate-ingest validator + BASELOSS parser (sft/pref/validate_candidates.py
+  structural/strict; sft/kaggle/parse_baseloss.py; build_pairs structural() entry guard). MACHINERY only,
+  NO real data written (no file at sft/data/r3_candidates.jsonl or r3_baseloss.json). Report-only
+  diagnostics FROZEN pre-registration (D36). Gate green (docker 39). RESULTS 2026-07-30.
 - [NEXT] RTLForge R3-2 candidate generation — HUMAN Kaggle run of kernel_r3 (see sft/kaggle/R3_RUN.md):
   sampled k=8 -> sft/data/r3_candidates.jsonl + the BASELOSS block. NO training in this step either.
+  Landing zone now READY: when it lands, R3_RUN step 7 runs `--strict` validate + parse_baseloss first.
 - [pending] RTLForge R3-3 — build pairs on REAL candidates (in-container), preference-train from BASE, grade, run r3_verdict.py
 - [pending] RTLForge R4 release
 - [pending] SpecGuard S0-S4
@@ -54,9 +59,13 @@ Phase: RTLForge R3-2 candidate generation — HUMAN Kaggle run of kernel_r3 (sam
 Human-run the R3 candidate-generation Kaggle job per sft/kaggle/R3_RUN.md: point kernel-metadata at
 kernel_r3.py, push a NEW dataset VERSION (14-file payload incl. r3_prompt_pool.jsonl), CONFIRM the attached
 version, SMOKE=1 first (expect the early `[preflight] payload OK` line), then the full run. Copy back
-sft/data/r3_candidates.jsonl + the `=== BASELOSS_BEGIN/END ===` block + the preflight line. Then (R3-3, in
-the verifier container) `python -m sft.pref.build_pairs --seed 20260729 --candidates sft/data/r3_candidates.jsonl
---out sft/data/r3_pairs.jsonl`. R3 inits from BASE; the R2f adapter is excluded.
+sft/data/r3_candidates.jsonl + the `=== BASELOSS_BEGIN/END ===` block + the preflight line. THEN, before
+consuming anything (R3_RUN step 7): `python -m sft.pref.validate_candidates --candidates
+sft/data/r3_candidates.jsonl --pool sft/data/r3_prompt_pool.jsonl --strict --out …` (expect exit 0, 350
+prompts x k=8) and `python -m sft.kaggle.parse_baseloss --stdout <log> --out sft/data/r3_baseloss.json`.
+Only then (R3-3, in the verifier container) `python -m sft.pref.build_pairs --seed 20260729 --candidates
+sft/data/r3_candidates.jsonl --out sft/data/r3_pairs.jsonl` (build_pairs also self-guards via structural()).
+R3 inits from BASE; the R2f adapter is excluded.
 
 ## HUMAN ACTION
 Run the R3 candidate-generation Kaggle job (sft/kaggle/R3_RUN.md). It needs GPU T4 x2; the laptop has none.

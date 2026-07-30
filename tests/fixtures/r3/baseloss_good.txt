@@ -1,0 +1,5 @@
+[preflight] payload OK: rtlforge-sft-r2e, train_rows=771, manifest sha256 0123456789ab
+=== BASELOSS_BEGIN ===
+{"note": "base-model mean token-level loss (forward passes only, NO training).", "originals": {"n": 40, "mean_token_loss": 1.234}, "templated_sequential": {"n": 270, "mean_token_loss": 0.456}}
+=== BASELOSS_END ===
+done

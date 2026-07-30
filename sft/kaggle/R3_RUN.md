@@ -108,3 +108,46 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none -v "$WD:/w" -w /w \
 Expected: `pairs=… per_source=… seq_share<=35% … guard_ok=True`, plus `r3_pairs.report.json`.
 The pre-registered verdict (`sft/eval/r3_verdict.py`) runs later, once an R3 model is graded;
 its thresholds are frozen — do not touch them.
+
+## 7. VALIDATE the landed artifacts BEFORE build_pairs (R3-2a ingest gate)
+
+Run these the moment the artifacts land, and BEFORE the build_pairs command in step 6. No yosys
+or GPU needed, so run on the host via `uv run --frozen` (`build_pairs` itself also calls the
+structural check as an entry guard, but `--strict` coverage is operator-run and is the stronger
+check). The validator report-only diagnostics (truncation proxy, empty rate, intra-prompt
+diversity by source, 8-gram overlap) are FROZEN diagnostics, never gates — do not turn any of
+them into a pass/fail criterion (they were pre-registered in docs/DECISIONS before any real data).
+
+Strict validation — schema + exact seed derivation + FULL coverage (exactly the 350 pool
+prompt_ids, k=8 each), plus the diagnostics:
+```bash
+uv run --frozen python -m sft.pref.validate_candidates \
+    --candidates sft/data/r3_candidates.jsonl \
+    --pool sft/data/r3_prompt_pool.jsonl --strict \
+    --out sft/data/r3_candidates.validate.json
+```
+Expected: exit 0 and a summary like
+```
+[strict] OK  candidates=2800 prompts=350
+  empty/ws rate:      0.0
+  truncation proxy:   <n> (heuristic)
+  diversity mean:     <n> distinct of k=8 (hist {...})
+    - original: mean <n> over 80 prompts
+    - templated_seq: mean <n> over 270 prompts
+  8-gram overlap:     public <n> held <n>
+```
+Any non-zero exit prints `VALIDATION FAILED: <precise message naming the first offending
+prompt_id/field>` — STOP and fix the payload; do NOT run build_pairs on a file that failed.
+(Read the templated_seq diversity mean against the BASELOSS number: low distinct-count on the
+templated sequential prompts is the direct low-entropy/memorization readout.)
+
+Parse the BASELOSS block out of the pasted run log (the trusted stdout channel from step 6):
+```bash
+uv run --frozen python -m sft.kaggle.parse_baseloss \
+    --stdout <paste-of-run-log>.txt --out sft/data/r3_baseloss.json
+```
+Expected: exit 0 and `BASELOSS parsed: originals n=40 mean_token_loss=<x>; templated_sequential
+n=270 mean_token_loss=<y>`. A truncated paste (missing `=== BASELOSS_END ===`) or a missing key
+exits non-zero with `PARSE FAILED: …` — re-copy the full block from the log.
+
+Only after BOTH succeed, run the step-6 build_pairs command.

@@ -323,3 +323,31 @@ D35 2026-07-30 | R3-1 | R3 candidate-sampling pool = 80 untemplated originals (e
     a fresh R3 manifest/preflight (fork of proven machinery); capping the POOL instead of the PAIRS (would throw
     away sequential prompts that still yield useful partial-progress pairs); SFT-init from the R2f adapter (a
     failed arm must not re-enter the pipeline — future work, not run).
+
+D36 2026-07-30 | R3-2a | The candidate-ingest validator (sft/pref/validate_candidates.py) and BASELOSS
+    parser (sft/kaggle/parse_baseloss.py) are the R3 landing zone, built BEFORE any real Kaggle data
+    exists. Its five REPORT-ONLY diagnostics are PRE-REGISTERED and FROZEN here so none can be turned into
+    a post-hoc pass/fail criterion: (a) truncation PROXY = fraction of completions with an unclosed ``` code
+    fence (the artifact records no token counts, so exact max_new_tokens truncation is unmeasurable — it is
+    explicitly a proxy); (b) empty/whitespace-only rate; (c) intra-prompt diversity = distinct completions
+    out of k per prompt (mean + histogram), broken out by source (original vs templated_seq) — the direct
+    low-entropy/memorization readout that INTERPRETS the BASELOSS number; (d) 8-gram overlap of candidate
+    completions vs public/held, which REUSES eval.contamination.max_overlap (candidate wrapped as a
+    problem: prompt=completion) — no second 8-gram implementation. HARD-FAIL classes (exit non-zero,
+    precise first-offender message) are ONLY: schema/type violation, non-UTF-8, duplicate candidate id,
+    decode-param mismatch, seed outside the sampled band [SAMPLING_SEED, SAMPLING_SEED+K) (structural) /
+    seed != SAMPLING_SEED+candidate_idx (strict), and coverage mismatch (prompt_ids != the 350-pool set,
+    or != k candidates). All sampling constants are IMPORTED from kernel_r3 (K, SAMPLING_SEED,
+    _candidate_seed, R3_SAMPLING_DECODE, R3_EVAL_DECODE) so a writer/validator drift is impossible.
+    Decode separation is re-asserted at the DATA layer, not just the code layer. | Rationale: freezing the
+    diagnostics before data removes the degree of freedom to invent a criterion after seeing the numbers;
+    the seed band is the only per-row decode fingerprint the kernel actually records, so it is what carries
+    the data-layer separation. | STEP-0 GAPS recorded, NOT silently patched: kernel_r3 candidate rows are
+    exactly {prompt_id, candidate_idx, seed, completion} — they carry NO per-row decode params (temp/top_p
+    live only in the sibling r3_manifest.json), NO `source`/`family` (build_pairs must join source from the
+    pool on real candidates; today it reads cand["source"] which only the fixture supplies), and NO
+    run-provenance (run id/timestamp/device). Per the unit's rule these gaps are reported, not fixed in the
+    frozen gated kernel. | Rejected: requiring per-row decode params (would reject real kernel output that
+    never records them); adding provenance/source to kernel_r3 (mutating a frozen gated artifact — R3-3
+    scope); forking a second 8-gram guard for (d) (D-duplication; reuse max_overlap instead); making any
+    diagnostic a gate (post-hoc criterion risk the whole R3 pre-registration exists to prevent).

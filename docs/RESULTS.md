@@ -928,3 +928,44 @@ VERIFICATION (Definition of Done):
   bash scripts/unit_gate.sh  -> docker rtlforge-verifier:r0 --network none: 19 passed (pairs 8 + verdict 5 +
     decode 3 + payload 3)
   test -f sft/kaggle/R3_RUN.md -> present.
+
+===================== 2026-07-30 — UNIT R3-2a (candidate-ingest validator + BASELOSS parser) =====================
+
+Landing-zone MACHINERY for the (still human-unrun) R3-2 Kaggle candidate job. NO GPU, NO training, NO real
+data: no file was written at sft/data/r3_candidates.jsonl or sft/data/r3_baseloss.json (git status clean of
+both). All fixtures live under tests/fixtures/r3/; the non-UTF-8 case is written to tmp_path, never committed.
+Every number below is machinery evidence on synthetic fixtures, NOT a result.
+
+STEP 0 — contract DERIVED from the writer (kernel_r3._sample_candidates) + consumer (build_pairs), not
+  invented: candidate record = {prompt_id:str, candidate_idx:int, seed:int, completion:str} (EXACTLY four
+  keys). Sampling constants IMPORTED (never re-hardcoded): K=8, SAMPLING_SEED=20260729,
+  _candidate_seed(idx)=SAMPLING_SEED+idx, R3_SAMPLING_DECODE (do_sample True/temp0.8/top_p0.95) vs
+  R3_EVAL_DECODE (greedy). BASELOSS keys: note, originals, templated_sequential; each {n, mean_token_loss};
+  sentinels === BASELOSS_BEGIN/END ===. GAPS recorded (D36): rows carry no per-row decode params, no
+  source/family, no run-provenance — reported, NOT patched into the frozen kernel.
+
+STEP 1 — sft/pref/validate_candidates.py structural(path) + strict(path,pool). Decode separation re-asserted
+  at the DATA layer: structural seed band [20260729,20260737); strict exact seed==base+idx; present decode
+  params must equal the sampled config (a greedy/wrong-temp paste hard-fails). Report-only diagnostics
+  (truncation proxy, empty rate, intra-prompt diversity by source, 8-gram overlap via REUSED
+  eval.contamination.max_overlap) are FROZEN pre-registration, never gates (D36).
+  COMMAND: python -m sft.pref.validate_candidates --candidates tests/fixtures/r3/candidates_good.jsonl \
+    --pool tests/fixtures/r3/pool_stub.jsonl --strict --out <tmp>
+  -> "[strict] OK candidates=16 prompts=2 ... diversity mean 8.0 distinct of k=8 ... 8-gram overlap public 0.0 held 0.0"
+
+STEP 2 — build_pairs.build() calls structural() on --candidates and aborts (SystemExit) on failure; the small
+  pre-graded R3-1 pair fixture (seeds all == base, in band) still passes. Existing build_pairs output
+  unchanged (test_r3_pairs green, byte-identical rebuild test passes).
+
+STEP 3 — sft/kaggle/parse_baseloss.py: requires the MATCHED BASELOSS_BEGIN/END pair + the kernel keys; a
+  truncated paste (no END) or a missing key exits non-zero with a precise PARSE FAILED message.
+
+STEP 4/5 — fixtures + tests + gate:
+  uv run --frozen pytest -q tests/test_validate_candidates.py tests/test_parse_baseloss.py tests/test_r3_pairs.py -> 28 passed
+  uv run --frozen pytest -q                                                                                       -> 167 passed, 769 skipped (host; +20 vs R3-1's 147)
+  validator twice on golden fixture && cmp                                                                        -> IDEMPOTENT: reports byte-identical
+  golden fixture exits 0; wrong_seed/wrong_temp/greedy_params/dup_id (structural) + missing_prompt/k_off/
+    extra_prompt (strict coverage) + non-UTF-8 all exit non-zero with the asserted message substring
+  bash scripts/unit_gate.sh (docker rtlforge-verifier:r0 --network none, 6 R3 files)                              -> 39 passed (was 19; +20)
+  R3_RUN.md step 7 appended: post-copy `--strict` validate + parse_baseloss BEFORE build_pairs, exact commands.
+  git status: NO sft/data/r3_candidates.jsonl, NO sft/data/r3_baseloss.json.
