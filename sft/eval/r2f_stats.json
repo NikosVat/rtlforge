@@ -1,0 +1,140 @@
+{
+  "both_fail_91": {
+    "base_pass": 0,
+    "base_pass_at_1": 0.0,
+    "bootstrap_delta_ci": {
+      "delta": 0.1099,
+      "hi": 0.1758,
+      "lo": 0.0549,
+      "n": 91,
+      "n_resamples": 10000,
+      "seed": 20260729
+    },
+    "mcnemar": {
+      "b_fixed": 10,
+      "c_broken": 0,
+      "n_discordant": 10,
+      "net": 10,
+      "p_two_sided": 0.001953125
+    },
+    "n_problems": 91,
+    "r2f_pass": 10,
+    "r2f_pass_at_1": 0.1099
+  },
+  "conclusion": {
+    "net_public_gain_distinguishable_from_noise": false,
+    "plain": "NET public gain is +3 problem(s) (McNemar p=0.678, 95% CI [-0.039, +0.077]): INDISTINGUISHABLE from noise. TARGETED gain on the 91 both_fail problems is 10 fixed / 0 broken (McNemar p=0.002): a real localized signal. These differ -- the net number hides a real, offsetting redistribution.",
+    "targeted_both_fail_gain_distinguishable_from_noise": true
+  },
+  "held": {
+    "base_pass": 12,
+    "base_pass_at_1": 1.0,
+    "bootstrap_delta_ci": {
+      "delta": -0.0833,
+      "hi": 0.0,
+      "lo": -0.25,
+      "n": 12,
+      "n_resamples": 10000,
+      "seed": 20260729
+    },
+    "mcnemar": {
+      "b_fixed": 0,
+      "c_broken": 1,
+      "n_discordant": 1,
+      "net": -1,
+      "p_two_sided": 1.0
+    },
+    "n_problems": 12,
+    "r2f_pass": 11,
+    "r2f_pass_at_1": 0.9167
+  },
+  "n_resamples": 10000,
+  "note": "EXPLORATORY post-hoc analysis. The pre-registered W1-W4 verdict (pass=false, FAIL on W4) is unchanged and is not revisited here.",
+  "probe_vs_public_unpaired": {
+    "delta_rate": 0.2667,
+    "note": "probe and public are DISJOINT problem sets \u2014 a paired McNemar is undefined; the delta is a descriptive memorization signal, not a test.",
+    "paired": false,
+    "probe": {
+      "hi": 0.8333,
+      "lo": 0.5,
+      "n": 30,
+      "pass": 20,
+      "rate": 0.6667
+    },
+    "public": {
+      "hi": 0.4774,
+      "lo": 0.3226,
+      "n": 155,
+      "pass": 62,
+      "rate": 0.4
+    }
+  },
+  "public": {
+    "base_pass": 59,
+    "base_pass_at_1": 0.3806,
+    "bootstrap_delta_ci": {
+      "delta": 0.0194,
+      "hi": 0.0774,
+      "lo": -0.0387,
+      "n": 155,
+      "n_resamples": 10000,
+      "seed": 20260729
+    },
+    "mcnemar": {
+      "b_fixed": 13,
+      "c_broken": 10,
+      "n_discordant": 23,
+      "net": 3,
+      "p_two_sided": 0.6776394844055176
+    },
+    "n_problems": 155,
+    "r2f_pass": 62,
+    "r2f_pass_at_1": 0.4
+  },
+  "seed": 20260729,
+  "split_sizes_problems": {
+    "both_fail": {
+      "n": 91
+    },
+    "held": {
+      "base_pass": 12,
+      "n": 12,
+      "r2f_pass": 11
+    },
+    "probe": {
+      "base_pass": null,
+      "n": 30,
+      "r2f_pass": 20
+    },
+    "public": {
+      "base_pass": 59,
+      "n": 155,
+      "r2f_pass": 62
+    },
+    "target_bf_seq": {
+      "n": 61
+    }
+  },
+  "target_61": {
+    "base_pass": 0,
+    "base_pass_at_1": 0.0,
+    "bootstrap_delta_ci": {
+      "delta": 0.1148,
+      "hi": 0.1967,
+      "lo": 0.0328,
+      "n": 61,
+      "n_resamples": 10000,
+      "seed": 20260729
+    },
+    "mcnemar": {
+      "b_fixed": 7,
+      "c_broken": 0,
+      "n_discordant": 7,
+      "net": 7,
+      "p_two_sided": 0.015625
+    },
+    "n_problems": 61,
+    "r2f_pass": 7,
+    "r2f_pass_at_1": 0.1148
+  }
+}

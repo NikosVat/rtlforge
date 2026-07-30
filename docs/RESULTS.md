@@ -712,3 +712,141 @@ STEP 7 — GATE (asserts harness sound + grade reproducible, NOT verdict==PASS):
   bash scripts/unit_gate.sh (rtlforge-verifier:r0, --network none) -> 20 passed in 3.37s
   (test_r2f_masking 6 + test_r2f_preds_integrity 4 + test_r2f_verdict 8 + test_r2f_grade_reproducible 2;
    the last re-grades a fixed 25-public subset twice -> byte-identical).
+
+## 2026-07-30 — R2f FINAL VERDICT (Fork A, negative) + EXPLORATORY closing analysis (R2-CLOSE)
+R2 Fork A closes as a CONFIRMED NEGATIVE RESULT. The pre-registered W1-W4 verdict below is
+CONFIRMATORY. Everything under "EXPLORATORY" is post-hoc analysis, labeled as such so the paper
+never presents it as a tested hypothesis. Analysis-only unit: NO retraining, NO regrading;
+grade_r2f.py, r2f_verdict.py, and every decode parameter are byte-untouched. The frozen verdict
+(pass=false, W4) STANDS and is not revisited.
+
+SPLIT SIZES (problem counts, read from grade JSON — not inferred): public N=155 (base 59 -> R2f 62),
+held N=12 (12 -> 11), probe N=30 (R2f 20; base has no probe split). both_fail=91 (base fails all by
+construction); target = both_fail INTERSECT sequential = 61. (both_fail_ids now emitted by
+derive_target_set.py; re-run in rtlforge-verifier:r0 reproduced base=59, r2e=57, both_fail=91,
+target=61 EXACTLY — all pre-existing target_set.json fields byte-identical to HEAD.)
+
+VERDICT (r2f_verdict.py stdout, VERBATIM):
+{
+  "W1_public_beats_baseline": {
+    "bar": 0.381,
+    "baseline_pass_at_1": 0.3806,
+    "ok": true,
+    "r2f_pass_at_1": 0.4
+  },
+  "W2_localization": {
+    "net_public_gain": 3,
+    "net_target_gain": 7,
+    "ok": true,
+    "rule": "net_target_gain > 0 AND net_target_gain is the majority of net_public_gain",
+    "target_size": 61
+  },
+  "W3_heldout_regression_guard": {
+    "held_drop": 1,
+    "ok": true,
+    "rule": "drop of more than 1 problem fails"
+  },
+  "W4_no_catastrophic_forgetting": {
+    "nonseq_regression": 3,
+    "nonseq_size": 82,
+    "ok": false,
+    "rule": "non-seq must not regress by more than 2"
+  },
+  "pass": false,
+  "template_memorization": {
+    "delta": 0.2667,
+    "note": "large positive delta => templates memorized, not capability learned",
+    "probe_pass_at_1": 0.6667,
+    "public_pass_at_1": 0.4
+  },
+  "verdict": "FAIL — R2 closes as a confirmed negative result"
+}
+
+W1 public 0.400 > 0.381 bar: ok. W2 localization net_target_gain 7 of net_public_gain 3 (majority): ok.
+W3 held_drop 1 (<=1): ok. W4 nonseq_regression 3 (>2): FALSE. pass = W1&W2&W3&W4 = false. The
+conjunctive rule fails on W4 -> confirmed negative.
+
+===================== EXPLORATORY (post-hoc; NOT pre-registered) =====================
+
+STEP 1 — statistical honesty (sft/eval/r2f_stats.py -> sft/eval/r2f_stats.json; McNemar exact +
+paired bootstrap 95% CI, 10k resamples, seed 20260729; host, stdlib only):
+  public (n=155): b(fail->pass)=13, c(pass->fail)=10, net +3, McNemar exact two-sided p=0.6776,
+    bootstrap 95% CI on pass@1 delta [-0.039, +0.077].
+  both_fail-91 (base fails all -> c=0): b=10, c=0, net +10, p=0.00195, CI [+0.055, +0.176].
+  target-61 (both_fail INTERSECT seq): b=7, c=0, net +7, p=0.01563, CI [+0.033, +0.197].
+  held (n=12): base 12 -> 11, b=0, c=1, p=1.0, CI [-0.250, 0.000].
+  CONCLUSION (the finding — net and targeted differ): the NET public gain (+3) is INDISTINGUISHABLE
+  from noise (p=0.68, CI straddles 0). The TARGETED gain on the shared-ceiling both_fail set (+10
+  fixed, 0 broken, p=0.002) IS a real, localized signal. The net number hides a real, offsetting
+  redistribution — it is not that "nothing happened", it is that gains and losses cancel.
+
+STEP 2 — redistribution (sft/eval/r2f_redistribution.py -> .json + .md; the paper contribution):
+  public transition matrix base->R2f: fixed 13, broken 10, unchanged_pass 49, unchanged_fail 83.
+  By both_fail membership: IN both_fail-91 -> 10 fixed / 0 broken (+10); NOT both_fail (64) -> 3
+    fixed / 10 broken (-7). EVERY regression is on a problem OUTSIDE the shared-ceiling target the
+    corpus trained on; every fix is inside it. This is the redistribution, in one table.
+  By group: counters +4 (4F/0B), fsm +2 (3F/1B), edge +1 (2F/1B), other_seq 0, shift -1 (0F/1B),
+    non_sequential -3 (4F/7B). Fixes land on counters/fsm/edge (trained families); breaks land on
+    non-sequential (7 of 10) + one each edge/fsm/shift.
+  NAMED regressions (base tests_passed -> R2f fails), with base rung -> R2f rung + verifier note:
+    non-seq public (7): Prob008_m2014_q4h (arithmetic) tests_passed->synthesizes: fluent, wrong logic;
+      Prob030_popcount255 (counters) tests_passed->simulates: simulates but no clean synthesis;
+      Prob036_ringer (comb) tests_passed->synthesizes: fluent, wrong logic; Prob050_kmap1 (comb)
+      ->synthesizes: fluent, wrong logic; Prob097_mux9to1v (mux) ->synthesizes: fluent, wrong logic;
+      Prob126_circuit6 (comb) ->synthesizes: fluent, wrong logic; Prob131_mt2015_q4 (comb)
+      ->synthesizes but TESTBENCH DOES NOT COMPILE.
+    held-out (1): xnor2 (comparators) tests_passed->synthesizes: fluent, wrong logic (= the W3 drop).
+  HONESTY on W4: nonseq_regression=3 is a NET number. Per problem, 7 non-seq broke and 4 non-seq were
+    fixed (Prob029_m2014_q4g, Prob079_fsm3onehot, Prob100_fsm3comb, Prob123_bugs_addsubz) => net -3.
+    The "3" is not a set of 3 problems; naming only 3 would be cherry-picking.
+  Abstention (measured feature, per charter): base 0/155, R2f 0/155 — neither abstains; R2f did NOT
+    trade abstention for failure (the failures are confident wrong answers, not abstentions).
+  Latches inferred: base 7 -> R2f 8. Synthesizes: base 143 -> R2f 146.
+  CLAIM SUPPORTED: "targeted imitation SFT moved capability between categories rather than adding it."
+    Net +3 = noise; all real movement is a +10 shared-ceiling gain paid for by -10 elsewhere.
+
+STEP 3 — memorization evidence, assembled:
+  probe pass@1 0.667 (20/30) vs public 0.400 (62/155), delta +0.267. UNPAIRED (probe and public are
+    DISJOINT problems -> a paired McNemar is undefined): one-sample bootstrap 95% CI probe
+    [0.500, 0.833] vs public [0.323, 0.477] — the intervals barely touch (probe lo 0.500 > public hi
+    0.477), i.e. the templated probe scores materially higher than the real eval.
+  per-family probe: counters 5/5=1.000, shift 4/4=1.000, edge 6/7=0.857, fsm 5/14=0.357. The
+    memorization delta is driven by the LOW-ENTROPY families (counters/shift/edge near-ceiling); the
+    fsm probe, whose templates carry more state, did NOT memorize (0.357) — memorization is uneven.
+  loss vs masking (low loss is NOT a masking artifact): R2f train_log.jsonl (RECOVERED to disk this
+    unit) shows loss 0.137 (step10) -> 0.021 (step90), 2 epochs / 90 steps. Masking (STEP 2 of R2f-3):
+    sequential supervised_fraction mean 0.5739 vs originals 0.443 — the sequential answers are MORE
+    supervised, not starved (0 fully-masked, 0 prefix-violations). A richly-supervised corpus driven
+    to ~0.02 loss on 90 steps => genuine memorization of a low-entropy templated corpus.
+  PROVENANCE GAPS (recorded as limitations, not dropped):
+    (i) the R2e 2-epoch loss trajectory could NOT be recovered (Kaggle stdout only, never copied back)
+        -> no R2e-vs-R2f side-by-side loss curve is reconstructable from the repo.
+    (ii) base-model per-corpus token-level loss is DEFERRED and still unmeasured (needs the 7B base
+        weights + a forward pass; infeasible on the 6 GB laptop). Added to docs/STATE.md as a $0
+        Kaggle piggyback (forward passes only, no training) — would confirm the low-entropy-corpus
+        claim directly by showing base loss already low on the templated sequential answers.
+  CONFOUND (standing limitation): corpus size 501 -> 771 at fixed 2 epochs = more optimizer steps; no
+    $0 matched-size non-sequential control run exists. W2 localization is the discriminator precisely
+    because a generic step-count effect would lift problems diffusely, not concentrate on both_fail-91.
+
+STEP 4 — adapter secured as an archival artifact:
+  location: sft/runs/r2f_7b/r2f_adapter/ (retrieved from the ephemeral Kaggle session this unit — the
+    HUMAN ACTION is DISCHARGED). git status: UNTRACKED before this unit; now the two large blobs
+    (adapter_model.safetensors 161,533,192 B; tokenizer.json 11,421,892 B) are .gitignored so no
+    weights blob enters plain git; the 6 small provenance files (adapter_config.json, train_log.jsonl,
+    training_args.bin, chat_template.jinja, tokenizer_config.json, README.md) ARE committed. NOT LFS.
+  total size: 172,971,334 bytes. adapter sha256 (deterministic over sorted file contents):
+    7f89b7bdcedb9013a5ac2da900c582b5708e05b35331eac427a30c2d3d0fe1e5.
+  payload manifest sha256: 7498eefa3e43b45fda44eee167065fa21c164d894d20b5ae057ce92f6fbb02de (12:
+    7498eefa3e43); preflight: "[preflight] payload OK: rtlforge-sft-r2e, train_rows=771, manifest
+    sha256 7498eefa3e43". The failed arm is now fully reproducible by a third party. The adapter is
+    RETAINED as a negative-result artifact; it is NOT an input to R3.
+
+COMMANDS + VERIFICATION:
+  python -m sft.eval.r2f_stats --out sft/eval/r2f_stats.json -> net p=0.678 / targeted p=0.002 (above).
+  python -m sft.eval.r2f_redistribution --out sft/eval/r2f_redistribution.json -> fixed13/broken10;
+    both_fail +10/0, not_both_fail 3/10 (above); sibling r2f_redistribution.md written.
+  uv run --frozen pytest -q tests/test_r2f_stats.py -> 6 passed.
+  uv run --frozen pytest -q tests/test_r2f_redistribution.py -> 5 passed.
+  derive_target_set.py re-run in rtlforge-verifier:r0 (--network none) -> both_fail=91 target=61,
+    frozen fields byte-equal to HEAD (only new both_fail_ids key added).

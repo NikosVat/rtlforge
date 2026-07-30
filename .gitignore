@@ -14,4 +14,9 @@ sft/out/
 sft/kaggle/dataset/
 sft/**/checkpoint-*/
 sft/runs/*/audit_grades.json
+# R2f LoRA adapter (negative-result artifact): retain on disk, keep the big weights blobs
+# OUT of plain git. Small provenance (adapter_config, train_log, training_args, chat_template,
+# tokenizer_config, README) IS committed so the failed arm is documented + reproducible.
+sft/runs/*/r2f_adapter/adapter_model.safetensors
+sft/runs/*/r2f_adapter/tokenizer.json
 *.bak

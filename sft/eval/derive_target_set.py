@@ -74,6 +74,7 @@ def derive(*, timeout_s: float = 10.0) -> dict:
         "base_public_pass": sum(base_pass.values()),
         "r2e_public_pass": sum(r2e_pass.values()),
         "both_fail_count": len(both_fail),
+        "both_fail_ids": sorted(both_fail),   # full 91 (seq+non-seq); target_ids is the seq subset
         "target_count": len(target),
         "target_ids": target,
         "by_category": dict(sorted(Counter(tag_category(tasks[p]) for p in target).items())),

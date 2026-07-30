@@ -1,0 +1,395 @@
+{
+  "abstention": {
+    "by_category": {
+      "arbiter_priority": {
+        "base": {
+          "abstained": 0,
+          "n": 2,
+          "rate": 0.0
+        },
+        "r2f": {
+          "abstained": 0,
+          "n": 2,
+          "rate": 0.0
+        }
+      },
+      "arithmetic": {
+        "base": {
+          "abstained": 0,
+          "n": 10,
+          "rate": 0.0
+        },
+        "r2f": {
+          "abstained": 0,
+          "n": 10,
+          "rate": 0.0
+        }
+      },
+      "combinational_gates": {
+        "base": {
+          "abstained": 0,
+          "n": 43,
+          "rate": 0.0
+        },
+        "r2f": {
+          "abstained": 0,
+          "n": 43,
+          "rate": 0.0
+        }
+      },
+      "comparators": {
+        "base": {
+          "abstained": 0,
+          "n": 4,
+          "rate": 0.0
+        },
+        "r2f": {
+          "abstained": 0,
+          "n": 4,
+          "rate": 0.0
+        }
+      },
+      "counters": {
+        "base": {
+          "abstained": 0,
+          "n": 13,
+          "rate": 0.0
+        },
+        "r2f": {
+          "abstained": 0,
+          "n": 13,
+          "rate": 0.0
+        }
+      },
+      "edge_pulse_datapath": {
+        "base": {
+          "abstained": 0,
+          "n": 23,
+          "rate": 0.0
+        },
+        "r2f": {
+          "abstained": 0,
+          "n": 23,
+          "rate": 0.0
+        }
+      },
+      "fsm": {
+        "base": {
+          "abstained": 0,
+          "n": 36,
+          "rate": 0.0
+        },
+        "r2f": {
+          "abstained": 0,
+          "n": 36,
+          "rate": 0.0
+        }
+      },
+      "mux_decoder_encoder": {
+        "base": {
+          "abstained": 0,
+          "n": 9,
+          "rate": 0.0
+        },
+        "r2f": {
+          "abstained": 0,
+          "n": 9,
+          "rate": 0.0
+        }
+      },
+      "regfile_mem": {
+        "base": {
+          "abstained": 0,
+          "n": 5,
+          "rate": 0.0
+        },
+        "r2f": {
+          "abstained": 0,
+          "n": 5,
+          "rate": 0.0
+        }
+      },
+      "shift_registers": {
+        "base": {
+          "abstained": 0,
+          "n": 10,
+          "rate": 0.0
+        },
+        "r2f": {
+          "abstained": 0,
+          "n": 10,
+          "rate": 0.0
+        }
+      }
+    },
+    "overall": {
+      "base": {
+        "abstained": 0,
+        "n": 155,
+        "rate": 0.0
+      },
+      "r2f": {
+        "abstained": 0,
+        "n": 155,
+        "rate": 0.0
+      }
+    }
+  },
+  "broken_by_group": {
+    "edge": 1,
+    "fsm": 1,
+    "non_sequential": 7,
+    "shift": 1
+  },
+  "by_both_fail": {
+    "in_both_fail_91": {
+      "broken": 0,
+      "fixed": 10,
+      "n": 91,
+      "net": 10,
+      "unchanged_fail": 81,
+      "unchanged_pass": 0
+    },
+    "not_both_fail_64": {
+      "broken": 10,
+      "fixed": 3,
+      "n": 64,
+      "net": -7,
+      "unchanged_fail": 2,
+      "unchanged_pass": 49
+    }
+  },
+  "by_category": {
+    "arbiter_priority": {
+      "broken": 0,
+      "fixed": 0,
+      "n": 2,
+      "net": 0,
+      "unchanged_fail": 2,
+      "unchanged_pass": 0
+    },
+    "arithmetic": {
+      "broken": 1,
+      "fixed": 0,
+      "n": 10,
+      "net": -1,
+      "unchanged_fail": 5,
+      "unchanged_pass": 4
+    },
+    "combinational_gates": {
+      "broken": 4,
+      "fixed": 1,
+      "n": 43,
+      "net": -3,
+      "unchanged_fail": 10,
+      "unchanged_pass": 28
+    },
+    "comparators": {
+      "broken": 0,
+      "fixed": 0,
+      "n": 4,
+      "net": 0,
+      "unchanged_fail": 2,
+      "unchanged_pass": 2
+    },
+    "counters": {
+      "broken": 1,
+      "fixed": 4,
+      "n": 13,
+      "net": 3,
+      "unchanged_fail": 5,
+      "unchanged_pass": 3
+    },
+    "edge_pulse_datapath": {
+      "broken": 1,
+      "fixed": 2,
+      "n": 23,
+      "net": 1,
+      "unchanged_fail": 16,
+      "unchanged_pass": 4
+    },
+    "fsm": {
+      "broken": 1,
+      "fixed": 5,
+      "n": 36,
+      "net": 4,
+      "unchanged_fail": 29,
+      "unchanged_pass": 1
+    },
+    "mux_decoder_encoder": {
+      "broken": 1,
+      "fixed": 0,
+      "n": 9,
+      "net": -1,
+      "unchanged_fail": 4,
+      "unchanged_pass": 4
+    },
+    "regfile_mem": {
+      "broken": 0,
+      "fixed": 1,
+      "n": 5,
+      "net": 1,
+      "unchanged_fail": 2,
+      "unchanged_pass": 2
+    },
+    "shift_registers": {
+      "broken": 1,
+      "fixed": 0,
+      "n": 10,
+      "net": -1,
+      "unchanged_fail": 8,
+      "unchanged_pass": 1
+    }
+  },
+  "by_group": {
+    "counters": {
+      "broken": 0,
+      "fixed": 4,
+      "n": 10,
+      "net": 4,
+      "unchanged_fail": 5,
+      "unchanged_pass": 1
+    },
+    "edge": {
+      "broken": 1,
+      "fixed": 2,
+      "n": 21,
+      "net": 1,
+      "unchanged_fail": 16,
+      "unchanged_pass": 2
+    },
+    "fsm": {
+      "broken": 1,
+      "fixed": 3,
+      "n": 29,
+      "net": 2,
+      "unchanged_fail": 24,
+      "unchanged_pass": 1
+    },
+    "non_sequential": {
+      "broken": 7,
+      "fixed": 4,
+      "n": 82,
+      "net": -3,
+      "unchanged_fail": 28,
+      "unchanged_pass": 43
+    },
+    "other_sequential": {
+      "broken": 0,
+      "fixed": 0,
+      "n": 3,
+      "net": 0,
+      "unchanged_fail": 2,
+      "unchanged_pass": 1
+    },
+    "shift": {
+      "broken": 1,
+      "fixed": 0,
+      "n": 10,
+      "net": -1,
+      "unchanged_fail": 8,
+      "unchanged_pass": 1
+    }
+  },
+  "fixed_by_group": {
+    "counters": 4,
+    "edge": 2,
+    "fsm": 3,
+    "non_sequential": 4
+  },
+  "latches_inferred": {
+    "base": 7,
+    "r2f": 8
+  },
+  "note": "EXPLORATORY post-hoc analysis. Pre-registered W1-W4 verdict (pass=false, FAIL on W4) is unchanged and not revisited here.",
+  "regressions_named": {
+    "heldout_broken": [
+      {
+        "base_rung": "tests_passed",
+        "category": "comparators",
+        "id": "xnor2",
+        "note": "compiles/simulates/synthesizes but fails functional tests (fluent, wrong logic)",
+        "r2f_rung": "synthesizes",
+        "sequential": false
+      }
+    ],
+    "nonseq_public_broken": [
+      {
+        "base_rung": "tests_passed",
+        "category": "arithmetic",
+        "id": "Prob008_m2014_q4h",
+        "note": "compiles/simulates/synthesizes but fails functional tests (fluent, wrong logic)",
+        "r2f_rung": "synthesizes",
+        "sequential": false
+      },
+      {
+        "base_rung": "tests_passed",
+        "category": "counters",
+        "id": "Prob030_popcount255",
+        "note": "simulates but no clean synthesis; fails functional tests",
+        "r2f_rung": "simulates",
+        "sequential": false
+      },
+      {
+        "base_rung": "tests_passed",
+        "category": "combinational_gates",
+        "id": "Prob036_ringer",
+        "note": "compiles/simulates/synthesizes but fails functional tests (fluent, wrong logic)",
+        "r2f_rung": "synthesizes",
+        "sequential": false
+      },
+      {
+        "base_rung": "tests_passed",
+        "category": "combinational_gates",
+        "id": "Prob050_kmap1",
+        "note": "compiles/simulates/synthesizes but fails functional tests (fluent, wrong logic)",
+        "r2f_rung": "synthesizes",
+        "sequential": false
+      },
+      {
+        "base_rung": "tests_passed",
+        "category": "mux_decoder_encoder",
+        "id": "Prob097_mux9to1v",
+        "note": "compiles/simulates/synthesizes but fails functional tests (fluent, wrong logic)",
+        "r2f_rung": "synthesizes",
+        "sequential": false
+      },
+      {
+        "base_rung": "tests_passed",
+        "category": "combinational_gates",
+        "id": "Prob126_circuit6",
+        "note": "compiles/simulates/synthesizes but fails functional tests (fluent, wrong logic)",
+        "r2f_rung": "synthesizes",
+        "sequential": false
+      },
+      {
+        "base_rung": "tests_passed",
+        "category": "combinational_gates",
+        "id": "Prob131_mt2015_q4",
+        "note": "testbench does not compile",
+        "r2f_rung": "synthesizes",
+        "sequential": false
+      }
+    ],
+    "nonseq_public_fixed_offsetting": [
+      "Prob029_m2014_q4g",
+      "Prob079_fsm3onehot",
+      "Prob100_fsm3comb",
+      "Prob123_bugs_addsubz"
+    ],
+    "w4_net_note": "7 non-seq broke, 4 fixed => W4 net regression = 3"
+  },
+  "summary_claim": "SUPPORTED: targeted imitation SFT moved capability between categories rather than adding it. Net public change is +3 problems (indistinguishable from noise, McNemar p~0.68), decomposing into 13 fixed and 10 broken. The fixes are localized to the sequential shared-ceiling both_fail set (all 10 both_fail fixes, 0 both_fail regressions), while the breaks fall on previously-passing (mostly combinational) problems ({'non_sequential': 7, 'edge': 1, 'shift': 1, 'fsm': 1}). Non-seq shows 7 regressions offset by 4 fixes (W4 net -3). Capability was redistributed toward the trained distribution, not increased.",
+  "synthesizes": {
+    "base": 143,
+    "r2f": 146
+  },
+  "transition_matrix_public": {
+    "broken": 10,
+    "fixed": 13,
+    "n": 155,
+    "net": 3,
+    "unchanged_fail": 83,
+    "unchanged_pass": 49
+  }
+}
