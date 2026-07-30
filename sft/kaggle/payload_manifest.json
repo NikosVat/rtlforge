@@ -1,5 +1,5 @@
 {
-  "unit": "R2f",
+  "unit": "R2f+R3",
   "files": [
     {
       "src": "sft/data/train_r2f.jsonl",
@@ -20,6 +20,11 @@
       "src": "eval/tasks/held_out.jsonl",
       "dst": "held_out.jsonl",
       "sha256": "6c9a24dcb9c881a916d28dfb32f08dc35e654a23ea89770bf1a09268f63f59ce"
+    },
+    {
+      "src": "sft/data/r3_prompt_pool.jsonl",
+      "dst": "r3_prompt_pool.jsonl",
+      "sha256": "0f6f7de84e3134b715f71735a79fa6202788ec3e3421df720177158bcd06163d"
     },
     {
       "src": "sft/configs/qlora_t4.yaml",
@@ -71,6 +76,7 @@
     "train_rows": 771,
     "probe_rows": 30,
     "public_rows": 155,
-    "held_rows": 12
+    "held_rows": 12,
+    "pool_rows": 350
   }
 }

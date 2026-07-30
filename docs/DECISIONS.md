@@ -289,3 +289,37 @@ D32 2026-07-29 | R2f-1 re-verify gate is REAL, not vacuous — KEEP the pool as-
 
 2026-07-30 | R2 (Fork A) closes as a CONFIRMED NEGATIVE RESULT on the pre-registered conjunctive stop rule W1 AND W2 AND W3 AND W4 (sft/eval/r2f_verdict.py); FAIL on W4 (nonseq_regression 3 > 2). The loose paraphrase "R3 only if Fork A fails to beat 0.381" is SUPERSEDED by the committed W1-W4 script — W1 passing (0.400 > 0.381) does NOT by itself satisfy the frozen rule. | A pre-registered conjunctive rule is the entire point of freezing the win/lose code before the number exists; honoring only the W1 clause after the fact would retroactively weaken the rule to the single condition the run happened to pass. The EXPLORATORY analysis (r2f_stats, r2f_redistribution) independently corroborates the close: the +3 net public gain is indistinguishable from noise (McNemar exact p=0.68, bootstrap CI straddles 0), while the real effect is redistribution — +10 shared-ceiling both_fail fixes paid for by -10 regressions outside the target set — i.e. capability MOVED between categories rather than being added. | Rejected: treating W1-pass as license to auto-proceed to R3 (misreads the conjunctive rule); relabeling FAIL as PASS or bolting caveats onto the frozen verdict (corrupts the pre-registration — a clean negative is publishable); an R2g retry (NOT proposed — the corpus-size confound has no matched-size $0 control to change the outcome).
 2026-07-30 | R3 preference INITIALIZES from Qwen/Qwen2.5-Coder-7B-Instruct (BASE), NOT the R2f LoRA adapter. | Three reasons: (a) using a failed arm as the init would smuggle it back into the pipeline the pre-registered verdict just rejected; (b) the R2f forgetting (-3 non-seq, -1 held) would propagate into R3; (c) any R3 gain would be UNATTRIBUTABLE between the SFT init and the preference step, and there is no $0 budget for the init ablation that would separate them. The R2f adapter is RETAINED as a negative-result archival artifact (sha256 7f89b7bd..., total 172,971,334 B, at sft/runs/r2f_7b/r2f_adapter/, large weights .gitignored out of plain git) but is NOT an input to R3. | Rejected: SFT-init R3 from the R2f adapter (recorded as FUTURE WORK, not run — needs the matched ablation budget to be attributable); committing the 161 MB weights blob to plain git (kept out via .gitignore; adapter sha256 + byte size recorded in RESULTS instead so the failed arm stays reproducible).
+
+D33 2026-07-30 | R3-1 | LOCKED composite score for preference pairing (sft/pref/build_pairs.py composite()):
+    lexicographic, exactly (1) ladder rung tests_passed(3)>simulates(2)>compiles(1)>fails(0), (2) synthesizes
+    true>false, (3) latches==0>latches>0. A pair requires STRICTLY different composite; ties produce nothing;
+    a prompt whose k candidates all share one composite is dropped (no signal); <=4 pairs/prompt; adjacent-rung
+    pairs are RETAINED on purpose (the thesis: preference learns from partial progress where SFT needed a full
+    correct trace — the report emits pairs-from-no-pass-prompts as the argument); deterministic + idempotent
+    (byte-identical rebuild, seed 20260729). | Rationale: verifier signal, not model confidence, orders the
+    pair; rung dominates so a synth/latch tiebreak can never override functional progress; the strict-diff rule
+    keeps DPO-style pairs unambiguous. | Rejected: scalar VerifierResult.score() (folds rung+synth+latch into one
+    number, loses the lexicographic guarantee and the adjacent-rung signal); keeping only maximally-separated
+    pairs (discards the partial-progress pairs that are the whole point); random tie-break (non-idempotent).
+
+D34 2026-07-30 | R3-1 | Abstention is measured on a SEPARATE PARALLEL TRACK (sft/eval/abstention_probe.py),
+    NEVER mixed into the primary pass@1. The frozen eval prompt is UNTOUCHED (altering it would invalidate the
+    0.381 comparison); a variant prompt adds an explicit decline affordance and is run on the same public/held
+    splits, reporting abstention_rate + pass@1-over-attempted on its own. | Rationale: the charter calls
+    abstention a measured feature but it is inert under the frozen prompt (R2f 0/0); a parallel track measures it
+    without perturbing the primary metric. | Rejected: editing the eval prompt to elicit abstention (breaks the
+    0.381 baseline comparison); counting an abstention as a failure (it is an attempted-pool exclusion, not a
+    functional fail).
+
+D35 2026-07-30 | R3-1 | R3 candidate-sampling pool = 80 untemplated originals (eval/tasks/train.jsonl, the set the
+    R2d 501 corpus was rejection-sampled from) + 270 templated_seq (r2f_seq_pool minus the 30 probe tasks),
+    tagged source in {original, templated_seq}. templated_seq is CAPPED at <=35% of FINAL pairs (build_pairs
+    _apply_seq_cap) so R3 cannot become R2f-by-another-route. R3 INITIALIZES FROM BASE (Qwen2.5-Coder-7B-Instruct);
+    the R2f adapter is a retained negative artifact, NOT an input (reaffirms the R2-CLOSE decision). The R3 pool
+    rides the SAME hash-pinned payload manifest as R2f (reused, not forked): r3_prompt_pool.jsonl added to
+    payload_manifest.json (14 files, pool_rows scalar); kernel_r3 reuses kernel_r2f._preflight verbatim. |
+    Rationale: 77% of the POOL is sequential but the cap binds on PAIRS, so the preference signal stays
+    dominated by untemplated originals; reusing the manifest keeps one fail-fast preflight, not two. | Rejected:
+    a fresh R3 manifest/preflight (fork of proven machinery); capping the POOL instead of the PAIRS (would throw
+    away sequential prompts that still yield useful partial-progress pairs); SFT-init from the R2f adapter (a
+    failed arm must not re-enter the pipeline — future work, not run).

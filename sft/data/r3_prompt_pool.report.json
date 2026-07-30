@@ -1,0 +1,27 @@
+{
+  "counts": {
+    "original": 80,
+    "templated_seq": 270,
+    "total": 350
+  },
+  "note": "R3 candidate-sampling prompt pool. source in {original, templated_seq}.",
+  "originals_drawn_from": "eval/tasks/train.jsonl (80-task held-in train split); the R2d 501-example SFT corpus was rejection-sampled from it (71/80 distinct tasks yielded >=1 verifier-passing trace).",
+  "overlap_guard": {
+    "exact_duplicate_count": 0,
+    "exact_duplicates": [],
+    "n_pool": 350,
+    "ok": true,
+    "splits": {
+      "held": {
+        "max_overlap": 0.0263,
+        "mean_overlap": 0.0005
+      },
+      "public": {
+        "max_overlap": 0.0395,
+        "mean_overlap": 0.002
+      }
+    }
+  },
+  "templated_seq_pair_cap": 0.35,
+  "templated_seq_share_of_pool": 0.7714
+}

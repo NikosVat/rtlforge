@@ -39,6 +39,9 @@ FILES: list[tuple[str, str]] = [
     ("sft/data/r2f_probe.jsonl", "r2f_probe.jsonl"),
     ("eval/tasks/public.jsonl", "public.jsonl"),
     ("eval/tasks/held_out.jsonl", "held_out.jsonl"),
+    # R3 candidate-sampling prompt pool (STEP 1) — kernel_r3 samples these AND uses their
+    # references for the base-loss piggyback. Added to THE manifest (not a fork).
+    ("sft/data/r3_prompt_pool.jsonl", "r3_prompt_pool.jsonl"),
     # configs (hyperparameters + smoke)
     ("sft/configs/qlora_t4.yaml", "sft/configs/qlora_t4.yaml"),
     ("sft/configs/qlora_smoke.yaml", "sft/configs/qlora_smoke.yaml"),
@@ -85,6 +88,7 @@ def _scalars() -> dict:
         "probe_rows": c["probe"],
         "public_rows": count_rows(ROOT / "eval/tasks/public.jsonl"),
         "held_rows": count_rows(ROOT / "eval/tasks/held_out.jsonl"),
+        "pool_rows": count_rows(ROOT / "sft/data/r3_prompt_pool.jsonl"),  # R3 sampling pool
     }
 
 
@@ -95,7 +99,7 @@ def freeze() -> dict:
         if not p.exists():
             raise SystemExit(f"freeze: repo missing {src}")
         files.append({"src": src, "dst": dst, "sha256": sha256(p)})
-    manifest = {"unit": "R2f", "files": files, "scalars": _scalars()}
+    manifest = {"unit": "R2f+R3", "files": files, "scalars": _scalars()}
     MANIFEST.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(f"froze {len(files)} files, scalars={manifest['scalars']}")
     return manifest

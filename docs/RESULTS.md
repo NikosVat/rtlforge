@@ -876,3 +876,55 @@ Reconciliation (asserted in code + tests/test_r2f_redistribution.py::test_seq_x_
 COMMAND: python -m sft.eval.r2f_redistribution --out sft/eval/r2f_redistribution.json
   -> "public transitions: fixed=13 broken=10 ... net=+3"; 2x2 reconciliation ok=True.
 The pre-registered W1-W4 verdict (pass=false, FAIL on W4) is UNCHANGED — this is presentation only.
+
+===================== 2026-07-30 — UNIT R3-1 (preference-pair machinery; NO training) =====================
+
+R3 preference machinery + pre-registered stop rule built and gated. NO model was trained/run; R3 inits
+from BASE (Qwen2.5-Coder-7B-Instruct), the R2f adapter is excluded. All numbers below are machinery on
+FIXTURE candidates, not real preference data.
+
+STEP 0 — cross-cutting 2x2 presentation fix (see the dated STEP 0 block above): reconciles (13/10/+3) and
+  W4 -3; verdict UNCHANGED. tests/test_r2f_redistribution.py 6 passed.
+
+STEP 1 — prompt pool resolved (sft/pref/pool.py -> sft/data/r3_prompt_pool.jsonl + .report.json):
+  python -m sft.pref.pool --out sft/data/r3_prompt_pool.jsonl
+  -> total=350 original=80 templated_seq=270 (seq share 77.14% of POOL); overlap guard exact_dups=0 ok=True;
+     8-gram max public=0.0395 held=0.0263 (well under the 0.5 R2a-R2d threshold). Originals drawn from the
+     80-task eval/tasks/train.jsonl (the set R2d's 501 corpus was rejection-sampled from, 71/80 distinct
+     tasks had >=1 passing trace); templated_seq = r2f_seq_pool (300) minus the 30 probe tasks.
+
+STEP 2 — candidate-generation kernel (sft/kaggle/kernel_r3.py, SAMPLED k=8 temp0.8 top_p0.95 seed 20260729,
+  per-candidate seed recorded) + base-loss piggyback (=== BASELOSS_BEGIN/END ===, forward passes only). The
+  R3 pool was added to the SHARED payload_manifest.json (reused, not forked): 14 files, pool_rows=350;
+  kernel_r3 reuses kernel_r2f._preflight verbatim. Decode SEPARATION locked: sampling config is distinct/named,
+  eval decode byte-identical to R1c (grade_r2f.assert_decode_parity match=True), eval path never reads sampling.
+
+STEP 3 — pair construction (sft/pref/build_pairs.py) on the committed fixtures:
+  python -m sft.pref.build_pairs --seed 20260729 --out sft/data/r3_pairs.jsonl
+  -> pairs=9 per_source={original:6, templated_seq:3} seq_share=33.33% (<=35% cap: pre 6 -> post 3, dropped 3)
+     adjacent=3 distant=4 same_rung=2; pairs_from_no_pass_prompts=2 (the thesis number); dropped_no_signal=1;
+     guard_ok=True. Idempotent: `--out /tmp/pairs2.jsonl && cmp` -> byte-identical. Composite score is
+     DECISIONS-locked (D33): rung > synthesizes > no-latch, lexicographic, strict-diff pairs only.
+
+STEP 4 — PRE-REGISTERED stop rule committed UNRUN (sft/eval/r3_verdict.py), thresholds hardcoded, no CLI
+  overrides. Baseline R1 base 0.381 (R2f's 0.400 is secondary context only). P1 pub>0.381 AND McNemar exact
+  p<0.05; P2 base-passing breaks<=2 (R2f broke 10); P3 held drop>1 fails; P4 probe-public delta>=+0.20 FLAGS
+  (never fails). PASS = P1 AND P2 AND P3. Synthetic fixtures: clean win PASS; win p=0.375 FAILs P1; 3 base
+  breaks FAILs P2; held drop 1 pass / 3 fail; probe delta +0.30 PASS-with-FLAG. tests/test_r3_verdict.py 5 passed.
+
+STEP 5 — abstention probe (sft/eval/abstention_probe.py), a SEPARATE parallel track (D34): decline-affordance
+  prompt variant on the same splits, never mixed into primary pass@1. Built now; runs when a model exists.
+  tests/test_r3_abstention.py 3 passed.
+
+STEP 6 — sft/kaggle/R3_RUN.md operator checklist (push, CONFIRM attached version, [preflight] payload OK line,
+  SMOKE=1 first, full run, copy back r3_candidates.jsonl + BASELOSS block + preflight line). Mirrored into STATE.
+
+VERIFICATION (Definition of Done):
+  python -m sft.pref.build_pairs --seed 20260729 --out sft/data/r3_pairs.jsonl   -> pairs=9 (above)
+  python -m sft.pref.build_pairs --seed 20260729 --out /tmp/pairs2.jsonl && cmp  -> byte-identical (idempotent)
+  uv run --frozen pytest -q tests/test_r3_pairs.py tests/test_r3_verdict.py tests/test_r3_decode_separation.py
+    -> included in the full run below
+  uv run --frozen pytest -q  -> 147 passed, 769 skipped (host; skips need the container/GPU)
+  bash scripts/unit_gate.sh  -> docker rtlforge-verifier:r0 --network none: 19 passed (pairs 8 + verdict 5 +
+    decode 3 + payload 3)
+  test -f sft/kaggle/R3_RUN.md -> present.
