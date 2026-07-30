@@ -25,7 +25,7 @@ same 2 epochs the optimizer takes MORE steps than R2e/R1. This is recorded in th
 run manifest; nothing is retuned to hide it (there is no $0 matched-size control).
 """
 # ---- RUN MODE (line rewritten by build_and_push.sh — do not reformat) ----
-SMOKE = False   # SMOKE_FLAG_LINE
+SMOKE = True   # SMOKE_FLAG_LINE
 import glob  # noqa: E402
 import hashlib  # noqa: E402
 import json  # noqa: E402
@@ -135,7 +135,10 @@ def _preflight(input_root="/kaggle/input", working=WORKING):
 
 def _hw_check():
     """GPU/accelerator asserts + HF token — Kaggle-only, so out of module top-level."""
-    os.environ["CUDA_VISIBLE_DEVICES"] = "0"  # MUST precede torch import; 2nd T4 idle
+    # Import torch with BOTH T4s visible so the accelerator check below actually sees n=2.
+    # (Do NOT set CUDA_VISIBLE_DEVICES before this import — that masks the 2nd T4 from torch and
+    # makes device_count()==1, which both breaks this assert and hid the real hardware. The 2nd
+    # T4 is idled AFTER the check; the workload pins to GPU0 via device_map={"": 0}.)
     import torch
     try:
         from kaggle_secrets import UserSecretsClient
@@ -150,6 +153,7 @@ def _hw_check():
     assert n == 2 and all("T4" in x for x in names), (
         f"WRONG ACCELERATOR: expected 2x Tesla T4, got n={n} {names}. "
         "Fix: notebook Settings > Accelerator > 'GPU T4 x2', then re-run.")
+    os.environ["CUDA_VISIBLE_DEVICES"] = "0"  # 2nd T4 intentionally idle (post-check)
     print("[hw] inputs:", os.listdir("/kaggle/input"), flush=True)
     os.makedirs(WORKING, exist_ok=True)
     pathlib.Path(f"{WORKING}/pip_freeze.txt").write_text(
