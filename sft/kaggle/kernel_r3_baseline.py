@@ -1,0 +1,182 @@
+"""Kaggle dual-T4 entrypoint for RTLForge R3-2d — DTYPE-MATCHED BASE BASELINE. Human-triggered.
+
+EVAL ONLY. NO TRAINING, NO ADAPTER, no candidate sampling. This kernel exists because R1c's
+public pass@1 = 0.381 was measured with the base loaded UNQUANTIZED float16, while R3 generates
+AND will be evaluated 4-bit NF4 (D38). The pre-registered P1/P3 criteria would therefore have
+compared across load configs, confounding the arm with quantization. No R3 number exists yet, so
+the baseline is re-measured NOW, under the arm's load config, and the verdict's referent is
+amended before any result can be seen (D39).
+
+DECODE IS THE FROZEN R1c GREEDY CONFIG, byte-identical: do_sample=False, max_new_tokens=1024
+(kernel_r3.R3_EVAL_DECODE == grade_r2f.R1C_DECODE). The ONLY thing that changes between this
+measurement and R1c's is the LOAD config — that is the entire point; changing anything else
+would reintroduce a second confound.
+
+TWO LEGS, in this order (Leg A is fully written BEFORE Leg B starts, so a session timeout still
+leaves the REQUIRED artifact on disk):
+  LEG A (required)  4-bit NF4, splits held(12) + public(155) + probe(30) = 197 completions.
+                    This is the artifact r3_verdict reads as the baseline referent.
+  LEG B (check)     float16 UNQUANTIZED, public only (155). Purpose: separate a QUANTIZATION
+                    effect from LIBRARY DRIFT since R1c (the stack is now transformers 5.14.1 /
+                    torch 2.10 / trl 1.9.1). If Leg B ~= 0.381 the delta A-vs-B is quantization;
+                    if Leg B also moves, the stack drifted too and both must be said out loud.
+
+Reuses, verbatim, the machinery that already exists — nothing here is a fork:
+  kernel_r2f._preflight / _hw_check / _pip_install_lock / _dump_pip_freeze  (hash-pinned payload)
+  kernel_r3._budget_or_abort  (throughput probe + GEN_BUDGET_HOURS abort)
+  kernel_r3._render           (R1c chat-template parity)
+  sft.preds_schema            (the id/split/completion row contract the grader reads)
+
+OUTPUT: sft/data/r3_baseline_preds.jsonl — appended + flushed per completion (a killed session
+leaves valid partial JSONL and a re-run resumes), every row tagged with its `leg` and the
+`load_config` it was produced under. NO GRADING and NO VERDICT happen here: grading runs offline
+in the hermetic verifier container afterwards (sft.eval.grade_r2f), which is where the
+load-config parity assertion fires.
+"""
+# ---- RUN MODE (line rewritten by build_and_push.sh — do not reformat) ----
+SMOKE = False   # SMOKE_FLAG_LINE
+import json  # noqa: E402
+import os  # noqa: E402
+import pathlib  # noqa: E402
+import sys  # noqa: E402
+import time  # noqa: E402
+
+from sft.kaggle.kernel_r2f import (  # noqa: E402
+    WORKING, _dump_pip_freeze, _hw_check, _pip_install_lock, _preflight,
+)
+from sft.kaggle.kernel_r3 import (  # noqa: E402
+    BASE_MODEL, GEN_MAX_NEW_TOKENS, PROBE_CANDIDATES, PROGRESS_EVERY, R3_EVAL_DECODE,
+    _budget_or_abort, _load_base, _render,
+)
+
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+SMOKE = os.environ.get("SMOKE", "1" if SMOKE else "0") not in ("", "0", "false", "False")
+
+KERNEL_UNIT = "R3-2d"
+KERNEL_IDENTITY = f"[kernel] unit={KERNEL_UNIT} script=kernel_r3_baseline.py"
+OUT_NAME = "r3_baseline_preds.jsonl"
+META_NAME = "r3_baseline_meta.json"
+
+# LEG A = the arm's load config (4-bit NF4) — the REQUIRED artifact, the verdict's new referent.
+LEG_A = {"leg": "A_4bit_nf4", "load_config": {
+    "dtype": "float16", "load_in_4bit": True, "quant_type": "nf4", "double_quant": False,
+    "compute_dtype": "float16", "device_map": "{'': 0}", "revision": None}}
+# LEG B = R1c's original load config (float16 unquantized) — the reproducibility check.
+LEG_B = {"leg": "B_float16_unquantized", "load_config": {
+    "dtype": "float16", "load_in_4bit": False, "quant_type": None, "double_quant": False,
+    "compute_dtype": "float16", "device_map": "{'': 0}", "revision": None}}
+
+# Split files as packaged in the payload; (filename, preds_schema split label).
+LEG_A_SPLITS = (("held_out.jsonl", "held"), ("public.jsonl", "public"),
+                ("r2f_probe.jsonl", "probe"))
+LEG_B_SPLITS = (("public.jsonl", "public"),)
+
+
+def _read_jsonl(path):
+    with open(path, encoding="utf-8") as f:
+        return [json.loads(ln) for ln in f if ln.strip()]
+
+
+def _done_keys(out_path):
+    """(leg, split, id) already written — resume support after a killed session."""
+    done = set()
+    if not os.path.exists(out_path):
+        return done
+    with open(out_path, encoding="utf-8") as f:
+        for ln in f:
+            ln = ln.strip()
+            if not ln:
+                continue
+            try:
+                r = json.loads(ln)
+            except json.JSONDecodeError:
+                continue          # trailing partial line from a kill — regenerated below
+            done.add((r["leg"], r["split"], r["id"]))
+    return done
+
+
+def _greedy(model, tok, prompt):
+    """The FROZEN R1c decode: greedy (do_sample=False), max_new_tokens=1024. Do not add knobs."""
+    import torch
+    enc = tok(_render(tok, prompt), return_tensors="pt").to(model.device)
+    with torch.no_grad():
+        out = model.generate(**enc, do_sample=R3_EVAL_DECODE["do_sample"],
+                             max_new_tokens=GEN_MAX_NEW_TOKENS, pad_token_id=tok.eos_token_id)
+    return tok.decode(out[0][enc["input_ids"].shape[1]:], skip_special_tokens=True)
+
+
+def _run_leg(leg, dataset, out_path, splits, *, limit=None, budget_total=None):
+    """Generate one leg's completions, appending+flushing each row. Returns rows produced."""
+    model, tok = _load_base(leg["load_config"])
+    done = _done_keys(out_path)
+    tasks = []
+    for fname, label in splits:
+        for t in _read_jsonl(f"{dataset}/{fname}")[:limit]:
+            tasks.append((label, t))
+    total = budget_total or len(tasks)
+    t0 = time.monotonic()
+    produced = 0
+    probed = False
+    with open(out_path, "a", encoding="utf-8") as f:
+        for i, (label, task) in enumerate(tasks, 1):
+            if (leg["leg"], label, task["id"]) in done:
+                continue
+            text = _greedy(model, tok, task["prompt"])
+            f.write(json.dumps({"id": task["id"], "split": label, "completion": text,
+                                "leg": leg["leg"], "load_config": leg["load_config"]}) + "\n")
+            f.flush()
+            produced += 1
+            if not probed and produced >= PROBE_CANDIDATES:
+                _budget_or_abort(time.monotonic() - t0, produced, total)
+                probed = True
+            if i % PROGRESS_EVERY == 0:
+                el = time.monotonic() - t0
+                eta = (el / produced) * (len(tasks) - i) if produced else 0.0
+                print(f"[gen] {i}/{len(tasks)} prompts elapsed={el:.0f}s eta={eta:.0f}s", flush=True)
+    del model
+    return produced
+
+
+def main():
+    print(KERNEL_IDENTITY, flush=True)      # FIRST stdout line — identity sentinel
+    print(f"[mode] SMOKE={SMOKE}", flush=True)
+    DATASET, _pf = _preflight()             # hash-pinned payload BEFORE any pip/network/torch
+    _hw_check()
+    _pip_install_lock(DATASET)
+    print("[pip] lock install done", flush=True)
+
+    import torch
+    sys.path.insert(0, DATASET)
+    assert torch.cuda.is_available(), "no CUDA — Kaggle GPU accelerator not enabled"
+    os.makedirs(WORKING, exist_ok=True)
+    out_path = f"{WORKING}/{OUT_NAME}"
+
+    if SMOKE:
+        n = _run_leg(LEG_A, DATASET, out_path, (("public.jsonl", "public"),), limit=2,
+                     budget_total=197)
+        print(f"R3-2d SMOKE done: {n} baseline completions (leg A, 2 public prompts)")
+        _dump_pip_freeze()
+        return
+
+    # LEG A FIRST and COMPLETE — the required artifact must exist before Leg B risks the clock.
+    a = _run_leg(LEG_A, DATASET, out_path, LEG_A_SPLITS, budget_total=197)
+    print(f"[leg A] 4-bit NF4 complete: {a} rows (held+public+probe) -> {OUT_NAME}", flush=True)
+    torch.cuda.empty_cache()
+
+    b = _run_leg(LEG_B, DATASET, out_path, LEG_B_SPLITS, budget_total=155)
+    print(f"[leg B] float16 unquantized complete: {b} rows (public) -> {OUT_NAME}", flush=True)
+
+    pathlib.Path(f"{WORKING}/{META_NAME}").write_text(json.dumps({
+        "unit": KERNEL_UNIT, "script": "kernel_r3_baseline.py", "base_model": BASE_MODEL,
+        "eval_decode": R3_EVAL_DECODE, "legs": [LEG_A, LEG_B],
+        "n_rows": {"A_4bit_nf4": a, "B_float16_unquantized": b},
+        "no_training": True, "adapter": None,
+        "note": "EVAL ONLY. Decode is byte-identical to R1c; ONLY the load config differs between "
+                "legs. Grading + the load-config parity assertion run offline (sft.eval.grade_r2f).",
+    }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    _dump_pip_freeze()
+    print(f"R3-2d kernel done: {OUT_NAME} (leg A {a} rows, leg B {b} rows), no training")
+
+
+if __name__ == "__main__":
+    main()

@@ -86,6 +86,23 @@ R3_SAMPLING_DECODE = {
 # this kernel never evaluates, so it is never used to decode — it documents what stays fixed.
 R3_EVAL_DECODE = {"do_sample": False, "gen_max_new_tokens": 1024}
 
+# LOAD CONFIG — first-class, ASSERTED (R3-2d). R1c's 0.381 baseline was measured on an
+# UNQUANTIZED float16 base (bake/models.py DTYPE, bake/gen.py vllm.LLM(dtype=float16)); this
+# kernel loads 4-bit NF4. That difference was invisible to grade_r2f.assert_decode_parity, which
+# compared only decode kwargs — the R3-2c/D38 confound. Every generation artifact now RECORDS this
+# block and the parity guard compares it, so a load-config difference can never again go unnoticed.
+# _load_base builds the loader FROM this dict, so the recorded config cannot drift from the load.
+LOAD_CONFIG = {
+    "dtype": "float16",
+    "load_in_4bit": True,
+    "quant_type": "nf4",
+    "double_quant": False,
+    "compute_dtype": "float16",
+    "device_map": "{'': 0}",
+    "revision": None,          # HF default revision; pinned here if ever set explicitly
+}
+META_NAME = "r3_candidates.meta.json"   # sidecar run-config record (STEP 1 contract)
+
 BASELOSS_BEGIN = "=== BASELOSS_BEGIN ==="
 BASELOSS_END = "=== BASELOSS_END ==="
 BASELOSS_N_ORIGINALS = 40   # fixed 40-item sample of the 501 originals
@@ -120,17 +137,46 @@ def _render(tokenizer, prompt: str) -> str:
         [{"role": "user", "content": prompt}], tokenize=False, add_generation_prompt=True)
 
 
-def _load_base(dtype="float16"):
-    """Load the BASE model 4-bit on the single visible T4 (no adapter)."""
+def _load_base(load_config=None):
+    """Load the BASE model on the single visible T4 (no adapter), EXACTLY as `load_config`
+    describes. The loader is built FROM the recorded dict so the artifact's load_config can never
+    drift from how the model was actually loaded (the R3-2d/D38 lesson)."""
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
-    tok = AutoTokenizer.from_pretrained(BASE_MODEL)
-    bnb = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_compute_dtype=torch.float16,
-                             bnb_4bit_quant_type="nf4")
-    model = AutoModelForCausalLM.from_pretrained(
-        BASE_MODEL, quantization_config=bnb, torch_dtype=torch.float16, device_map={"": 0})
+    cfg = dict(load_config or LOAD_CONFIG)
+    tok = AutoTokenizer.from_pretrained(BASE_MODEL, revision=cfg["revision"])
+    dtype = getattr(torch, cfg["dtype"])
+    kw = {"torch_dtype": dtype, "device_map": {"": 0}, "revision": cfg["revision"]}
+    if cfg["load_in_4bit"]:
+        kw["quantization_config"] = BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_quant_type=cfg["quant_type"],
+            bnb_4bit_use_double_quant=cfg["double_quant"],
+            bnb_4bit_compute_dtype=getattr(torch, cfg["compute_dtype"]))
+    model = AutoModelForCausalLM.from_pretrained(BASE_MODEL, **kw)
     model.eval()
+    print(f"[load] {json.dumps(cfg)}", flush=True)
     return model, tok
+
+
+def _meta_path(candidates_path) -> str:
+    """Sidecar run-config path for a candidates file: <stem>.meta.json (r3_candidates.meta.json)."""
+    p = pathlib.Path(candidates_path)
+    return str(p.with_name(p.name.split(".")[0] + ".meta.json"))
+
+
+def _write_meta(candidates_path, *, shard=None, load_config=None) -> dict:
+    """Write the single run-config record for this artifact: the SAMPLED decode params AND the
+    load config. validate_candidates asserts this equals the imported constants and is NOT the
+    R1c greedy eval config — the decode/load contract the per-row schema cannot carry."""
+    meta = {
+        "unit": KERNEL_UNIT, "script": "kernel_r3.py", "base_model": BASE_MODEL, "k": K,
+        "sampling_decode": R3_SAMPLING_DECODE, "eval_decode_untouched": R3_EVAL_DECODE,
+        "load_config": dict(load_config or LOAD_CONFIG), "shard": shard,
+    }
+    pathlib.Path(_meta_path(candidates_path)).write_text(
+        json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return meta
 
 
 # --- sharding (pure, host-testable — no torch) -------------------------------
@@ -329,8 +375,10 @@ def main():
     if SMOKE:
         # Exercise the probe on 2 prompts (== PROBE_CANDIDATES completions) but project the FULL
         # session so the operator sees the real [budget] verdict before committing.
-        produced = _generate_to_file(model, tok, sub[:2], f"{WORKING}/r3_smoke_candidates.jsonl",
+        smoke_out = f"{WORKING}/r3_smoke_candidates.jsonl"
+        produced = _generate_to_file(model, tok, sub[:2], smoke_out,
                                      total_candidates=total_candidates)
+        _write_meta(smoke_out, shard=SHARD)
         assert produced, "smoke candidates empty"
         _base_loss_piggyback(model, tok, pool[:4])
         _dump_pip_freeze()
@@ -341,8 +389,10 @@ def main():
                 else "r3_candidates.jsonl")
     out_path = f"{WORKING}/{out_name}"
     produced = _generate_to_file(model, tok, sub, out_path, total_candidates=total_candidates)
+    _write_meta(out_path, shard=SHARD)   # run-config record: sampled decode + load config
     print(f"[candidates] wrote {produced} new rows -> {out_name} "
-          f"({len(sub)} prompts x k={K})", flush=True)
+          f"({len(sub)} prompts x k={K}); meta -> {os.path.basename(_meta_path(out_path))}",
+          flush=True)
 
     # BASELOSS covers the WHOLE pool and is deterministic, so compute it ONCE: only the
     # unsharded run or shard 0 emits the block (parse it from that one session's log).
@@ -354,6 +404,7 @@ def main():
 
     manifest = {"unit": KERNEL_UNIT, "base_model": BASE_MODEL, "k": K,
                 "sampling_decode": R3_SAMPLING_DECODE, "eval_decode_untouched": R3_EVAL_DECODE,
+                "load_config": LOAD_CONFIG,
                 "shard": SHARD, "output": out_name, "budget_hours": GEN_BUDGET_HOURS,
                 "n_prompts_pool": len(pool), "n_prompts_session": len(sub),
                 "n_candidates_session": produced, "no_training": True,

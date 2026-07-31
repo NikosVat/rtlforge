@@ -13,6 +13,61 @@ Prereqs: `~/.kaggle/kaggle.json` present; run from the repo root in Git Bash.
 
 ---
 
+## JOB 0 (RUN THIS FIRST) — R3-2d dtype-matched BASE baseline
+
+**Do this before candidate generation.** R1c's public pass@1 = 0.381 was measured on an
+UNQUANTIZED float16 base, but R3 generates and evaluates 4-bit NF4 (D38). Until the baseline is
+re-measured under the arm's load config, the pre-registered P1/P3 criteria compare across load
+configs and `sft/eval/r3_verdict.py` will REFUSE to run (`LOAD CONFIG DRIFT`).
+
+`sft/kaggle/kernel-metadata.json` must point `code_file` at **`kernel_r3_baseline.py`** for this
+job (its own kernel id, e.g. `...-r3-baseline`), then:
+
+```bash
+bash sft/kaggle/build_and_push.sh --dry-run --out sft/kaggle/dataset   # same 14-file payload
+(cd sft/kaggle && kaggle kernels push)
+```
+Run SMOKE first, then the full job (Accelerator = **GPU T4 x2**):
+```bash
+SMOKE=1 PUSH=1 bash sft/kaggle/build_and_push.sh
+PUSH=1 bash sft/kaggle/build_and_push.sh
+```
+**PASS condition — these three lines, IN THIS ORDER:**
+```
+[kernel] unit=R3-2d script=kernel_r3_baseline.py     <-- FIRST line; identity sentinel
+[preflight] payload OK: rtlforge-sft-r2e, train_rows=771, manifest sha256 <12 hex>
+[budget] observed=<X.X>s/cand batch=1 projected_total=<Y.Y>h budget=9.0h verdict=OK
+```
+then `[leg A] 4-bit NF4 complete: 197 rows`, `[leg B] float16 unquantized complete: 155 rows`,
+and `R3-2d kernel done`.
+
+**ABORT immediately if:** the first line names any other script (`kernel_r3.py`, `kernel_r2f.py`);
+you see `TRAIN_LOG_BEGIN`, `"unit": "R2f"`, or any adapter output (this job trains NOTHING);
+or `[budget] ... verdict=ABORT` (leg A alone would not fit — re-run with a smaller split set, do
+not let it run to a timeout). `STALE DATASET` / `PAYLOAD INCOMPLETE` / `HASH MISMATCH` mean the
+attached payload is wrong — fix per step 3 below.
+
+**Leg A is the required artifact** and is written FIRST and complete, so a session timeout during
+leg B still leaves it. Download `r3_baseline_preds.jsonl` to `sft/data/r3_baseline_preds.jsonl`,
+then grade OFFLINE in the verifier container and record the numbers:
+```bash
+WD="$(pwd -W)"
+MSYS_NO_PATHCONV=1 docker run --rm --network none -v "$WD:/w" -w /w \
+    rtlforge-verifier:r0 \
+    python -m sft.eval.grade_r2f --preds sft/data/r3_baseline_preds.jsonl \
+        --out sft/runs/r3_baseline/grade_base_4bit.json
+```
+That grade — measured under the SAME load config as the arm — is what `r3_verdict` reads as its
+baseline referent (D39). Leg B (float16, public only) is the reproducibility check: if it lands
+near 0.381 the A-vs-B gap is quantization; if it also moved, the library stack drifted since R1c
+and BOTH must be stated. Once it lands, the R2f within-dtype recomputation can finally run:
+```bash
+python -m sft.eval.r2f_recompare --base sft/runs/r3_baseline/grade_base_4bit.json \
+    --r2f sft/runs/r2f_7b/grade_r2f.json --out sft/runs/r2f_7b/recompare_within_dtype.json
+```
+
+---
+
 ## 1. Build the payload (shared manifest, hash-verified)
 
 The R3 pool file rides the SAME hash-pinned manifest as R2f (reused, not forked); it now
@@ -191,6 +246,11 @@ uv run --frozen python -m sft.pref.validate_candidates \
     --pool sft/data/r3_prompt_pool.jsonl --strict \
     --out sft/data/r3_candidates.validate.json
 ```
+`--strict` REQUIRES the run-config record `sft/data/r3_candidates.meta.json` (written by the
+kernel next to the candidates, and carried forward by `merge_candidates` on the sharded path).
+Download it alongside the candidates. It records the sampled decode params AND the load config,
+and the validator asserts both against the kernel constants — a greedy-eval paste or a
+different-dtype run is rejected here rather than silently graded (D38/D39).
 Expected: exit 0 and a summary like
 ```
 [strict] OK  candidates=2800 prompts=350

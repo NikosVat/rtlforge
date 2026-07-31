@@ -28,6 +28,11 @@
 #                                 run; overlapping parts hard-fail; a truncated part is caught by
 #                                 --strict coverage, not silently accepted
 #   test_r3_fixture_quarantine.py no file under sft/data carries a "fixture": true marker
+#   test_load_parity.py           artifacts differing ONLY in load_config FAIL parity (the guard
+#                                 whose absence produced the D38 cross-dtype confound)
+#   test_r3_baseline.py           the R3-2d baseline kernel is eval-only (no training/adapter),
+#                                 greedy R1c decode, leg A (4-bit, all 3 splits) before leg B;
+#                                 the within-dtype R2f recompare refuses cross-dtype input
 set -euo pipefail
 # Windows Git Bash: docker needs a native path and MSYS must not rewrite '/w'.
 WD="$(pwd -W 2>/dev/null || pwd)"
@@ -38,4 +43,5 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none -v "${WD}:/w" -w /w \
               tests/test_validate_candidates.py tests/test_parse_baseloss.py \
               tests/test_kernel_identity.py tests/test_r3_seed_determinism.py \
               tests/test_r3_budget.py tests/test_r3_shard_merge.py \
-              tests/test_r3_fixture_quarantine.py
+              tests/test_r3_fixture_quarantine.py tests/test_load_parity.py \
+              tests/test_r3_baseline.py

@@ -388,3 +388,42 @@ D38 2026-07-31 | FLAGGED, AWAITING APPROVAL (no code changed): the base-model LO
     Do NOT change either path until approved. | Rejected (for now): silently switching kernel_r3 to
     float16 (mutates the frozen candidate-gen artifact without approval); silently re-baselining
     0.381 (mutates the locked R1c P1 criterion).
+
+D39 2026-07-31 | R3 verdict BASELINE REFERENT AMENDED — made BEFORE any R3 candidate or eval number
+    existed (no R3 artifact of any kind is on disk; kernel_r3 has never been run). DISCOVERED
+    CONFOUND (D38): R1c's public pass@1 = 0.381 / held 1.000 were measured with the base loaded
+    UNQUANTIZED float16 (bake/models.py:11 DTYPE, bake/gen.py:66 vllm.LLM(dtype=float16)), while R3
+    generates and will be evaluated 4-bit NF4 (kernel_r3.LOAD_CONFIG); grade_r2f.assert_decode_parity
+    compared ONLY do_sample+gen_max_new_tokens, so the load difference passed silently and P1/P3
+    would have compared across load configs, confounding the arm with quantization. AMENDMENT:
+    (a) OLD referent = literal R1_BASELINE_PASS_AT_1 = 0.381 public / 1.000 held (float16), now kept
+    in r3_verdict.py ONLY as commented historical provenance (R1C_HISTORICAL_*_FLOAT16), never read
+    as a threshold; (b) NEW referent = the MEASURED base pass@1 read from the committed dtype-matched
+    baseline artifact (sft/kaggle/kernel_r3_baseline.py leg A, 4-bit NF4, R1c greedy decode), value
+    TBD — it has not been measured yet, so the amendment cannot be shaped by its result; (c)
+    r3_verdict REFUSES (non-zero) unless the baseline and the arm record EQUAL load_config
+    (assert_baseline_comparable -> grade_r2f.assert_load_parity). NO THRESHOLD WAS TOUCHED: P1 alpha
+    0.05, P2 breaks<=2, P3 held drop<=1, P4 delta>=+0.20 are unchanged and all 5 pre-existing
+    synthetic verdict scenarios still pass. Load config is now a first-class recorded+asserted field
+    on every generation artifact (kernel_r3 sidecar r3_candidates.meta.json; baseline preds rows).
+    | Rationale: a stop rule amended AFTER seeing a number is not pre-registered; amending it now,
+    against a baseline measured independently of the R3 arm, is the only move that keeps the
+    pre-registration honest. Rejected: keeping 0.381 as the bar for a 4-bit arm (the confound
+    itself); silently re-running R1c float16 and pretending nothing changed (hides the discovery);
+    grading R3 in float16 while generating candidates in 4-bit (a DIFFERENT cross-config comparison).
+
+D40 2026-07-31 | R3 per-candidate seed is a function of candidate_idx ALONE — prompt_id does NOT
+    enter it. Settled by reading the code, not by claim: sft/kaggle/kernel_r3.py:105-114
+    `def _candidate_seed(idx): return SAMPLING_SEED + idx`, called at kernel_r3.py:245-246 with
+    `idx` drawn from `todo = [idx for idx in range(K) ...]` (kernel_r3.py:242) — i.e. candidate_idx,
+    NOT a running enumeration over generations. CONSEQUENCE, confirmed INTENDED: all 350 prompts
+    share the SAME k=8 seeds {20260729..20260736}. This is sound because the seed is only one of two
+    inputs to sampling — the prompt differs per task, so completions still differ across prompts;
+    reusing the seed band across prompts is what makes the derivation position-independent, and
+    position-independence is precisely what makes sharding + resume content-preserving. The "seed
+    band" invariant it enables is enforced at sft/pref/validate_candidates.py:73-76 (SEED_LO/SEED_HI
+    + the module-level decode-separation assert) and :150-158 (per-row band check, and the exact
+    seed == SAMPLING_SEED+candidate_idx derivation under --strict). | Rejected: making the seed a
+    hash of (prompt_id, candidate_idx) — it would break the committed seed-band/exact-derivation
+    invariant and every R3-2a fixture for no gain, since the current derivation is ALREADY
+    position-independent; leaving the property undocumented (it is load-bearing for sharding).

@@ -1094,3 +1094,79 @@ Commands:
 - host pure-fn checks: seed band + shard partition + budget OK/ABORT + abort SystemExit — all pass.
 - git status: NO sft/data/r3_candidates.jsonl, NO sft/data/r3_baseloss.json (real artifacts absent).
 - bash scripts/unit_gate.sh (offline docker, --network none) -> green (see FLAGS/report_back).
+
+## 2026-07-31 — R3-2d: resolve the load-config confound before any R3 number exists — PASS (machinery)
+MACHINERY only — no GPU, no training, no real Kaggle data. Host + offline docker.
+
+STEP 0 — SEED DERIVATION, SETTLED BY CODE (verbatim, sft/kaggle/kernel_r3.py:105-114):
+    def _candidate_seed(idx: int) -> int:
+        """Per-candidate seed, recorded on every row (reproducible sampling). ..."""
+        return SAMPLING_SEED + idx
+  CALL SITE (kernel_r3.py:242,245-246):
+      todo = [idx for idx in range(K) if (p["task_id"], idx) not in done]
+      for idx in todo:
+          seed = _candidate_seed(idx)
+  `idx` is therefore candidate_idx (range(K)), NOT a running enumeration over generations.
+  prompt_id does NOT enter the derivation. => sharding is SOUND; no change was needed.
+  CONSEQUENCE, confirmed intended (D40): all 350 prompts share the same k=8 seeds
+  {20260729..20260736}; the prompt is the other sampling input, so completions still differ.
+  "Locked seed-band invariant" CITED (not withdrawn): sft/pref/validate_candidates.py:73-76
+  (SEED_LO/SEED_HI + module-level decode-separation assert) and :150-158 (per-row band check +
+  exact seed==SAMPLING_SEED+candidate_idx under --strict).
+  SHARD/MERGE STUB — WHICH ONE I HAD: R3-2c used the STATIC committed fixture candidates_good.jsonl
+  (completions vary by candidate_idx but no generator consumed a seed) => it did NOT discriminate.
+  R3-2d adds a SEED-SENSITIVE stub (tests/test_r3_shard_merge.py `_gen`/`_hash_of`: completion text
+  is a function of the seed received) plus a negative control asserting that perturbing one seed
+  changes the bytes. 2-shard vs unsharded cmp with the seed-sensitive stub: BYTE-IDENTICAL.
+
+STEP 1 — VALIDATOR CONTRACT vs ACTUAL SCHEMA. Before: rows are {prompt_id, candidate_idx, seed,
+  completion} with NO decode params, so validate_candidates' decode-param assertion
+  (validate_candidates.py:159-164) had NOTHING to read on real kernel output — it only ever fired on
+  hand-tampered rows. FIXED: kernel_r3._write_meta emits a sidecar run-config record
+  r3_candidates.meta.json {unit, script, base_model, k, sampling_decode, eval_decode_untouched,
+  load_config, shard}; validate_candidates._check_meta asserts it equals the IMPORTED kernel
+  constants and is NOT the R1c greedy config; --strict REQUIRES it; merge_candidates carries it
+  forward (and refuses parts whose run-configs disagree). Fixtures updated: candidates_good.meta.json
+  + 3 coverage-fixture sidecars + meta_greedy_eval.json + meta_wrong_load.json.
+
+STEP 2 — LOAD CONFIG IS NOW FIRST-CLASS AND ASSERTED. kernel_r3.LOAD_CONFIG (dtype, load_in_4bit,
+  quant_type, double_quant, compute_dtype, device_map, revision) drives _load_base, so the recorded
+  config cannot drift from the actual load. NEW GUARD: sft/eval/grade_r2f.py:73-99
+  assert_load_parity (+ R1C_LOAD_CONFIG at :66-72); assert_decode_parity now optionally carries it
+  (grade_r2f.py:101-114). tests/test_load_parity.py: artifacts differing in ONLY ONE load key fail
+  parity (7 parametrized keys), missing load_config REFUSES rather than assuming.
+
+STEP 3 — sft/kaggle/kernel_r3_baseline.py (EVAL ONLY, no training, no adapter, UNRUN). Identity
+  sentinel `[kernel] unit=R3-2d script=kernel_r3_baseline.py` printed before preflight; reuses
+  kernel_r2f._preflight + kernel_r3._budget_or_abort/_render/_load_base verbatim; decode is the
+  FROZEN R1c greedy (do_sample=False, 1024) — ONLY the load config differs from R1c. LEG A (4-bit
+  NF4, held12+public155+probe30=197) is written FIRST and complete; LEG B (float16 unquantized,
+  public 155) second, to separate quantization from library drift (stack is now transformers 5.14.1
+  / torch 2.10 / trl 1.9.1). Appends+flushes per row; resumes on re-run.
+
+STEP 4 — VERDICT AMENDMENT (D39, mechanism only, NO number set). r3_verdict P1 bar is now the
+  baseline artifact's MEASURED public pass@1 (r3_verdict.py: `p1 = (r3_p1 > base_p1) and ...`)
+  instead of the literal 0.381; 0.381/1.000 remain as commented historical float16 provenance
+  (R1C_HISTORICAL_PUBLIC_FLOAT16 / _HELD_FLOAT16). assert_baseline_comparable REFUSES (non-zero)
+  when baseline and arm load_configs differ or are absent. THRESHOLDS UNTOUCHED (asserted by
+  test_thresholds_unchanged_by_the_amendment). All 5 original synthetic scenarios still pass, plus
+  the new mismatch-refusal, missing-config-refusal, and bar-read-from-artifact tests.
+
+STEP 5 — R2f RE-COMPARISON HARNESS, COMMITTED UNRUN: sft/eval/r2f_recompare.py. R2f stored preds
+  confirmed committed (sft/runs/r2f_7b/preds.jsonl, splits held+public+probe; asserted by test).
+  LIMITATION ON THE RECORD: the ORIGINAL R2f public comparison (0.400 vs the 0.381 bar, McNemar
+  p=0.678) was CROSS-DTYPE — the R1 baseline was float16-unquantized while the R2f arm was a 4-bit
+  NF4 QLoRA load — so part of the +3 net public movement may be quantization rather than the
+  adapter. The probe-vs-public memorization contrast (+0.267) is NOT affected: both terms come from
+  the same preds file under one load. R2-CLOSE (CLOSED NEGATIVE) STANDS pending this within-dtype
+  recomputation, which cannot run until the R3-2d leg A grade exists.
+
+STEP 6 — scripts/fixture_table.py GENERATES the table (runs each fixture, reads the asserted
+  substring from the referencing test, prints MISSING for any absent roster entry). Literal stdout
+  is in the REPORT BACK: 15 fixture checks, 0 MISSING.
+
+Commands:
+- uv run --frozen pytest -q                -> 219 passed, 769 skipped (was 187) — no regressions.
+- bash scripts/unit_gate.sh (offline docker, --network none) -> 91 passed (was 59).
+- uv run --frozen python scripts/fixture_table.py -> 15 checks, 0 MISSING, exit 0.
+- git status: NO sft/data/r3_candidates.jsonl, NO sft/data/r3_baseline_preds.jsonl (nothing measured).

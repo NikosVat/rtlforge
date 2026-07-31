@@ -75,6 +75,60 @@ def test_heldout_drop_one_passes_three_fails():
     assert bad["P3_heldout_regression_guard"]["ok"] is False and bad["pass"] is False
 
 
+def test_load_config_mismatch_refuses(tmp_path):
+    """R3-2d/D39: the verdict REFUSES (non-zero) when the baseline and the arm were produced under
+    different load configs — the confound that would otherwise be invisible."""
+    import json
+
+    import pytest
+    base, r3 = _paired_public(20, set(range(8)), set(range(15)))
+    b_grade = dict(_grade(base, HELD12), load_config={"dtype": "float16", "load_in_4bit": False,
+                                                      "quant_type": None, "double_quant": False,
+                                                      "compute_dtype": "float16",
+                                                      "device_map": "auto", "revision": None})
+    r_grade = dict(_grade(r3, HELD12), load_config={"dtype": "float16", "load_in_4bit": True,
+                                                    "quant_type": "nf4", "double_quant": False,
+                                                    "compute_dtype": "float16",
+                                                    "device_map": "{'': 0}", "revision": None})
+    with pytest.raises(SystemExit, match="LOAD CONFIG DRIFT"):
+        V.assert_baseline_comparable(b_grade, r_grade)
+
+    bp, rp = tmp_path / "b.json", tmp_path / "r.json"
+    bp.write_text(json.dumps(b_grade))
+    rp.write_text(json.dumps(r_grade))
+    with pytest.raises(SystemExit) as ei:
+        V.main(["--baseline", str(bp), "--r3", str(rp)])
+    assert ei.value.code != 0                       # refuses to produce a verdict at all
+
+    # same load config on both sides -> comparable, verdict proceeds
+    ok_r = dict(r_grade, load_config=b_grade["load_config"])
+    assert V.assert_baseline_comparable(b_grade, ok_r)["match"] is True
+
+
+def test_missing_load_config_refuses():
+    import pytest
+    base, r3 = _paired_public(20, set(range(8)), set(range(15)))
+    with pytest.raises(SystemExit, match="LOAD CONFIG MISSING"):
+        V.assert_baseline_comparable(_grade(base, HELD12), _grade(r3, HELD12))
+
+
+def test_bar_is_read_from_the_baseline_artifact_not_a_literal():
+    """The referent moved (D39): P1's bar is the baseline's MEASURED public pass@1."""
+    base, r3 = _paired_public(20, set(range(8)), set(range(15)))     # base 8/20 = 0.40
+    res = V.verdict(_grade(base, HELD12), _grade(r3, HELD12))
+    p1 = res["P1_public_beats_baseline_significantly"]
+    assert p1["bar"] == p1["base_pass_at_1"] == 0.40                # not 0.381
+    assert res["baseline"]["measured_public_pass_at_1"] == 0.40
+    # the historical float16 numbers survive as provenance, never as the criterion
+    assert res["baseline"]["r1c_historical_float16_public"] == 0.381
+    assert V.R1C_HISTORICAL_PUBLIC_FLOAT16 == 0.381 and V.R1C_HISTORICAL_HELD_FLOAT16 == 1.000
+
+
+def test_thresholds_unchanged_by_the_amendment():
+    assert V.P1_ALPHA == 0.05 and V.P2_MAX_BASE_BREAKS == 2
+    assert V.P3_MAX_HELD_DROP == 1 and V.P4_MEMO_FLAG_DELTA == 0.20
+
+
 def test_probe_memo_delta_flags_but_still_passes():
     base, r3 = _paired_public(20, set(range(8)), set(range(14)))   # R3 pass@1 = 14/20 = 0.70; b=6,c=0 (sig)
     probe = _split(10, 10, "probe")                                # probe pass@1 = 1.00 -> delta +0.30

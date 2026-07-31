@@ -59,8 +59,42 @@ def _read_decode_cfg(path=DECODE_CFG) -> dict:
     return cfg
 
 
-def assert_decode_parity() -> dict:
-    """FAIL LOUDLY if the R2f decode config drifted from R1c's recorded config."""
+# R1c's LOAD config — the base was UNQUANTIZED float16 when public pass@1 = 0.381 was measured
+# (bake/models.py DTYPE="float16"; bake/gen.py vllm.LLM(model, dtype=float16, tensor_parallel_size=2);
+# transformers fallback sft/kaggle_sample.py device_map="auto", torch_dtype=float16, no load_in_4bit).
+# Recorded here so a later 4-bit run cannot be compared against it silently — the R3-2c/D38 confound:
+# assert_decode_parity used to compare ONLY do_sample + gen_max_new_tokens, so a 4-bit-vs-float16
+# LOAD difference passed the guard unnoticed. It no longer does.
+R1C_LOAD_CONFIG = {
+    "dtype": "float16", "load_in_4bit": False, "quant_type": None, "double_quant": False,
+    "compute_dtype": "float16", "device_map": "auto", "revision": None,
+}
+LOAD_KEYS = tuple(sorted(R1C_LOAD_CONFIG))
+
+
+def assert_load_parity(a: dict, b: dict, *, a_name="baseline", b_name="arm") -> dict:
+    """FAIL LOUDLY if two generation artifacts were produced under DIFFERENT load configs.
+
+    A pass@1 comparison across load configs (e.g. float16 vs 4-bit NF4) confounds the arm with
+    quantization: the difference measured is not attributable to the intervention. This is the
+    guard whose ABSENCE produced D38 — do not weaken it into a warning."""
+    if a is None or b is None:
+        raise SystemExit(
+            f"LOAD CONFIG MISSING — {a_name if a is None else b_name} records no load_config, so "
+            "parity cannot be verified. Every generation artifact must record dtype/load_in_4bit/"
+            "quant_type/double_quant/compute_dtype/device_map/revision (R3-2d).")
+    mism = {k: (a.get(k), b.get(k)) for k in LOAD_KEYS if a.get(k) != b.get(k)}
+    if mism:
+        raise SystemExit(
+            f"LOAD CONFIG DRIFT — {a_name} and {b_name} were produced under different load "
+            f"configs (key: ({a_name}, {b_name})) {mism}. Comparing pass@1 across load configs "
+            "confounds the arm with quantization (D38); measure both under ONE config.")
+    return {a_name: dict(a), b_name: dict(b), "match": True}
+
+
+def assert_decode_parity(load_a: dict | None = None, load_b: dict | None = None) -> dict:
+    """FAIL LOUDLY if the R2f decode config drifted from R1c's recorded config, and — when two
+    load configs are supplied — if the two artifacts were loaded differently (R3-2d)."""
     got = _read_decode_cfg()
     mism = {k: (R1C_DECODE[k], got.get(k)) for k in R1C_DECODE if got.get(k) != R1C_DECODE[k]}
     if mism:
@@ -68,7 +102,10 @@ def assert_decode_parity() -> dict:
             "DECODE DRIFT — R2f decoding differs from R1c's recorded config "
             f"(key: (R1c, R2f)) {mism}. A decode change invalidates the 0.381 "
             "comparison; fix sft/configs/qlora_t4.yaml, do not proceed.")
-    return {"r1c": R1C_DECODE, "r2f": got, "match": True}
+    out = {"r1c": R1C_DECODE, "r2f": got, "match": True}
+    if load_a is not None or load_b is not None:
+        out["load_parity"] = assert_load_parity(load_a, load_b)
+    return out
 
 
 def _grade_split(rows, tasks_by_id, *, timeout_s: float) -> list[dict]:

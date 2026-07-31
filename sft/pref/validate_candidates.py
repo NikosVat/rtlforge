@@ -60,10 +60,12 @@ from pathlib import Path
 # Constants imported from the WRITER — single source of truth, no re-hardcoding.
 from sft.kaggle.kernel_r3 import (
     K,
+    LOAD_CONFIG,
     R3_EVAL_DECODE,
     R3_SAMPLING_DECODE,
     SAMPLING_SEED,
     _candidate_seed,
+    _meta_path,
 )
 from sft.pref import pool as poolmod
 
@@ -168,6 +170,51 @@ def _check_schema(rows: list[dict], *, exact_seed: bool) -> None:
         seen.add((pid, ci))
 
 
+# --- run-config record (STEP 1 contract: the decode/load params rows cannot carry) ------------
+
+def _check_meta(meta: dict, where: str) -> None:
+    """The sidecar run-config record must equal the IMPORTED kernel constants and must NOT be the
+    R1c greedy eval config. The per-row schema {prompt_id, candidate_idx, seed, completion} carries
+    no decode params and no load config, so before R3-2d the decode-param and load-config
+    assertions had nothing to read on real Kaggle output (they only fired on hand-tampered rows).
+    This record is what they read."""
+    for key in ("sampling_decode", "load_config"):
+        if key not in meta:
+            raise ValidationError(f"{where}: run-config record missing {key!r}")
+    got = meta["sampling_decode"]
+    # NOT the frozen greedy eval config — the decode separation, asserted at the DATA layer.
+    if got.get("do_sample") == R3_EVAL_DECODE["do_sample"]:
+        raise ValidationError(
+            f"{where}: sampling_decode.do_sample={got.get('do_sample')!r} is the R1c GREEDY eval "
+            f"config ({R3_EVAL_DECODE}) — these candidates were not sampled")
+    for k, want in R3_SAMPLING_DECODE.items():
+        if got.get(k) != want:
+            raise ValidationError(
+                f"{where}: sampling_decode {k!r}={got.get(k)!r} != kernel constant {want!r}")
+    load = meta["load_config"]
+    for k, want in LOAD_CONFIG.items():
+        if load.get(k) != want:
+            raise ValidationError(
+                f"{where}: load_config {k!r}={load.get(k)!r} != kernel constant {want!r} — a "
+                "load-config difference is the R3-2d/D38 confound; do not grade across configs")
+
+
+def _load_meta(meta_path, *, required: bool, where: str):
+    p = Path(meta_path)
+    if not p.exists():
+        if required:
+            raise ValidationError(
+                f"missing run-config record {p.name} next to the candidates — real kernel_r3 "
+                "output always writes it (sampled decode + load config); refusing --strict")
+        return None
+    try:
+        meta = json.loads(p.read_text(encoding="utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as e:
+        raise ValidationError(f"{p.name}: unreadable run-config record ({e})") from None
+    _check_meta(meta, where=p.name)
+    return meta
+
+
 # --- strict coverage ----------------------------------------------------------
 
 def _check_coverage(rows: list[dict], pool_path) -> None:
@@ -253,12 +300,16 @@ def _diagnostics(rows, *, pool_path, strict: bool) -> dict:
 
 # --- levels ------------------------------------------------------------------
 
-def _run(path, *, pool_path=None, strict: bool) -> Report:
+def _run(path, *, pool_path=None, strict: bool, meta_path=None) -> Report:
     level = "strict" if strict else "structural"
     rows: list[dict] = []
+    meta = None
     try:
         rows = _load(path)
         _check_schema(rows, exact_seed=strict)
+        # Run-config record: REQUIRED for --strict (real Kaggle output always writes it); checked
+        # opportunistically at the structural level so the small pre-graded fixtures still pass.
+        meta = _load_meta(meta_path or _meta_path(path), required=strict, where=str(path))
         if strict:
             if pool_path is None:
                 raise ValidationError("strict validation requires a --pool path")
@@ -267,17 +318,22 @@ def _run(path, *, pool_path=None, strict: bool) -> Report:
         return Report(False, level, len(rows), 0, errors=[str(e)])
     n_prompts = len({r["prompt_id"] for r in rows})
     diag = _diagnostics(rows, pool_path=pool_path if strict else None, strict=strict)
+    diag["run_config"] = ({"present": True, "load_config": meta["load_config"],
+                           "sampling_decode": meta["sampling_decode"]} if meta
+                          else {"present": False, "note": "no sidecar meta (fixture path)"})
     return Report(True, level, len(rows), n_prompts, diagnostics=diag)
 
 
-def structural(path) -> Report:
-    """Schema/type/UTF-8/uniqueness/seed-band/decode-separation. The build_pairs entry guard."""
-    return _run(path, strict=False)
+def structural(path, meta_path=None) -> Report:
+    """Schema/type/UTF-8/uniqueness/seed-band/decode-separation, + the run-config record IF one
+    sits beside the candidates. The build_pairs entry guard."""
+    return _run(path, strict=False, meta_path=meta_path)
 
 
-def strict(path, pool_path) -> Report:
-    """structural + coverage (exactly the pool set, k each) + exact seed + overlap diagnostics."""
-    return _run(path, pool_path=pool_path, strict=True)
+def strict(path, pool_path, meta_path=None) -> Report:
+    """structural + coverage (exactly the pool set, k each) + exact seed + overlap diagnostics,
+    and the run-config record (sampled decode + load config) is REQUIRED."""
+    return _run(path, pool_path=pool_path, strict=True, meta_path=meta_path)
 
 
 # --- CLI ---------------------------------------------------------------------
@@ -311,12 +367,15 @@ def main(argv=None) -> int:
     ap.add_argument("--pool", help="r3_prompt_pool.jsonl (required for --strict coverage)")
     ap.add_argument("--strict", action="store_true",
                     help="structural + coverage (exactly the pool set, k each) + overlap")
+    ap.add_argument("--meta", default=None,
+                    help="run-config record (default: <candidates-stem>.meta.json beside it)")
     ap.add_argument("--out", required=True, help="path to write the JSON report")
     args = ap.parse_args(argv)
     if args.strict and not args.pool:
         print("ERROR: --strict requires --pool", file=sys.stderr)
         return 2
-    rep = strict(args.candidates, args.pool) if args.strict else structural(args.candidates)
+    rep = (strict(args.candidates, args.pool, args.meta) if args.strict
+           else structural(args.candidates, args.meta))
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(rep.to_dict(), indent=2, sort_keys=True) + "\n", encoding="utf-8")

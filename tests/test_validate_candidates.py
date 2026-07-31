@@ -80,6 +80,39 @@ def test_diagnostics_shape_strict():
         assert key in d
 
 
+# --- R3-2d: the run-config record (decode params + load config) ---------------
+# Before R3-2d these assertions had nothing to read: the per-row schema is
+# {prompt_id, candidate_idx, seed, completion} with NO decode params and NO load config, so the
+# decode-param check only ever fired on hand-tampered rows. kernel_r3 now writes a sidecar
+# run-config record and the validator asserts it against the IMPORTED kernel constants.
+
+def test_meta_greedy_eval_config_hard_fails(tmp_path, capsys):
+    code, out = _cli(tmp_path, capsys,
+                     ["--candidates", GOLDEN, "--meta", str(FIX / "meta_greedy_eval.json")])
+    assert code == 1 and "GREEDY eval config" in out
+
+
+def test_meta_load_config_mismatch_hard_fails(tmp_path, capsys):
+    code, out = _cli(tmp_path, capsys,
+                     ["--candidates", GOLDEN, "--meta", str(FIX / "meta_wrong_load.json")])
+    assert code == 1 and "load_config" in out and "load_in_4bit" in out
+
+
+def test_strict_requires_the_run_config_record(tmp_path, capsys):
+    # a candidates file with no sidecar meta cannot pass --strict (real kernel output always has one)
+    bare = tmp_path / "bare.jsonl"
+    bare.write_text(Path(GOLDEN).read_text(encoding="utf-8"), encoding="utf-8")
+    code, out = _cli(tmp_path, capsys,
+                     ["--candidates", str(bare), "--pool", POOL, "--strict"])
+    assert code == 1 and "missing run-config record" in out
+
+
+def test_good_meta_recorded_in_report():
+    rep = vc.structural(GOLDEN, str(FIX / "candidates_good.meta.json"))
+    assert rep.ok and rep.diagnostics["run_config"]["present"] is True
+    assert rep.diagnostics["run_config"]["load_config"]["load_in_4bit"] is True
+
+
 # --- byte-identical idempotence (DoD: run twice -> cmp identical) -------------
 
 def test_report_byte_identical(tmp_path):

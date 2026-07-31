@@ -1,0 +1,28 @@
+{
+  "base_model": "Qwen/Qwen2.5-Coder-7B-Instruct",
+  "eval_decode_untouched": {
+    "do_sample": false,
+    "gen_max_new_tokens": 1024
+  },
+  "k": 8,
+  "load_config": {
+    "compute_dtype": "float16",
+    "device_map": "{'': 0}",
+    "double_quant": false,
+    "dtype": "float16",
+    "load_in_4bit": false,
+    "quant_type": null,
+    "revision": null
+  },
+  "sampling_decode": {
+    "base_seed": 20260729,
+    "do_sample": true,
+    "gen_max_new_tokens": 1024,
+    "num_candidates": 8,
+    "temperature": 0.8,
+    "top_p": 0.95
+  },
+  "script": "kernel_r3.py",
+  "shard": null,
+  "unit": "R3-2"
+}

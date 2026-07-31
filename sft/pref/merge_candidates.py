@@ -51,6 +51,31 @@ def _iter_rows(path):
         yield lineno, r
 
 
+def _merge_meta(part_paths, out_path) -> bool:
+    """Carry the run-config record forward onto the merged artifact (validate --strict REQUIRES it).
+    Every part of one run maps to the same sidecar name (kernel_r3._meta_path keys off the stem
+    before the first '.', so r3_candidates.part<i>of<N>.jsonl -> r3_candidates.meta.json). All
+    present parts must agree except on `shard`; the merged record is written with shard=None."""
+    from sft.kaggle.kernel_r3 import _meta_path
+    metas = []
+    for p in part_paths:
+        mp = Path(_meta_path(p))
+        if mp.exists():
+            metas.append((mp, json.loads(mp.read_text(encoding="utf-8"))))
+    if not metas:
+        return False                      # fixture path: no run-config records to carry
+    ref_path, ref = metas[0]
+    for mp, m in metas[1:]:
+        if {k: v for k, v in m.items() if k != "shard"} != \
+           {k: v for k, v in ref.items() if k != "shard"}:
+            raise MergeError(
+                f"run-config mismatch: {mp} disagrees with {ref_path} — parts were generated "
+                "under DIFFERENT decode/load configs; do not merge them")
+    Path(_meta_path(out_path)).write_text(
+        json.dumps(dict(ref, shard=None), indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return True
+
+
 def merge(part_paths, out_path=None) -> dict:
     """Concatenate parts, hard-fail on any duplicate key, write canonical output. Returns info."""
     if not part_paths:
@@ -77,6 +102,7 @@ def merge(part_paths, out_path=None) -> dict:
         with out_path.open("w", encoding="utf-8") as f:
             for r in rows:
                 f.write(json.dumps(r, sort_keys=True) + "\n")
+        info["meta_written"] = _merge_meta(part_paths, out_path)
     return info
 
 
