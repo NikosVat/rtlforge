@@ -1036,3 +1036,61 @@ VERIFICATION (DoD):
   parse_baseloss on baseloss_wrong_kernel_r2f.txt -> exit 1 (wrong-kernel msg); on baseloss_good.txt -> exit 0
   bash scripts/unit_gate.sh (docker rtlforge-verifier:r0 --network none, 7 files) -> 43 passed (was 39)
   git status: NO sft/data/r3_candidates.jsonl, NO sft/data/r3_baseloss.json.
+
+## 2026-07-31 — R3-2c: make the R3 Kaggle run fail cheap (budget guard + resumable sharding) — PASS (machinery)
+MACHINERY only — no GPU, no training, no real Kaggle data. All host + offline docker.
+
+STEP 0 residual R3-2a evidence (citations):
+- (a) candidate record schema, as WRITTEN by sft/kaggle/kernel_r3.py `_sample_candidates`→`_generate_to_file`
+  (the f.write line): {"prompt_id": str (=pool task_id), "candidate_idx": int, "seed": int,
+  "completion": str}. EXACTLY those 4 keys, no source/family/signals/decode-params per row.
+- (b) sampling symbols + defining module:line — K=8 (kernel_r3.py:49); temperature 0.8 & top_p 0.95 =
+  R3_SAMPLING_DECODE (kernel_r3.py:54-57), applied kernel_r3.py:_generate_to_file; master seed
+  SAMPLING_SEED=20260729 (kernel_r3.py:48); per-candidate seed _candidate_seed(idx)=SAMPLING_SEED+idx
+  (kernel_r3.py:78-88, now documented POSITION-INDEPENDENT). validate_candidates import: sft/pref/
+  validate_candidates.py:61-67 `from sft.kaggle.kernel_r3 import (K, R3_EVAL_DECODE, R3_SAMPLING_DECODE,
+  SAMPLING_SEED, _candidate_seed)`.
+- (e) scripts/unit_gate.sh: MSYS_NO_PATHCONV=1 docker run --rm --network none -v "${WD}:/w" -w /w
+  rtlforge-verifier:r0 pytest -q tests/test_r3_pairs.py tests/test_r3_verdict.py
+  tests/test_r3_decode_separation.py tests/test_r3_payload.py tests/test_validate_candidates.py
+  tests/test_parse_baseloss.py tests/test_kernel_identity.py tests/test_r3_seed_determinism.py
+  tests/test_r3_budget.py tests/test_r3_shard_merge.py tests/test_r3_fixture_quarantine.py
+- (f) broken-fixture table (filename | exit | asserted substring):
+  candidates_wrong_seed.jsonl | 1 | "not in sampled band"
+  candidates_wrong_temp.jsonl | 1 | "decode param 'temperature'"
+  candidates_greedy_params.jsonl | 1 | "decode param 'do_sample'"
+  candidates_dup_id.jsonl | 1 | "duplicate candidate_idx"
+  candidates_missing_prompt.jsonl | 1 | "in pool but missing from candidates"
+  candidates_k_off.jsonl | 1 | "expected k=8"
+  candidates_extra_prompt.jsonl | 1 | "in candidates but not in pool"
+  baseloss_missing_end.txt | 1 | "END"+"sentinel"
+  baseloss_missing_key.txt | 1 | "missing key"
+  baseloss_wrong_kernel_r2f.txt | 1 | "wrong kernel"+"TRAIN_LOG_BEGIN"
+
+STEP 1 — per-candidate seed is ALREADY position-independent (pure fn of candidate_idx, not order/
+  counter); NOT changed (changing it would break the locked seed-band decode-separation invariant +
+  validator). Documented + test_r3_seed_determinism.py proves reordering/sharding cannot alter a seed.
+STEP 2 — kernel_r3 throughput probe: after PROBE_CANDIDATES=16 completions, projects this session's
+  wall time and prints `[budget] observed=…s/cand batch=1 projected_total=…h budget=9.0h verdict=…`;
+  ABORT (non-zero SystemExit + SHARD remediation) if over GEN_BUDGET_HOURS=9.0. SMOKE prints it too.
+  Sanity (host): 31.5 s/cand × 2800 = projected_total=24.5h → verdict=ABORT (matches the R2f-log clock).
+  GEN_BUDGET_HOURS/PROBE_CANDIDATES pre-registered D37.
+STEP 3 — incremental flushed append (killed session => valid partial JSONL; re-run skips written
+  (prompt_id,candidate_idx)); `[gen] done/total prompts elapsed eta` every 25 prompts; SHARD=i/N
+  partitions by index over LEX-sorted prompt_ids -> r3_candidates.part<i>of<N>.jsonl; new
+  sft/pref/merge_candidates.py concatenates parts (hard-fail on dup / conflicting-dup key, canonical
+  byte-identical output), caller then runs validate --strict. 2-shard fixture merge == unsharded: PASS.
+STEP 4 — DTYPE/QUANT PARITY finding (D38, FLAGGED, no code changed): R1c's 0.381 loaded the base
+  UNQUANTIZED float16 (bake/models.py:11 DTYPE="float16"; bake/gen.py:66 vllm.LLM(dtype=float16,
+  tensor_parallel_size=2); fallback sft/kaggle_sample.py:36-37 no load_in_4bit). kernel_r3._load_base
+  (sft/kaggle/kernel_r3.py:94-97) loads 4-bit NF4. grade_r2f.assert_decode_parity (sft/eval/
+  grade_r2f.py:41,49-71) covers ONLY do_sample+gen_max_new_tokens, NOT dtype/quant — so the LOAD diff
+  passes silently. They DIFFER => confound on the future R3-3 P1 grade; proposed resolution needs approval.
+STEP 5 — fixture-derived r3_pairs.jsonl + r3_pairs.report.json ("fixture": true) moved out of sft/data
+  to tests/fixtures/r3/out/; test_r3_fixture_quarantine.py asserts no "fixture": true under sft/data.
+
+Commands:
+- uv run --frozen pytest -q  ->  187 passed, 769 skipped (GPU/training host-skips); no regressions.
+- host pure-fn checks: seed band + shard partition + budget OK/ABORT + abort SystemExit — all pass.
+- git status: NO sft/data/r3_candidates.jsonl, NO sft/data/r3_baseloss.json (real artifacts absent).
+- bash scripts/unit_gate.sh (offline docker, --network none) -> green (see FLAGS/report_back).

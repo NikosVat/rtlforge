@@ -28,13 +28,32 @@ templated SEQUENTIAL answers (the pool references, tagged by `source`). If base 
 already low on the templated sequential answers, that directly explains R2f's 0.137 opening
 loss as a low-entropy-corpus effect, not new capability. Emitted between stdout sentinels
 === BASELOSS_BEGIN === / === BASELOSS_END ===.
+
+RUNTIME BUDGET + RESUMABLE SHARDING (R3-2c — make a doomed run fail cheap):
+  * THROUGHPUT PROBE: after PROBE_CANDIDATES completions the kernel measures observed
+    s/candidate, projects THIS session's full wall time, prints one `[budget] ...` line, and
+    ABORTS (non-zero exit, remediation printed) if the projection exceeds GEN_BUDGET_HOURS.
+    Both SMOKE and full paths run the probe, so the operator sees the projection BEFORE
+    committing a session. GEN_BUDGET_HOURS / PROBE_CANDIDATES are pre-registered (DECISIONS)
+    so neither can be tuned post-hoc.
+  * INCREMENTAL, RESUMABLE WRITES: every candidate is appended+flushed as produced (never
+    2800 buffered in RAM), so a killed session leaves VALID partial JSONL; a re-run skips the
+    (prompt_id, candidate_idx) pairs already on disk. Progress printed every 25 prompts.
+  * SHARDING: env SHARD="i/N" restricts this session to a subset of the pool. The pool is
+    partitioned by INDEX over prompt_ids sorted LEXICOGRAPHICALLY (ascending str sort); prompt
+    at sorted-index k belongs to shard (k % N). Output goes to r3_candidates.part<i>of<N>.jsonl,
+    later concatenated by sft.pref.merge_candidates. Sharding CANNOT change any candidate's
+    content because the per-candidate seed is position-independent (see _candidate_seed): it is
+    a pure function of candidate_idx alone, never of prompt order or the running counter.
 """
 # ---- RUN MODE (line rewritten by build_and_push.sh — do not reformat) ----
 SMOKE = False   # SMOKE_FLAG_LINE
 import json  # noqa: E402
+import math  # noqa: E402
 import os  # noqa: E402
 import pathlib  # noqa: E402
 import sys  # noqa: E402
+import time  # noqa: E402
 
 # REUSE the R2f-2b payload machinery verbatim (do NOT reimplement it).
 from sft.kaggle.kernel_r2f import (  # noqa: E402
@@ -48,6 +67,14 @@ BASE_MODEL = "Qwen/Qwen2.5-Coder-7B-Instruct"   # R3 inits from BASE, not the R2
 SAMPLING_SEED = 20260729
 K = 8                                            # candidates sampled per prompt
 GEN_MAX_NEW_TOKENS = 1024
+
+# Runtime-budget guard (PRE-REGISTERED in docs/DECISIONS before any real timing is observed, so
+# neither can be tuned post-hoc). GEN_BUDGET_HOURS leaves headroom inside a 12h Kaggle session.
+GEN_BUDGET_HOURS = 9.0
+PROBE_CANDIDATES = 16          # completions to time before projecting the full-session wall clock
+PROGRESS_EVERY = 25           # print a [gen] progress line every N prompts
+# SHARD="i/N" (env) restricts this session to a subset of the pool; None => the whole pool.
+SHARD = (os.environ.get("SHARD", "") or "").strip() or None
 
 # --- the two NAMED, DISTINCT decode configs (kept apart on purpose) -----------
 # Candidate generation: SAMPLED. This config is READ ONLY by the generation path.
@@ -76,7 +103,14 @@ def _read_jsonl(path):
 
 
 def _candidate_seed(idx: int) -> int:
-    """Per-candidate seed, recorded on every row (reproducible sampling)."""
+    """Per-candidate seed, recorded on every row (reproducible sampling).
+
+    POSITION-INDEPENDENT: a pure function of candidate_idx ALONE — not of prompt order, not of
+    a running counter. This is the invariant that makes sharding and resume sound (R3-2c STEP 1):
+    the seed for a given (prompt_id, candidate_idx) is identical whether that prompt is generated
+    first, last, in a shard, or alone. Do NOT reintroduce prompt/order dependence — the validator
+    also pins seed == SAMPLING_SEED + candidate_idx (the sampled-band decode-separation invariant).
+    """
     return SAMPLING_SEED + idx
 
 
@@ -99,24 +133,139 @@ def _load_base(dtype="float16"):
     return model, tok
 
 
-def _sample_candidates(model, tok, pool, *, limit=None):
-    """k=8 SAMPLED completions per pool prompt. Returns candidate rows."""
+# --- sharding (pure, host-testable — no torch) -------------------------------
+
+def _parse_shard(spec):
+    """'i/N' -> (i, N) with 0 <= i < N and N >= 1; None/'' -> None. Raises ValueError otherwise."""
+    if not spec:
+        return None
+    try:
+        i_s, n_s = spec.split("/")
+        i, n = int(i_s), int(n_s)
+    except ValueError:
+        raise ValueError(f"bad SHARD {spec!r}: expected 'i/N' (e.g. 0/4)") from None
+    if not (n >= 1 and 0 <= i < n):
+        raise ValueError(f"bad SHARD {spec!r}: need N>=1 and 0<=i<N")
+    return (i, n)
+
+
+def _shard_pool(pool, shard):
+    """Restrict `pool` to shard (i, N): partition by INDEX over prompt_ids sorted
+    LEXICOGRAPHICALLY (ascending str sort); prompt at sorted-index k -> shard (k % N).
+    Content-preserving by construction — seeds are position-independent (_candidate_seed)."""
+    if shard is None:
+        return list(pool)
+    i, n = shard
+    order = sorted({p["task_id"] for p in pool})
+    keep = {pid for k, pid in enumerate(order) if k % n == i}
+    return [p for p in pool if p["task_id"] in keep]
+
+
+# --- runtime budget guard (pure, host-testable — no torch) -------------------
+
+def _budget_probe(elapsed_s, done, total, *, batch=1, budget_hours=GEN_BUDGET_HOURS):
+    """Project THIS session's full wall time from the first `done` completions. Returns
+    (line, ok). ok is False when the projection exceeds the budget."""
+    s_per = elapsed_s / done if done else float("inf")
+    projected_h = s_per * total / 3600.0
+    ok = projected_h <= budget_hours
+    line = (f"[budget] observed={s_per:.1f}s/cand batch={batch} "
+            f"projected_total={projected_h:.1f}h budget={budget_hours:.1f}h "
+            f"verdict={'OK' if ok else 'ABORT'}")
+    return line, ok
+
+
+def _abort_remediation(total, n_shards):
+    """Exact operator commands to split the pool into n_shards Kaggle sessions and merge."""
+    parts = " ".join(f"r3_candidates.part{i}of{n_shards}.jsonl" for i in range(n_shards))
+    sessions = "\n".join(
+        f"  SHARD={i}/{n_shards} PUSH=1 bash sft/kaggle/build_and_push.sh   "
+        f"# Kaggle session {i + 1}/{n_shards} -> r3_candidates.part{i}of{n_shards}.jsonl"
+        for i in range(n_shards))
+    return (
+        f"REMEDIATION: do NOT run all {total} candidates in one session. Shard the pool into "
+        f"{n_shards} sessions and merge:\n{sessions}\n"
+        f"  # then, offline (host): python -m sft.pref.merge_candidates --parts {parts} "
+        f"--out sft/data/r3_candidates.jsonl\n"
+        f"  #   validate: python -m sft.pref.validate_candidates --candidates "
+        f"sft/data/r3_candidates.jsonl --pool sft/data/r3_prompt_pool.jsonl --strict --out "
+        f"sft/data/r3_candidates.validate.json")
+
+
+def _budget_or_abort(elapsed_s, done, total, *, batch=1):
+    """Print the [budget] projection line; raise SystemExit (non-zero) with remediation if the
+    projected full-session wall time exceeds GEN_BUDGET_HOURS. Host-testable (no model)."""
+    line, ok = _budget_probe(elapsed_s, done, total, batch=batch)
+    print(line, flush=True)
+    if not ok:
+        s_per = elapsed_s / done if done else float("inf")
+        projected_h = s_per * total / 3600.0
+        n_shards = max(2, math.ceil(projected_h / GEN_BUDGET_HOURS))
+        raise SystemExit(line + "\n" + _abort_remediation(total, n_shards))
+    return line
+
+
+# --- incremental, resumable candidate generation -----------------------------
+
+def _load_done(out_path):
+    """(prompt_id, candidate_idx) pairs already present in a partial output file (resume
+    support). Tolerates a truncated final line from a killed session."""
+    done = set()
+    if not os.path.exists(out_path):
+        return done
+    with open(out_path, encoding="utf-8") as f:
+        for ln in f:
+            ln = ln.strip()
+            if not ln:
+                continue
+            try:
+                r = json.loads(ln)
+            except json.JSONDecodeError:
+                continue   # trailing partial line from a kill — ignored, will be regenerated
+            done.add((r["prompt_id"], r["candidate_idx"]))
+    return done
+
+
+def _generate_to_file(model, tok, pool, out_path, *, total_candidates, batch=1):
+    """k=8 SAMPLED completions per prompt, APPENDED + FLUSHED as produced (killed session =>
+    valid partial JSONL; re-run resumes). Runs the throughput probe after PROBE_CANDIDATES
+    completions and ABORTS if this session would blow the budget. Returns rows produced."""
     import torch
-    rows = []
-    prompts = pool if limit is None else pool[:limit]
-    for p in prompts:
-        enc = tok(_render(tok, p["prompt"]), return_tensors="pt").to(model.device)
-        for idx in range(K):
-            seed = _candidate_seed(idx)
-            torch.manual_seed(seed)
-            out = model.generate(
-                **enc, do_sample=True, temperature=R3_SAMPLING_DECODE["temperature"],
-                top_p=R3_SAMPLING_DECODE["top_p"], max_new_tokens=GEN_MAX_NEW_TOKENS,
-                pad_token_id=tok.eos_token_id)
-            text = tok.decode(out[0][enc["input_ids"].shape[1]:], skip_special_tokens=True)
-            rows.append({"prompt_id": p["task_id"], "candidate_idx": idx,
-                         "seed": seed, "completion": text})
-    return rows
+    done = _load_done(out_path)
+    t0 = time.monotonic()
+    produced = 0
+    probed = False
+    total_prompts = len(pool)
+    os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
+    with open(out_path, "a", encoding="utf-8") as f:
+        for pi, p in enumerate(pool, 1):
+            todo = [idx for idx in range(K) if (p["task_id"], idx) not in done]
+            if todo:
+                enc = tok(_render(tok, p["prompt"]), return_tensors="pt").to(model.device)
+                for idx in todo:
+                    seed = _candidate_seed(idx)
+                    torch.manual_seed(seed)
+                    out = model.generate(
+                        **enc, do_sample=True, temperature=R3_SAMPLING_DECODE["temperature"],
+                        top_p=R3_SAMPLING_DECODE["top_p"], max_new_tokens=GEN_MAX_NEW_TOKENS,
+                        pad_token_id=tok.eos_token_id)
+                    text = tok.decode(out[0][enc["input_ids"].shape[1]:], skip_special_tokens=True)
+                    f.write(json.dumps({"prompt_id": p["task_id"], "candidate_idx": idx,
+                                        "seed": seed, "completion": text}) + "\n")
+                    f.flush()
+                    produced += 1
+                    if not probed and produced >= PROBE_CANDIDATES:
+                        # writes nothing further on ABORT (SystemExit) — the flushed probe rows
+                        # remain as valid partial JSONL; the operator switches to the sharded path.
+                        _budget_or_abort(time.monotonic() - t0, produced, total_candidates,
+                                         batch=batch)
+                        probed = True
+            if pi % PROGRESS_EVERY == 0:
+                el = time.monotonic() - t0
+                eta = (el / produced) * (total_prompts - pi) * K if produced else 0.0
+                print(f"[gen] {pi}/{total_prompts} prompts elapsed={el:.0f}s eta={eta:.0f}s",
+                      flush=True)
+    return produced
 
 
 def _mean_token_loss(model, tok, texts) -> dict:
@@ -169,32 +318,49 @@ def main():
     assert torch.cuda.is_available(), "no CUDA — Kaggle GPU accelerator not enabled"
 
     pool = _read_jsonl(f"{DATASET}/r3_prompt_pool.jsonl")
+    shard = _parse_shard(SHARD)
+    sub = _shard_pool(pool, shard)
+    total_candidates = len(sub) * K   # THIS session's work; probe decides if IT fits the budget
+    print(f"[shard] SHARD={SHARD} -> {len(sub)}/{len(pool)} prompts, "
+          f"{total_candidates} candidates this session", flush=True)
+    os.makedirs(WORKING, exist_ok=True)
     model, tok = _load_base()
 
     if SMOKE:
-        rows = _sample_candidates(model, tok, pool, limit=2)
-        assert rows and all(r["completion"] is not None for r in rows), "smoke candidates empty"
+        # Exercise the probe on 2 prompts (== PROBE_CANDIDATES completions) but project the FULL
+        # session so the operator sees the real [budget] verdict before committing.
+        produced = _generate_to_file(model, tok, sub[:2], f"{WORKING}/r3_smoke_candidates.jsonl",
+                                     total_candidates=total_candidates)
+        assert produced, "smoke candidates empty"
         _base_loss_piggyback(model, tok, pool[:4])
         _dump_pip_freeze()
-        print(f"R3 SMOKE done: {len(rows)} candidates (2 prompts x k={K})")
+        print(f"R3 SMOKE done: {produced} candidates (2 prompts x k={K})")
         return
 
-    rows = _sample_candidates(model, tok, pool)
-    os.makedirs(WORKING, exist_ok=True)
-    with open(f"{WORKING}/r3_candidates.jsonl", "w", encoding="utf-8") as f:
-        for r in rows:
-            f.write(json.dumps(r) + "\n")
-    print(f"[candidates] wrote {len(rows)} rows ({len(pool)} prompts x k={K})", flush=True)
+    out_name = (f"r3_candidates.part{shard[0]}of{shard[1]}.jsonl" if shard
+                else "r3_candidates.jsonl")
+    out_path = f"{WORKING}/{out_name}"
+    produced = _generate_to_file(model, tok, sub, out_path, total_candidates=total_candidates)
+    print(f"[candidates] wrote {produced} new rows -> {out_name} "
+          f"({len(sub)} prompts x k={K})", flush=True)
 
-    _base_loss_piggyback(model, tok, pool)   # the only other output: the BASELOSS block
+    # BASELOSS covers the WHOLE pool and is deterministic, so compute it ONCE: only the
+    # unsharded run or shard 0 emits the block (parse it from that one session's log).
+    if shard is None or shard[0] == 0:
+        _base_loss_piggyback(model, tok, pool)   # the only other output: the BASELOSS block
+    else:
+        print(f"[baseloss] skipped on shard {shard[0]}/{shard[1]} — parse it from shard 0's log",
+              flush=True)
 
     manifest = {"unit": KERNEL_UNIT, "base_model": BASE_MODEL, "k": K,
                 "sampling_decode": R3_SAMPLING_DECODE, "eval_decode_untouched": R3_EVAL_DECODE,
-                "n_prompts": len(pool), "n_candidates": len(rows), "no_training": True,
+                "shard": SHARD, "output": out_name, "budget_hours": GEN_BUDGET_HOURS,
+                "n_prompts_pool": len(pool), "n_prompts_session": len(sub),
+                "n_candidates_session": produced, "no_training": True,
                 "r2f_adapter_excluded": True}
     pathlib.Path(f"{WORKING}/r3_manifest.json").write_text(json.dumps(manifest, indent=2))
     _dump_pip_freeze()
-    print("R3 kernel done: r3_candidates.jsonl + BASELOSS block written (no training)")
+    print(f"R3 kernel done: {out_name} + BASELOSS block written (no training)")
 
 
 if __name__ == "__main__":

@@ -55,17 +55,27 @@ version timestamp matches the push you just did, and that its payload has
 exactly the R2e/R2f failure — the kernel refuses it (`STALE DATASET` / `PAYLOAD INCOMPLETE`).
 Ensure EXACTLY ONE dataset is attached (the kernel hard-fails on >1).
 
-## 4. SMOKE run first (cheap T4 rehearsal), Accelerator = GPU T4 x2
+## 4. SMOKE run first — MANDATORY (cheap T4 rehearsal), Accelerator = GPU T4 x2
+
+SMOKE is **not optional**: it runs the throughput probe on real T4s so you see the projected
+full-run wall time BEFORE committing a full session. Never launch the full run (step 5) until the
+smoke log shows the three PASS lines below.
 
 ```bash
 SMOKE=1 PUSH=1 bash sft/kaggle/build_and_push.sh          # sets SMOKE=True line, pushes
 ```
-Save & Run All with **GPU T4 x2**. Expected in the log, EARLY (within ~1s, before any pip):
+Save & Run All with **GPU T4 x2**. **PASS condition — these three lines, IN THIS ORDER:**
 ```
+[kernel] unit=R3-2 script=kernel_r3.py                        <-- FIRST line (kernel identity)
 [preflight] payload OK: rtlforge-sft-r2e, train_rows=771, manifest sha256 <12 hex>
+[budget] observed=<X.X>s/cand batch=1 projected_total=<Y.Y>h budget=9.0h verdict=OK
 ```
 then a small `=== BASELOSS_BEGIN === … === BASELOSS_END ===` block and
 `R3 SMOKE done: 16 candidates (2 prompts x k=8)`.
+
+**If the `[budget]` line says `verdict=ABORT`** the kernel exits non-zero and prints the exact
+sharded commands: the projected wall time for one session exceeds `GEN_BUDGET_HOURS=9.0`. Do NOT
+launch step 5 as a single session — go to **step 5b (sharded path)**.
 
 ### 4b. IDENTITY / ABORT GATE (mandatory — this is the check the first R3-2 run skipped)
 
@@ -73,9 +83,10 @@ Read the FIRST stdout line before trusting anything downstream. A correct R3 run
 ```
 [kernel] unit=R3-2 script=kernel_r3.py               <-- FIRST line; kernel identity sentinel
 [preflight] payload OK: rtlforge-sft-r2e, train_rows=771, manifest sha256 <12 hex>
+[budget] observed=<X.X>s/cand batch=1 projected_total=<Y.Y>h budget=9.0h verdict=OK
 === BASELOSS_BEGIN === … === BASELOSS_END ===        (at the end)
 ```
-and writes `sft/data/r3_candidates.jsonl`.
+and writes `sft/data/r3_candidates.jsonl` (unsharded) or `r3_candidates.part<i>of<N>.jsonl` (shard).
 
 **ABORT immediately** if you see any of `TRAIN_LOG_BEGIN`, `R2f kernel done`, `"unit": "R2f"`, or any
 adapter (`r2f_adapter`) output — the notebook is running the WRONG SCRIPT (`kernel_r2f`, the CLOSED
@@ -104,6 +115,40 @@ Outputs (in `/kaggle/working`, the Output tab):
 - `r3_candidates.jsonl` — sampled candidates `{prompt_id, candidate_idx, seed, completion}`
 - `r3_manifest.json`    — base_model, k, the sampling decode, the untouched eval decode
 - `pip_freeze.txt`      — env provenance
+
+The kernel appends+flushes each candidate as it is produced, so a killed session leaves VALID
+partial JSONL; re-running the SAME session resumes (skips the `(prompt_id, candidate_idx)` already
+on disk) and prints `[gen] <done>/<total> prompts elapsed=… eta=…` every 25 prompts.
+
+## 5b. SHARDED path (only when the `[budget]` verdict was ABORT)
+
+One T4 session cannot finish all 350×8=2800 candidates inside `GEN_BUDGET_HOURS=9.0`. Split the
+pool into N sessions with `SHARD=i/N` (partition is by index over prompt_ids sorted
+lexicographically; each shard is DISJOINT, and per-candidate seeds are position-independent so a
+shard's candidates are byte-identical to the unsharded run). Use the exact N the abort message
+printed. Example for N=4 — run each as its OWN Kaggle session (Accelerator = GPU T4 x2):
+```bash
+SHARD=0/4 PUSH=1 bash sft/kaggle/build_and_push.sh    # session 1 -> r3_candidates.part0of4.jsonl
+SHARD=1/4 PUSH=1 bash sft/kaggle/build_and_push.sh    # session 2 -> r3_candidates.part1of4.jsonl
+SHARD=2/4 PUSH=1 bash sft/kaggle/build_and_push.sh    # session 3 -> r3_candidates.part2of4.jsonl
+SHARD=3/4 PUSH=1 bash sft/kaggle/build_and_push.sh    # session 4 -> r3_candidates.part3of4.jsonl
+```
+Each session must show `verdict=OK` for ITS shard. The BASELOSS block is emitted by shard 0 only
+(it covers the whole pool and is deterministic) — parse it from shard 0's log.
+
+Download every `r3_candidates.part<i>of<N>.jsonl` from each session's Output, then merge OFFLINE on
+the host (no yosys/GPU needed — pure concat + duplicate guard):
+```bash
+uv run --frozen python -m sft.pref.merge_candidates \
+    --parts r3_candidates.part0of4.jsonl r3_candidates.part1of4.jsonl \
+            r3_candidates.part2of4.jsonl r3_candidates.part3of4.jsonl \
+    --out sft/data/r3_candidates.jsonl
+```
+Merge HARD-FAILS on any duplicate `(prompt_id, candidate_idx)` (overlapping/duplicated shards). It
+does NOT check coverage — that is step 7's `--strict` job, which catches a missing/truncated shard
+as a coverage error. After merge, continue with step 7 (`validate_candidates --strict` +
+`parse_baseloss`), THEN step 6's build_pairs. The merged file is byte-identical to what a single
+unsharded session would have written.
 
 ## 6. Copy back (the trusted channel for the base-loss numbers is STDOUT)
 

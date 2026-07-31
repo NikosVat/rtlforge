@@ -20,6 +20,14 @@
 #                                 wrong-kernel (R2f training) log is rejected before sentinel parse
 #   test_kernel_identity.py       the two kernels carry distinct non-empty unit tags; kernel_r3's
 #                                 is exactly R3-2 and printed before preflight (wrong-kernel guard)
+#   test_r3_seed_determinism.py   the per-candidate seed is POSITION-INDEPENDENT (pure fn of
+#                                 candidate_idx) so sharding/resume cannot change a candidate's seed
+#   test_r3_budget.py             the throughput probe projects the full session and ABORTS
+#                                 (non-zero, with the [budget] line + shard remediation) over budget
+#   test_r3_shard_merge.py        a 2-shard fixture run merges byte-identically to the unsharded
+#                                 run; overlapping parts hard-fail; a truncated part is caught by
+#                                 --strict coverage, not silently accepted
+#   test_r3_fixture_quarantine.py no file under sft/data carries a "fixture": true marker
 set -euo pipefail
 # Windows Git Bash: docker needs a native path and MSYS must not rewrite '/w'.
 WD="$(pwd -W 2>/dev/null || pwd)"
@@ -28,4 +36,6 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none -v "${WD}:/w" -w /w \
     pytest -q tests/test_r3_pairs.py tests/test_r3_verdict.py \
               tests/test_r3_decode_separation.py tests/test_r3_payload.py \
               tests/test_validate_candidates.py tests/test_parse_baseloss.py \
-              tests/test_kernel_identity.py
+              tests/test_kernel_identity.py tests/test_r3_seed_determinism.py \
+              tests/test_r3_budget.py tests/test_r3_shard_merge.py \
+              tests/test_r3_fixture_quarantine.py

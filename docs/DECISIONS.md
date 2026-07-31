@@ -351,3 +351,40 @@ D36 2026-07-30 | R3-2a | The candidate-ingest validator (sft/pref/validate_candi
     never records them); adding provenance/source to kernel_r3 (mutating a frozen gated artifact — R3-3
     scope); forking a second 8-gram guard for (d) (D-duplication; reuse max_overlap instead); making any
     diagnostic a gate (post-hoc criterion risk the whole R3 pre-registration exists to prevent).
+
+D37 2026-07-31 | R3-2c runtime-budget guard PRE-REGISTERED: GEN_BUDGET_HOURS=9.0,
+    PROBE_CANDIDATES=16 — recorded BEFORE any real R3 timing is observed. kernel_r3, after the
+    first 16 completions, projects THIS session's full wall time from the observed s/candidate and
+    prints one `[budget] observed=…s/cand batch=1 projected_total=…h budget=9.0h verdict=OK|ABORT`
+    line (BOTH the SMOKE and full paths, so the operator sees the projection before committing a
+    session); on ABORT it writes nothing further, exits non-zero, and prints the exact SHARD=i/N
+    remediation + merge command. Candidates are appended+flushed as produced (never 2800 buffered),
+    and a re-run resumes by skipping the (prompt_id, candidate_idx) already on disk. | Rationale:
+    the R2f eval log clocked ~31.5 s/completion of SILENT wall time; unbatched, 2800 candidates
+    project to ~24.5h — past a 12h Kaggle session. Freezing the budget + probe size before any real
+    number removes the freedom to relax the abort threshold after seeing a slow run; 9.0h leaves
+    headroom inside a 12h session for pip/load/baseloss. | Rejected: tuning the budget after
+    observing throughput (post-hoc criterion); a probe that measures but does not abort (defeats the
+    purpose); buffering all 2800 then writing once at the end (a killed session loses everything —
+    incremental flush + (prompt_id,candidate_idx) resume instead).
+
+D38 2026-07-31 | FLAGGED, AWAITING APPROVAL (no code changed): the base-model LOAD config differs
+    between R1c's 0.381 baseline and R3 candidate generation — a potential CONFOUND on the frozen P1
+    criterion (pub>0.381). R1c produced 0.381 with the base UNQUANTIZED float16 (bake/models.py:11
+    DTYPE="float16"; bake/gen.py:66 vllm.LLM(model, dtype=float16, tensor_parallel_size=2);
+    transformers fallback sft/kaggle_sample.py:36-37 device_map="auto", torch_dtype=float16, NO
+    load_in_4bit). kernel_r3._load_base (sft/kaggle/kernel_r3.py:94-97) loads the base 4-bit NF4
+    (load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=float16).
+    grade_r2f.assert_decode_parity (sft/eval/grade_r2f.py:41,49-71) covers ONLY do_sample +
+    gen_max_new_tokens; it does NOT cover dtype/quant, so a 4-bit-vs-float16 LOAD difference passes
+    the parity guard SILENTLY. | Scope: candidate GENERATION being 4-bit only shapes which preference
+    pairs train R3 (a method choice, not the eval comparison itself); the real risk is the future
+    R3-3 EVAL — if the R3 model is graded 4-bit while the 0.381 baseline was float16, quantization
+    can move pass@1 by more than the McNemar margin, so a P1 win/loss could be a quant artifact.
+    | PROPOSED RESOLUTION (needs your approval): either (a) grade R3 with the base loaded EXACTLY as
+    R1c (unquantized float16) so P1 compares like-with-like, OR (b) re-measure the R1c baseline under
+    4-bit NF4 and compare R3 against THAT baseline — and in either case EXTEND
+    assert_decode_parity to also assert the load dtype/quant so this can never drift silently again.
+    Do NOT change either path until approved. | Rejected (for now): silently switching kernel_r3 to
+    float16 (mutates the frozen candidate-gen artifact without approval); silently re-baselining
+    0.381 (mutates the locked R1c P1 criterion).
