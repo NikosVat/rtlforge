@@ -26,6 +26,7 @@ run manifest; nothing is retuned to hide it (there is no $0 matched-size control
 """
 # ---- RUN MODE (line rewritten by build_and_push.sh — do not reformat) ----
 SMOKE = False   # SMOKE_FLAG_LINE
+PINNED_MANIFEST_SHA = ""   # PINNED_MANIFEST_SHA_LINE
 import glob  # noqa: E402
 import hashlib  # noqa: E402
 import json  # noqa: E402
@@ -62,7 +63,7 @@ def _count_rows(path):
         return sum(1 for ln in f if ln.strip())
 
 
-def _preflight(input_root="/kaggle/input", working=WORKING):
+def _preflight(input_root="/kaggle/input", working=WORKING, *, pinned_manifest_sha=None):
     """Stdlib-only, hash-pinned payload validation — runs BEFORE any pip/network/torch.
 
     Order is deliberate so each failure mode gets a DISTINCT message: ambiguous
@@ -96,6 +97,20 @@ def _preflight(input_root="/kaggle/input", working=WORKING):
             f"DATASET={DATASET} contains: {sorted(os.listdir(DATASET))}")
     manifest = json.loads(pathlib.Path(man_path).read_text(encoding="utf-8"))
     man_sha = _sha256(man_path)
+
+    # 2b. MANIFEST PIN (R3-2f): build_and_push.sh writes the manifest sha256 of the payload it
+    #     built into the kernel it pushes. A kernel run against a DIFFERENT dataset version is
+    #     the "new dataset version, stale kernel" pairing that cost the R2f session — abort loud.
+    if pinned_manifest_sha:
+        if man_sha != pinned_manifest_sha:
+            raise RuntimeError(
+                f"MANIFEST PIN MISMATCH: this kernel was pushed against manifest sha256 "
+                f"{pinned_manifest_sha[:12]} but the attached payload's manifest is "
+                f"{man_sha[:12]} ({DATASET}). Kernel and dataset version are out of step — "
+                "rebuild + repush BOTH (sft/kaggle/build_and_push.sh).")
+    else:
+        print("[preflight] WARNING: no PINNED_MANIFEST_SHA in this kernel — kernel/dataset "
+              "pairing is UNVERIFIED (push via sft/kaggle/build_and_push.sh to pin it)", flush=True)
 
     # 3. every manifest-listed file exists NOW (catches r2f_probe.jsonl, which under
     #    the old ordering would not have failed until after training completed).
@@ -227,7 +242,7 @@ def main():
     # PREFLIGHT FIRST — hash-pinned payload check before any pip/network/torch work,
     # so a stale/wrong dataset fails in <1s instead of 60s into pip.
     print(f"[mode] SMOKE={SMOKE}", flush=True)
-    DATASET, _pf = _preflight()
+    DATASET, _pf = _preflight(pinned_manifest_sha=PINNED_MANIFEST_SHA)
 
     _hw_check()
     _pip_install_lock(DATASET)

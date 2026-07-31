@@ -52,6 +52,12 @@ FILES: list[tuple[str, str]] = [
     ("sft/__init__.py", "sft/__init__.py"),
     ("sft/preds_schema.py", "sft/preds_schema.py"),
     ("sft/train_qlora.py", "sft/train_qlora.py"),
+    # R3-2f: the sft.kaggle modules the PUSHED entrypoint imports at module level. Kaggle uploads
+    # ONE code_file (there is no bundler), so kernel_r3_baseline's `from sft.kaggle.kernel_r2f
+    # import ...` can only resolve if these ship — that import is what killed the R3-2d session.
+    ("sft/kaggle/__init__.py", "sft/kaggle/__init__.py"),
+    ("sft/kaggle/kernel_r2f.py", "sft/kaggle/kernel_r2f.py"),
+    ("sft/kaggle/kernel_r3.py", "sft/kaggle/kernel_r3.py"),
     ("bake/__init__.py", "bake/__init__.py"),
     ("bake/prompts.py", "bake/prompts.py"),
 ]

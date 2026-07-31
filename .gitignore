@@ -12,6 +12,7 @@ wandb/
 sft/smoke_out/
 sft/out/
 sft/kaggle/dataset/
+sft/kaggle/.push/
 sft/**/checkpoint-*/
 sft/runs/*/audit_grades.json
 # R2f LoRA adapter (negative-result artifact): retain on disk, keep the big weights blobs

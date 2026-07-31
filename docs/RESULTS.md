@@ -1245,3 +1245,101 @@ Commands:
 - STATE.md was already exactly at its 60-non-empty-line budget (tests/test_context_files.py
   ::test_state_is_compact), so this unit's additions were paid for by compressing SUPERSEDED gate
   text (R2f/R3-1/R3-2d wording) — the append-only record of those units is untouched in this file.
+
+## 2026-08-01 — R3-2f: make the Kaggle entrypoints actually loadable on Kaggle
+The R3-2d SMOKE run died at import: `File "/kaggle/src/script.py", line 45, in <module> / from
+sft.kaggle.kernel_r2f import (...) / ModuleNotFoundError: No module named 'sft'`. No GPU in this
+unit; nothing measured.
+
+STEP 0 — FACTS FIRST (each with file:line / literal output).
+ (a) NO BUNDLER. sft/kaggle/build_and_push.sh:25 `python "$KDIR/payload.py" build --out "$OUT"`
+     assembles the DATA payload only; the kernel was uploaded raw by :41 `(cd "$KDIR" && kaggle
+     kernels push)` — one code_file, no inlining. The SMOKE rewrite at :35 was
+     `sed -i.bak -E "s/^SMOKE = ...# SMOKE_FLAG_LINE/..." "$KDIR/kernel_r2f.py"` — HARDCODED to
+     kernel_r2f.py while kernel-metadata.json `code_file` was `kernel_r3_baseline.py`. So the
+     "SMOKE" push shipped SMOKE=False and dirtied kernel_r2f.py in git (that uncommitted
+     `SMOKE = True` was still in the working tree at the start of this unit). => PATH 2/3, not 1.
+ (b) kernel_r2f.py ran on Kaggle because it DEFINES its helpers inline: WORKING :40, _preflight
+     :65, _hw_check :136, _pip_install_lock :163, _dump_pip_freeze :172 — module level imports
+     stdlib ONLY; its sft imports sit inside functions (:251-252, after sys.path.insert in main).
+ (c) MODULE-LEVEL sft imports (the defect): kernel_r3.py:59 `from sft.kaggle.kernel_r2f import`;
+     kernel_r3_baseline.py:44 `from sft.kaggle.kernel_r2f import` and :47 `from sft.kaggle.
+     kernel_r3 import`. Full audit of sft/kaggle/: kernel.py NONE, kernel_r2f.py NONE,
+     payload.py NONE. parse_baseloss.py:23 and preflight.py:24-25 do import at module level but
+     are HOST tools (run from the repo, never pushed) — not affected. AFFECTED = kernel_r3.py,
+     kernel_r3_baseline.py.
+ (d) The payload shipped 14 files: 5 data (train_r2f, r2f_probe, public, held_out,
+     r3_prompt_pool), 2 configs, 2 requirements, and 5 package files — sft/__init__.py,
+     sft/preds_schema.py, sft/train_qlora.py, bake/__init__.py, bake/prompts.py. It shipped the
+     `sft` package but NOT `sft/kaggle/*`, so a bootstrap ALONE could not have fixed (c). => PATH 3.
+ (e) AT LEAST, not exactly: kernel_r2f.py:102-106 iterates `manifest["files"]` and requires each
+     to EXIST in the payload; extra files are never rejected. Adding package files is safe.
+
+STEP 1 — PATH 3 APPLIED. payload.py FILES += sft/kaggle/{__init__,kernel_r2f,kernel_r3}.py;
+  re-frozen: **17 files**, manifest sha256
+  **b9b1c77f15b3f3262fa19af22c3e8e71648fd8db1342957eb4c18e245de88fc6**
+  (scalars unchanged: train 771 / probe 30 / public 155 / held 12 / pool 350). Both affected
+  kernels got the same 12-line stdlib bootstrap above their sft imports: hardcoded
+  PAYLOAD_SLUG="rtlforge-sft-r2e", glob /kaggle/input for it, RuntimeError "[bootstrap] payload
+  root not found for slug=..." on 0 OR >1 matches (never silently pick one), no-op when `sft` is
+  already importable (host/dev). It resolves a path and nothing else — verification stays
+  _preflight's job and still runs as the first statement of main(). D43 records the acknowledged
+  window: those imports execute payload code BEFORE the hash check.
+  Also required by D43 (kernel_r2f.py/kernel_r3.py are now hash-pinned, so the old in-place sed
+  would break the next build): build_and_push.sh STAGES code_file into sft/kaggle/.push/ and
+  rewrites SMOKE + PINNED_MANIFEST_SHA there. D44.
+
+STEP 2 — IDENTITY IS NOW THE FIRST EXECUTABLE STATEMENT in both affected kernels, ahead of the
+  bootstrap and every sft import; the duplicate print inside main() was removed.
+  test_kernel_identity.py now asserts ORDER BY AST (module body index of the print < index of the
+  first `from sft...` node) instead of comparing string offsets inside main().
+
+STEP 3 — SMOKE QUARANTINE. Smoke writes r3_baseline_preds.SMOKE.jsonl (never OUT_NAME) with
+  smoke=true on every row; kernel_r3's smoke candidates are tagged too. ONE guard,
+  sft/preds_schema.assert_not_smoke (filename contains "smoke" OR any row carries smoke=true),
+  is called by BOTH consumers at their single choke points — grade_r2f.run() (-> SystemExit) and
+  validate_candidates._run() (-> ValidationError, so structural() and strict() both refuse).
+
+STEP 4 — REGRESSION TEST: tests/test_kernel_importable.py, 14 tests over all 4 kernel entrypoints.
+  (i) AST: no module-level sft import before the `_bootstrap_payload()` call. (ii) SUBPROCESS:
+  `python -I <kernel>` with cwd=tmp_path and PYTHONPATH cleared — must fail, must NOT print
+  "No module named 'sft'", must print a diagnosable named error. Observed off-Kaggle:
+    kernel.py              ModuleNotFoundError: No module named 'torch'   (a dep, not the repo)
+    kernel_r2f.py          RuntimeError: STALE DATASET: no requirements-train.txt under /kaggle/input
+    kernel_r3.py           RuntimeError: [bootstrap] payload root not found for slug=rtlforge-sft-r2e
+    kernel_r3_baseline.py  RuntimeError: [bootstrap] payload root not found for slug=rtlforge-sft-r2e
+  NOT VACUOUS — the exact pre-fix file reproduces the Kaggle crash: `git show
+  HEAD:sft/kaggle/kernel_r3_baseline.py` run the same way ends in `ModuleNotFoundError: No module
+  named 'sft'`. Plus direct tests of the resolver: 1 match inserts it, 0 and 2 matches both raise.
+
+STEP 5 — MANIFEST PIN APPLIED (STEP 0(a) showed in-place line rewriting already existed).
+  build_and_push.sh writes the built payload's manifest sha256 into the STAGED kernel's
+  PINNED_MANIFEST_SHA line and exits 3 if the pin did not take; _preflight raises MANIFEST PIN
+  MISMATCH when the attached payload's manifest differs, and WARNS when a kernel carries no pin.
+  Verified end to end (no push): `SMOKE=1 bash sft/kaggle/build_and_push.sh --out <tmp>` printed
+  `staged kernel_r3_baseline.py -> .../sft/kaggle/.push`, `37:SMOKE = True   # SMOKE_FLAG_LINE`,
+  `38:PINNED_MANIFEST_SHA = "b9b1c77f..."   # PINNED_MANIFEST_SHA_LINE` — and the repo copies of
+  kernel_r2f.py / kernel_r3.py / kernel_r3_baseline.py were NOT touched by the script.
+
+STEP 6 — R3_RUN.md: push commands now point at sft/kaggle/.push, file counts 14 -> 17, plus the
+  "do not hand-push" warning, the new abort strings, and the smoke-quarantine note (same one-line
+  fix in R2F_RUN.md). unit_gate.sh gained tests/test_kernel_importable.py; full gate command line:
+    MSYS_NO_PATHCONV=1 docker run --rm --network none -v "${WD}:/w" -w /w rtlforge-verifier:r0 \
+      pytest -q tests/test_r3_pairs.py tests/test_r3_verdict.py \
+        tests/test_r3_decode_separation.py tests/test_r3_payload.py \
+        tests/test_validate_candidates.py tests/test_parse_baseloss.py \
+        tests/test_kernel_identity.py tests/test_r3_seed_determinism.py \
+        tests/test_r3_budget.py tests/test_r3_shard_merge.py \
+        tests/test_r3_fixture_quarantine.py tests/test_load_parity.py \
+        tests/test_r3_baseline.py tests/test_r3_generation_path.py \
+        tests/test_kernel_importable.py
+  (WD is set inside the script: WD="$(pwd -W 2>/dev/null || pwd)".)
+
+Housekeeping: deleted sft/kaggle/kernel.py.bak and kernel_r2f.py.bak — byproducts of the
+  `sed -i.bak` that D44 removes; .gitignore now covers sft/kaggle/.push/.
+
+Commands:
+- uv run --frozen python sft/kaggle/payload.py freeze -> froze 17 files.
+- uv run --frozen pytest -q                -> 239 passed, 769 skipped (was 222) — no regressions.
+- bash scripts/unit_gate.sh (offline docker, --network none) -> 111 passed (was 94).
+- git status: NO sft/data/r3_baseline_preds.jsonl, NO sft/data/r3_candidates.jsonl (nothing measured).

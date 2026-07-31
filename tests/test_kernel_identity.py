@@ -2,6 +2,7 @@
 must announce itself before preflight, so a wrong-kernel run (R2f, a CLOSED NEGATIVE arm) is
 unmistakable in the log and can never be read as R3 output. Read-only; part of the offline gate.
 """
+import ast
 import re
 from pathlib import Path
 
@@ -28,8 +29,22 @@ def test_kernels_have_distinct_nonempty_unit_tags():
     assert r3 == "R3-2" and r2f == "R2f"
 
 
-def test_r3_prints_identity_first_before_preflight():
-    src = (KAGGLE / "kernel_r3.py").read_text(encoding="utf-8")
-    assert "print(KERNEL_IDENTITY, flush=True)" in src
-    # the identity print must precede the preflight call in main()
-    assert src.index("KERNEL_IDENTITY, flush=True") < src.index("_preflight()")
+def test_r3_prints_identity_before_the_first_sft_import():
+    """R3-2f: AST ORDER, not string search. The identity print must be the first executable
+    statement — ahead of every sft import — so an IMPORT-TIME crash (the R3-2d session died on
+    `ModuleNotFoundError: No module named 'sft'`) is still attributable to a named kernel. The old
+    string-index check could not see this: it compared positions inside main() only."""
+    tree = ast.parse((KAGGLE / "kernel_r3.py").read_text(encoding="utf-8"))
+    printed = next(
+        (i for i, n in enumerate(tree.body)
+         if isinstance(n, ast.Expr) and isinstance(n.value, ast.Call)
+         and isinstance(n.value.func, ast.Name) and n.value.func.id == "print"
+         and any(isinstance(a, ast.Name) and a.id == "KERNEL_IDENTITY" for a in n.value.args)),
+        None)
+    assert printed is not None, "kernel_r3 never prints KERNEL_IDENTITY at module level"
+    first_sft = next(
+        (i for i, n in enumerate(tree.body)
+         if isinstance(n, ast.ImportFrom) and (n.module or "").split(".")[0] == "sft"),
+        None)
+    assert first_sft is not None and printed < first_sft, (
+        f"identity print at body index {printed}, first sft import at {first_sft}")

@@ -48,6 +48,9 @@ RUNTIME BUDGET + RESUMABLE SHARDING (R3-2c — make a doomed run fail cheap):
 """
 # ---- RUN MODE (line rewritten by build_and_push.sh — do not reformat) ----
 SMOKE = False   # SMOKE_FLAG_LINE
+PINNED_MANIFEST_SHA = ""   # PINNED_MANIFEST_SHA_LINE
+import glob  # noqa: E402
+import importlib.util  # noqa: E402
 import json  # noqa: E402
 import math  # noqa: E402
 import os  # noqa: E402
@@ -55,10 +58,42 @@ import pathlib  # noqa: E402
 import sys  # noqa: E402
 import time  # noqa: E402
 
+# Kernel identity — printed as the FIRST executable statement, ahead of the bootstrap and every
+# sft import, so a wrong-kernel run (e.g. the R2f training kernel, a CLOSED NEGATIVE arm) and an
+# import-time crash are BOTH attributable to a named kernel (R3-2f).
+KERNEL_UNIT = "R3-2"
+KERNEL_IDENTITY = f"[kernel] unit={KERNEL_UNIT} script=kernel_r3.py"
+print(KERNEL_IDENTITY, flush=True)
+
+# ---- BOOTSTRAP: put the payload on sys.path BEFORE any sft.* import (R3-2f) ------------------
+# On Kaggle the pushed script is /kaggle/src/script.py and THE REPO DOES NOT EXIST — every sft.*
+# module comes from the attached dataset. This cannot use _preflight: _preflight resolves DATASET
+# but lives behind the very path it would resolve. DELIBERATELY DUMB — it resolves a path and
+# nothing else (no hashes, no row counts); verification remains _preflight's job and still runs as
+# the first statement of main(). Duplicated verbatim in kernel_r3_baseline.py because, by
+# construction, neither kernel can import the other before this has run.
+PAYLOAD_SLUG = "rtlforge-sft-r2e"   # /kaggle/input/<slug>, from sft/kaggle/dataset-metadata.json
+
+
+def _bootstrap_payload(input_root="/kaggle/input"):
+    if importlib.util.find_spec("sft") is not None:
+        return None       # already importable (repo checkout, or bootstrapped) — nothing to do
+    roots = sorted(p for p in glob.glob(f"{input_root}/{PAYLOAD_SLUG}*") if os.path.isdir(p))
+    if len(roots) != 1:   # 0 or >1 — never silently pick one
+        raise RuntimeError(
+            f"[bootstrap] payload root not found for slug={PAYLOAD_SLUG} (matches={roots} under "
+            f"{input_root}) — attach exactly one current dataset version (sft/kaggle/R3_RUN.md).")
+    sys.path.insert(0, roots[0])
+    return roots[0]
+
+
+_bootstrap_payload()
+
 # REUSE the R2f-2b payload machinery verbatim (do NOT reimplement it).
 from sft.kaggle.kernel_r2f import (  # noqa: E402
     WORKING, _dump_pip_freeze, _hw_check, _pip_install_lock, _preflight,
 )
+from sft.preds_schema import SMOKE_FIELD  # noqa: E402
 
 os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 SMOKE = os.environ.get("SMOKE", "1" if SMOKE else "0") not in ("", "0", "false", "False")
@@ -106,13 +141,6 @@ META_NAME = "r3_candidates.meta.json"   # sidecar run-config record (STEP 1 cont
 BASELOSS_BEGIN = "=== BASELOSS_BEGIN ==="
 BASELOSS_END = "=== BASELOSS_END ==="
 BASELOSS_N_ORIGINALS = 40   # fixed 40-item sample of the 501 originals
-
-# Kernel identity — printed as the FIRST stdout line (before preflight) and written into the
-# manifest, so a wrong-kernel run (e.g. the R2f training kernel, a CLOSED NEGATIVE arm) is
-# unmistakable in the log and can never be read as R3 candidate output.
-KERNEL_UNIT = "R3-2"
-KERNEL_IDENTITY = f"[kernel] unit={KERNEL_UNIT} script=kernel_r3.py"
-
 
 def _read_jsonl(path):
     with open(path, encoding="utf-8") as f:
@@ -272,7 +300,7 @@ def _load_done(out_path):
     return done
 
 
-def _generate_to_file(model, tok, pool, out_path, *, total_candidates, batch=1):
+def _generate_to_file(model, tok, pool, out_path, *, total_candidates, batch=1, smoke=False):
     """k=8 SAMPLED completions per prompt, APPENDED + FLUSHED as produced (killed session =>
     valid partial JSONL; re-run resumes). Runs the throughput probe after PROBE_CANDIDATES
     completions and ABORTS if this session would blow the budget. Returns rows produced."""
@@ -296,8 +324,11 @@ def _generate_to_file(model, tok, pool, out_path, *, total_candidates, batch=1):
                         top_p=R3_SAMPLING_DECODE["top_p"], max_new_tokens=GEN_MAX_NEW_TOKENS,
                         pad_token_id=tok.eos_token_id)
                     text = tok.decode(out[0][enc["input_ids"].shape[1]:], skip_special_tokens=True)
-                    f.write(json.dumps({"prompt_id": p["task_id"], "candidate_idx": idx,
-                                        "seed": seed, "completion": text}) + "\n")
+                    row = {"prompt_id": p["task_id"], "candidate_idx": idx,
+                           "seed": seed, "completion": text}
+                    if smoke:               # a probe must never validate as candidates (R3-2f)
+                        row[SMOKE_FIELD] = True
+                    f.write(json.dumps(row) + "\n")
                     f.flush()
                     produced += 1
                     if not probed and produced >= PROBE_CANDIDATES:
@@ -351,10 +382,11 @@ def _base_loss_piggyback(model, tok, pool):
 
 
 def main():
-    print(KERNEL_IDENTITY, flush=True)   # FIRST stdout line, before preflight — identity sentinel
-    print(f"[mode] SMOKE={SMOKE}", flush=True)
+    print(f"[mode] SMOKE={SMOKE}", flush=True)   # identity already printed at module top
     # PREFLIGHT FIRST (reused verbatim) — hash-pinned payload before any pip/network/torch.
-    DATASET, _pf = _preflight()
+    # PINNED_MANIFEST_SHA is written into this kernel at push time: a stale-dataset/kernel
+    # pairing (what cost the R2f session) becomes a loud abort instead of a silent run.
+    DATASET, _pf = _preflight(pinned_manifest_sha=PINNED_MANIFEST_SHA)
     _hw_check()
     _pip_install_lock(DATASET)
     print("[pip] lock install done", flush=True)
@@ -375,9 +407,9 @@ def main():
     if SMOKE:
         # Exercise the probe on 2 prompts (== PROBE_CANDIDATES completions) but project the FULL
         # session so the operator sees the real [budget] verdict before committing.
-        smoke_out = f"{WORKING}/r3_smoke_candidates.jsonl"
+        smoke_out = f"{WORKING}/r3_smoke_candidates.jsonl"   # never the real artifact's path
         produced = _generate_to_file(model, tok, sub[:2], smoke_out,
-                                     total_candidates=total_candidates)
+                                     total_candidates=total_candidates, smoke=True)
         _write_meta(smoke_out, shard=SHARD)
         assert produced, "smoke candidates empty"
         _base_loss_piggyback(model, tok, pool[:4])

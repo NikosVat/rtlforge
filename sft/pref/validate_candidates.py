@@ -67,6 +67,7 @@ from sft.kaggle.kernel_r3 import (
     _candidate_seed,
     _meta_path,
 )
+from sft.preds_schema import assert_not_smoke
 from sft.pref import pool as poolmod
 
 REQUIRED = {"prompt_id": str, "candidate_idx": int, "seed": int, "completion": str}
@@ -306,6 +307,10 @@ def _run(path, *, pool_path=None, strict: bool, meta_path=None) -> Report:
     meta = None
     try:
         rows = _load(path)
+        try:                               # R3-2f: a smoke probe is not a candidate artifact
+            assert_not_smoke(path, rows)
+        except ValueError as e:
+            raise ValidationError(str(e)) from None
         _check_schema(rows, exact_seed=strict)
         # Run-config record: REQUIRED for --strict (real Kaggle output always writes it); checked
         # opportunistically at the structural level so the small pre-graded fixtures still pass.

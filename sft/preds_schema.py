@@ -16,6 +16,26 @@ PUBLIC = "public"
 PROBE = "probe"  # R2f: in-distribution templated holdout (template-memorization diagnostic)
 SPLITS = (HELD, PUBLIC, PROBE)
 _REQUIRED = frozenset({"id", "split", "completion"})
+SMOKE_FIELD = "smoke"   # every row a SMOKE run writes carries smoke=true — see assert_not_smoke
+
+
+def assert_not_smoke(path, rows=None) -> None:
+    """Refuse a SMOKE probe where a real measurement is expected (R3-2f).
+
+    A 2-row smoke probe and a 197-row measurement are both valid JSONL and differ in nothing a
+    schema check can see, so BOTH signals are used: the filename (smoke output never shares a name
+    with the real artifact) and the per-row flag. Same rule that quarantined the R3-1 fixtures.
+    Raises ValueError; callers re-raise it in their own error dialect."""
+    name = Path(path).name
+    if "smoke" in name.lower():
+        raise ValueError(
+            f"SMOKE ARTIFACT REFUSED: {name} is a smoke probe, not a measurement — grade/validate "
+            "the full-run artifact only")
+    for i, r in enumerate(rows or (), 1):
+        if r.get(SMOKE_FIELD):
+            raise ValueError(
+                f"SMOKE ARTIFACT REFUSED: {name} row {i} carries {SMOKE_FIELD}=true — grade/"
+                "validate the full-run artifact only")
 
 
 def split_of(split_file) -> str:

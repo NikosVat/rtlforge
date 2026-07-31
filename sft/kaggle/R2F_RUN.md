@@ -42,7 +42,7 @@ the R2e kernel is untouched.
 
 ```bash
 (cd sft/kaggle/dataset && kaggle datasets version -m "R2f payload (manifest-pinned)" -d)
-(cd sft/kaggle        && kaggle kernels push)
+(cd sft/kaggle/.push  && kaggle kernels push)   # R3-2f: staged copy (SMOKE + manifest pin)
 ```
 Expected: dataset version uploads; `kaggle kernels push` prints the kernel URL.
 

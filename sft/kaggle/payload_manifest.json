@@ -54,12 +54,27 @@
     {
       "src": "sft/preds_schema.py",
       "dst": "sft/preds_schema.py",
-      "sha256": "b8e2643f4781a4d3114905c3cbbff45a14695fae7089ecfc0a3e7598a7247493"
+      "sha256": "10125f2e0f2e97e54aaf0bf5ce12bdea9d61655e1b239be00fc7deb949dc539f"
     },
     {
       "src": "sft/train_qlora.py",
       "dst": "sft/train_qlora.py",
       "sha256": "1111dd7ccb2d0d34b8ebfddcf3fcfa444a5f4fcbb8b11a89c4eb423b65eb50e0"
+    },
+    {
+      "src": "sft/kaggle/__init__.py",
+      "dst": "sft/kaggle/__init__.py",
+      "sha256": "a5fd4e6080722a3ca04c6db3295e9e8aa19b564999c7da4b97dcdcec40c335ed"
+    },
+    {
+      "src": "sft/kaggle/kernel_r2f.py",
+      "dst": "sft/kaggle/kernel_r2f.py",
+      "sha256": "b6435cee00a0506b4408652223ecffc56a5ae818e7ae13ba92a38ef1d844b82d"
+    },
+    {
+      "src": "sft/kaggle/kernel_r3.py",
+      "dst": "sft/kaggle/kernel_r3.py",
+      "sha256": "2dfc100802a5c4133e15fc60b73e25682b09d7a4f7110126c9d135f616eac6e9"
     },
     {
       "src": "bake/__init__.py",

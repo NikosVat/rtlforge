@@ -136,6 +136,10 @@ def _summary(results) -> dict:
 def run(preds_path, out_path, *, timeout_s: float = 10.0) -> dict:
     cfg_check = assert_decode_parity()
     rows = preds_schema.read(preds_path)
+    try:                                   # R3-2f: a 2-row smoke probe is not a measurement
+        preds_schema.assert_not_smoke(preds_path, rows)
+    except ValueError as e:
+        raise SystemExit(str(e)) from None
     report = {"config_check": cfg_check, "splits": {}}
     for s in preds_schema.SPLITS:
         srows = [r for r in rows if r["split"] == s]

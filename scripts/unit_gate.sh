@@ -22,6 +22,10 @@
 #                                 is exactly R3-2 and printed before preflight (wrong-kernel guard)
 #   test_r3_seed_determinism.py   the per-candidate seed is POSITION-INDEPENDENT (pure fn of
 #                                 candidate_idx) so sharding/resume cannot change a candidate's seed
+#   test_kernel_importable.py     every sft/kaggle entrypoint LOADS where the repo does not exist:
+#                                 no module-level sft import before the bootstrap (AST), and running
+#                                 the file with the repo unimportable fails with a NAMED bootstrap/
+#                                 preflight error, never `No module named 'sft'` (the R3-2d crash)
 #   test_r3_generation_path.py    the REAL writer (_generate_to_file) driven against a stub model:
 #                                 the same (prompt_id, candidate_idx) is byte-identical alone,
 #                                 first, last and across a 2-shard split; and the writer's own
@@ -48,4 +52,5 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none -v "${WD}:/w" -w /w \
               tests/test_kernel_identity.py tests/test_r3_seed_determinism.py \
               tests/test_r3_budget.py tests/test_r3_shard_merge.py \
               tests/test_r3_fixture_quarantine.py tests/test_load_parity.py \
-              tests/test_r3_baseline.py tests/test_r3_generation_path.py
+              tests/test_r3_baseline.py tests/test_r3_generation_path.py \
+              tests/test_kernel_importable.py

@@ -35,11 +35,45 @@ load-config parity assertion fires.
 """
 # ---- RUN MODE (line rewritten by build_and_push.sh — do not reformat) ----
 SMOKE = False   # SMOKE_FLAG_LINE
+PINNED_MANIFEST_SHA = ""   # PINNED_MANIFEST_SHA_LINE
+import glob  # noqa: E402
+import importlib.util  # noqa: E402
 import json  # noqa: E402
 import os  # noqa: E402
 import pathlib  # noqa: E402
 import sys  # noqa: E402
 import time  # noqa: E402
+
+KERNEL_UNIT = "R3-2d"
+KERNEL_IDENTITY = f"[kernel] unit={KERNEL_UNIT} script=kernel_r3_baseline.py"
+# FIRST EXECUTABLE STATEMENT — ahead of the bootstrap and every sft import, so even an import-time
+# crash is attributable to a NAMED kernel (R3-2f: the R3-2d session died on `ModuleNotFoundError:
+# No module named 'sft'` with nothing in the log identifying which kernel had died).
+print(KERNEL_IDENTITY, flush=True)
+
+# ---- BOOTSTRAP: put the payload on sys.path BEFORE any sft.* import (R3-2f) ------------------
+# On Kaggle the pushed script is /kaggle/src/script.py and THE REPO DOES NOT EXIST — every sft.*
+# module comes from the attached dataset. This cannot use _preflight: _preflight resolves DATASET
+# but lives behind the very path it would resolve. DELIBERATELY DUMB — it resolves a path and
+# nothing else (no hashes, no row counts); verification remains _preflight's job and still runs as
+# the first statement of main(). Duplicated verbatim in kernel_r3.py because, by construction,
+# neither kernel can import the other before this has run.
+PAYLOAD_SLUG = "rtlforge-sft-r2e"   # /kaggle/input/<slug>, from sft/kaggle/dataset-metadata.json
+
+
+def _bootstrap_payload(input_root="/kaggle/input"):
+    if importlib.util.find_spec("sft") is not None:
+        return None       # already importable (repo checkout, or bootstrapped) — nothing to do
+    roots = sorted(p for p in glob.glob(f"{input_root}/{PAYLOAD_SLUG}*") if os.path.isdir(p))
+    if len(roots) != 1:   # 0 or >1 — never silently pick one
+        raise RuntimeError(
+            f"[bootstrap] payload root not found for slug={PAYLOAD_SLUG} (matches={roots} under "
+            f"{input_root}) — attach exactly one current dataset version (sft/kaggle/R3_RUN.md).")
+    sys.path.insert(0, roots[0])
+    return roots[0]
+
+
+_bootstrap_payload()
 
 from sft.kaggle.kernel_r2f import (  # noqa: E402
     WORKING, _dump_pip_freeze, _hw_check, _pip_install_lock, _preflight,
@@ -48,13 +82,13 @@ from sft.kaggle.kernel_r3 import (  # noqa: E402
     BASE_MODEL, GEN_MAX_NEW_TOKENS, PROBE_CANDIDATES, PROGRESS_EVERY, R3_EVAL_DECODE,
     _budget_or_abort, _load_base, _render,
 )
+from sft.preds_schema import SMOKE_FIELD  # noqa: E402
 
 os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 SMOKE = os.environ.get("SMOKE", "1" if SMOKE else "0") not in ("", "0", "false", "False")
 
-KERNEL_UNIT = "R3-2d"
-KERNEL_IDENTITY = f"[kernel] unit={KERNEL_UNIT} script=kernel_r3_baseline.py"
 OUT_NAME = "r3_baseline_preds.jsonl"
+SMOKE_OUT_NAME = "r3_baseline_preds.SMOKE.jsonl"   # NEVER the real artifact's path (R3-2f)
 META_NAME = "r3_baseline_meta.json"
 
 # LEG A = the arm's load config (4-bit NF4) — the REQUIRED artifact, the verdict's new referent.
@@ -105,8 +139,9 @@ def _greedy(model, tok, prompt):
     return tok.decode(out[0][enc["input_ids"].shape[1]:], skip_special_tokens=True)
 
 
-def _run_leg(leg, dataset, out_path, splits, *, limit=None, budget_total=None):
-    """Generate one leg's completions, appending+flushing each row. Returns rows produced."""
+def _run_leg(leg, dataset, out_path, splits, *, limit=None, budget_total=None, smoke=False):
+    """Generate one leg's completions, appending+flushing each row. Returns rows produced.
+    `smoke` tags every row so a probe can never be graded as a measurement (R3-2f)."""
     model, tok = _load_base(leg["load_config"])
     done = _done_keys(out_path)
     tasks = []
@@ -122,8 +157,11 @@ def _run_leg(leg, dataset, out_path, splits, *, limit=None, budget_total=None):
             if (leg["leg"], label, task["id"]) in done:
                 continue
             text = _greedy(model, tok, task["prompt"])
-            f.write(json.dumps({"id": task["id"], "split": label, "completion": text,
-                                "leg": leg["leg"], "load_config": leg["load_config"]}) + "\n")
+            row = {"id": task["id"], "split": label, "completion": text,
+                   "leg": leg["leg"], "load_config": leg["load_config"]}
+            if smoke:
+                row[SMOKE_FIELD] = True
+            f.write(json.dumps(row) + "\n")
             f.flush()
             produced += 1
             if not probed and produced >= PROBE_CANDIDATES:
@@ -138,9 +176,10 @@ def _run_leg(leg, dataset, out_path, splits, *, limit=None, budget_total=None):
 
 
 def main():
-    print(KERNEL_IDENTITY, flush=True)      # FIRST stdout line — identity sentinel
-    print(f"[mode] SMOKE={SMOKE}", flush=True)
-    DATASET, _pf = _preflight()             # hash-pinned payload BEFORE any pip/network/torch
+    print(f"[mode] SMOKE={SMOKE}", flush=True)   # identity already printed at module top
+    # hash-pinned payload BEFORE any pip/network/torch; PINNED_MANIFEST_SHA (written into this
+    # kernel at push time) makes a stale-dataset/kernel pairing a loud abort, not a silent run.
+    DATASET, _pf = _preflight(pinned_manifest_sha=PINNED_MANIFEST_SHA)
     _hw_check()
     _pip_install_lock(DATASET)
     print("[pip] lock install done", flush=True)
@@ -149,14 +188,19 @@ def main():
     sys.path.insert(0, DATASET)
     assert torch.cuda.is_available(), "no CUDA — Kaggle GPU accelerator not enabled"
     os.makedirs(WORKING, exist_ok=True)
-    out_path = f"{WORKING}/{OUT_NAME}"
 
     if SMOKE:
-        n = _run_leg(LEG_A, DATASET, out_path, (("public.jsonl", "public"),), limit=2,
-                     budget_total=197)
-        print(f"R3-2d SMOKE done: {n} baseline completions (leg A, 2 public prompts)")
+        # SMOKE output NEVER shares a path with the real artifact and every row is tagged
+        # smoke=true, so a 2-row probe cannot be graded as the 197-row measurement (R3-2f).
+        smoke_path = f"{WORKING}/{SMOKE_OUT_NAME}"
+        n = _run_leg(LEG_A, DATASET, smoke_path, (("public.jsonl", "public"),), limit=2,
+                     budget_total=197, smoke=True)
+        print(f"R3-2d SMOKE done: {n} baseline completions (leg A, 2 public prompts) "
+              f"-> {SMOKE_OUT_NAME} (tagged {SMOKE_FIELD}=true; NOT gradeable)")
         _dump_pip_freeze()
         return
+
+    out_path = f"{WORKING}/{OUT_NAME}"
 
     # LEG A FIRST and COMPLETE — the required artifact must exist before Leg B risks the clock.
     a = _run_leg(LEG_A, DATASET, out_path, LEG_A_SPLITS, budget_total=197)

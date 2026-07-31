@@ -3,6 +3,7 @@
 MACHINERY only: no GPU, no training, no real data. The kernel module must stay import-safe on the
 host (no torch at module level) so these run in the offline docker gate.
 """
+import ast
 import json
 from pathlib import Path
 
@@ -22,10 +23,48 @@ def test_identity_sentinel_is_distinct_and_first():
     assert B.KERNEL_UNIT == "R3-2d"
     assert B.KERNEL_IDENTITY == "[kernel] unit=R3-2d script=kernel_r3_baseline.py"
     assert B.KERNEL_UNIT != K.KERNEL_UNIT          # never confusable with the candidate kernel
-    src = (KAGGLE / "kernel_r3_baseline.py").read_text(encoding="utf-8")
-    body = src.split("def main()", 1)[1]
-    assert body.index("KERNEL_IDENTITY") < body.index("_preflight"), \
-        "identity sentinel must print BEFORE preflight"
+    # R3-2f: the identity now prints at MODULE level (ahead of the bootstrap and every sft import)
+    # so an IMPORT-time crash still names the kernel. Full ordering is asserted by AST in
+    # tests/test_kernel_importable.py; here just pin that it is a module-level statement.
+    tree = ast.parse((KAGGLE / "kernel_r3_baseline.py").read_text(encoding="utf-8"))
+    assert any(isinstance(n, ast.Expr) and isinstance(n.value, ast.Call)
+               and getattr(n.value.func, "id", "") == "print"
+               and any(getattr(a, "id", "") == "KERNEL_IDENTITY" for a in n.value.args)
+               for n in tree.body), "identity sentinel must print at module level"
+
+
+# --- R3-2f STEP 3: a SMOKE probe can never be mistaken for the measurement ----
+
+def test_smoke_output_never_shares_the_real_artifact_path():
+    assert B.SMOKE_OUT_NAME != B.OUT_NAME
+    assert "smoke" in B.SMOKE_OUT_NAME.lower() and "smoke" not in B.OUT_NAME.lower()
+
+
+def test_grade_refuses_smoke_rows_and_smoke_filenames(tmp_path):
+    from sft import preds_schema
+    row = {"id": "and2", "split": "public", "completion": "```verilog\nmodule m; endmodule\n```"}
+    tagged = tmp_path / "preds.jsonl"            # real name, but rows carry the flag
+    tagged.write_text(json.dumps({**row, preds_schema.SMOKE_FIELD: True}) + "\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="SMOKE ARTIFACT REFUSED"):
+        G.run(str(tagged), str(tmp_path / "grade.json"))
+    named = tmp_path / B.SMOKE_OUT_NAME          # clean rows, but a smoke name
+    named.write_text(json.dumps(row) + "\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="SMOKE ARTIFACT REFUSED"):
+        G.run(str(named), str(tmp_path / "grade.json"))
+
+
+def test_validate_candidates_refuses_smoke(tmp_path):
+    import sft.pref.validate_candidates as vc
+    from sft import preds_schema
+    cand = {"prompt_id": "and2", "candidate_idx": 0, "seed": K.SAMPLING_SEED, "completion": "x"}
+    tagged = tmp_path / "r3_candidates.jsonl"
+    tagged.write_text(json.dumps({**cand, preds_schema.SMOKE_FIELD: True}) + "\n", encoding="utf-8")
+    rep = vc.structural(str(tagged))
+    assert not rep.ok and "SMOKE ARTIFACT REFUSED" in rep.errors[0]
+    named = tmp_path / "r3_smoke_candidates.jsonl"
+    named.write_text(json.dumps(cand) + "\n", encoding="utf-8")
+    rep = vc.structural(str(named))
+    assert not rep.ok and "SMOKE ARTIFACT REFUSED" in rep.errors[0]
 
 
 def test_eval_decode_is_the_frozen_r1c_greedy_config():

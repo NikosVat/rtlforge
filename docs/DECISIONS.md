@@ -461,3 +461,41 @@ D42 2026-07-31 | The R3 fixture roster is DECLARED, not discovered: scripts/fixt
     -> exit 1). | Rejected: globbing the directory as the roster (then a deleted fixture is simply
     never mentioned — exactly the erosion the table exists to catch); a separate manifest file (one
     more thing to drift from the script that reads it).
+
+D43 2026-08-01 | The Kaggle payload SHIPS THE sft.kaggle PACKAGE SOURCE and the pushed entrypoint
+    puts it on sys.path with a 12-line bootstrap BEFORE its first sft import (PATH 3). Facts that
+    forced this: (a) there is NO bundler — sft/kaggle/build_and_push.sh assembles the DATA payload
+    (payload.py build) and `kaggle kernels push` uploads the raw code_file, one file, no inlining;
+    (b) kernel_r2f.py ran on Kaggle only because it DEFINES _preflight/_hw_check/_pip_install_lock/
+    _dump_pip_freeze/WORKING inline (kernel_r2f.py:40-176) and imports sft only INSIDE functions
+    (:251-252); (c) kernel_r3.py:59 and kernel_r3_baseline.py:44,47 import sft.kaggle.* at MODULE
+    level, which is what killed the R3-2d SMOKE session; (d) the payload shipped sft/__init__.py,
+    sft/preds_schema.py, sft/train_qlora.py, bake/* — the sft package but NOT sft/kaggle/*, so a
+    bootstrap alone could not have resolved those imports; (e) _preflight requires the manifest's
+    files to be PRESENT, not that the payload contain exactly them (kernel_r2f.py:102-106), so
+    adding files is safe. ACKNOWLEDGED WINDOW: importing package code from the payload EXECUTES
+    payload code BEFORE _preflight's hash verification — the payload is trusted for the duration of
+    those imports. The bootstrap is therefore limited to PATH RESOLUTION (glob one slug, insert,
+    raise on 0 or >1 matches — never silently pick one); it computes no hashes and reads no data,
+    and _preflight still runs as the first statement of main(). The window is 3 module imports
+    wide and cannot be closed without reimplementing hash verification outside the package it
+    verifies. | Rejected: writing a bundler that inlines helpers into one uploaded file (a real
+    build system for a 2-kernel repo, and the inlined artifact stops matching the reviewed source);
+    duplicating _preflight into every kernel (the R2e fork-and-drift failure, by hand); moving the
+    sft imports inside main() (would work, but leaves the module-level import trap armed for the
+    next kernel and hides the payload dependency from the reader).
+
+D44 2026-08-01 | build_and_push.sh STAGES the pushed kernel (sft/kaggle/.push/) instead of editing
+    the repo in place, and pins the payload it was built against. The old script ran
+    `sed -i.bak` on a HARDCODED kernel_r2f.py regardless of kernel-metadata.json code_file: the
+    R3-2d "SMOKE" push therefore shipped kernel_r3_baseline.py with SMOKE=False and left
+    kernel_r2f.py dirty in git (observed in the working tree at the start of R3-2f). D43 also makes
+    in-place editing impossible: kernel_r2f.py and kernel_r3.py are now hash-pinned payload files,
+    so mutating them fails the next build with hash drift. Now: copy code_file + kernel-metadata
+    into $STAGE, rewrite SMOKE_FLAG_LINE and PINNED_MANIFEST_SHA_LINE THERE, push from THERE, and
+    hard-fail (exit 3) if the pin did not take. _preflight aborts on a pin mismatch and WARNS when
+    a kernel carries no pin (i.e. was pushed by hand) — the "new dataset version, stale kernel"
+    pairing that cost the R2f session is now loud. | Rejected: re-freezing the manifest on every
+    SMOKE toggle (two dataset versions per job, and a hash pin that changes per push pins nothing);
+    normalizing the SMOKE line out of payload copies at build time (freeze and preflight would have
+    to hash normalized content — new mechanism, subtler than the problem).

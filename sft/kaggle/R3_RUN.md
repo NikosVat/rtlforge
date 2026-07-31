@@ -24,28 +24,49 @@ configs and `sft/eval/r3_verdict.py` will REFUSE to run (`LOAD CONFIG DRIFT`).
 job (its own kernel id, e.g. `...-r3-baseline`), then:
 
 ```bash
-bash sft/kaggle/build_and_push.sh --dry-run --out sft/kaggle/dataset   # same 14-file payload
-(cd sft/kaggle && kaggle kernels push)
+bash sft/kaggle/build_and_push.sh --dry-run --out sft/kaggle/dataset   # 17-file payload
 ```
 Run SMOKE first, then the full job (Accelerator = **GPU T4 x2**):
 ```bash
 SMOKE=1 PUSH=1 bash sft/kaggle/build_and_push.sh
 PUSH=1 bash sft/kaggle/build_and_push.sh
 ```
+**Do NOT `kaggle kernels push` by hand from `sft/kaggle/` (R3-2f).** The script stages the kernel
+named by `kernel-metadata.json` `code_file` into `sft/kaggle/.push/` and rewrites TWO lines in that
+staged copy only — `SMOKE = True|False` and `PINNED_MANIFEST_SHA`. A hand push skips both: it ships
+whatever `SMOKE` the repo file happens to carry (the R3-2d SMOKE run shipped `SMOKE=False`, because
+the old script rewrote the flag in `kernel_r2f.py` regardless of `code_file`) and leaves the kernel
+unpinned, so a stale kernel/dataset pairing runs silently instead of aborting. Read the two lines
+the script echoes before confirming the push. The payload now also ships
+`sft/kaggle/{__init__,kernel_r2f,kernel_r3}.py` — the pushed kernel imports them at module level —
+so editing any of those means `python sft/kaggle/payload.py freeze`, commit, and a new dataset
+version.
+
 **PASS condition — these three lines, IN THIS ORDER:**
 ```
-[kernel] unit=R3-2d script=kernel_r3_baseline.py     <-- FIRST line; identity sentinel
+[kernel] unit=R3-2d script=kernel_r3_baseline.py     <-- FIRST line, printed BEFORE any import
 [preflight] payload OK: rtlforge-sft-r2e, train_rows=771, manifest sha256 <12 hex>
 [budget] observed=<X.X>s/cand batch=1 projected_total=<Y.Y>h budget=9.0h verdict=OK
 ```
+The identity line now prints ahead of the payload bootstrap and every `sft` import, so even a
+crash *at import time* names the kernel (R3-2f: the first R3-2d attempt died on
+`ModuleNotFoundError: No module named 'sft'` with nothing in the log identifying the run).
+A `[preflight] WARNING: no PINNED_MANIFEST_SHA` line means the kernel was pushed by hand — the
+kernel/dataset pairing is unverified; re-push with the script.
 then `[leg A] 4-bit NF4 complete: 197 rows`, `[leg B] float16 unquantized complete: 155 rows`,
 and `R3-2d kernel done`.
 
 **ABORT immediately if:** the first line names any other script (`kernel_r3.py`, `kernel_r2f.py`);
 you see `TRAIN_LOG_BEGIN`, `"unit": "R2f"`, or any adapter output (this job trains NOTHING);
 or `[budget] ... verdict=ABORT` (leg A alone would not fit — re-run with a smaller split set, do
-not let it run to a timeout). `STALE DATASET` / `PAYLOAD INCOMPLETE` / `HASH MISMATCH` mean the
-attached payload is wrong — fix per step 3 below.
+not let it run to a timeout). `STALE DATASET` / `PAYLOAD INCOMPLETE` / `HASH MISMATCH` /
+`MANIFEST PIN MISMATCH` / `[bootstrap] payload root not found` all mean the attached payload is
+wrong or absent — fix per step 3 below.
+
+**SMOKE output is not gradeable and cannot be mistaken for the artifact (R3-2f):** the smoke path
+writes `r3_baseline_preds.SMOKE.jsonl` with every row tagged `smoke=true`, and both
+`sft.eval.grade_r2f` and `sft.pref.validate_candidates` refuse such a file
+(`SMOKE ARTIFACT REFUSED`). Only the full run writes `r3_baseline_preds.jsonl`.
 
 **Leg A is the required artifact** and is written FIRST and complete, so a session timeout during
 leg B still leaves it. Download `r3_baseline_preds.jsonl` to `sft/data/r3_baseline_preds.jsonl`,
@@ -71,14 +92,14 @@ python -m sft.eval.r2f_recompare --base sft/runs/r3_baseline/grade_base_4bit.jso
 ## 1. Build the payload (shared manifest, hash-verified)
 
 The R3 pool file rides the SAME hash-pinned manifest as R2f (reused, not forked); it now
-lists **14 files** including `r3_prompt_pool.jsonl` (`pool_rows=350`).
+lists **17 files** including `r3_prompt_pool.jsonl` (`pool_rows=350`).
 
 ```bash
 bash sft/kaggle/build_and_push.sh --dry-run --out sft/kaggle/dataset
 ```
 Expected last lines include:
 ```
-built payload -> .../sft/kaggle/dataset (14 files, scalars={'train_rows': 771, 'probe_rows': 30, 'public_rows': 155, 'held_rows': 12, 'pool_rows': 350})
+built payload -> .../sft/kaggle/dataset (17 files, scalars={'train_rows': 771, 'probe_rows': 30, 'public_rows': 155, 'held_rows': 12, 'pool_rows': 350})
 dry-run: payload assembled at sft/kaggle/dataset (no kernel edit, no push)
 ```
 If it prints `build: repo missing ...` or `build: hash drift ...`, STOP — a pinned file
@@ -94,19 +115,19 @@ test -f sft/kaggle/dataset/r3_prompt_pool.jsonl && echo OK
 
 `sft/kaggle/kernel-metadata.json` must run **`kernel_r3.py`** (not `kernel_r2f.py`) as its own
 kernel id (e.g. `...-r3-candidates`). Confirm that before pushing. The dataset slug stays
-`nvatopoulos/rtlforge-sft-r2e`; you push a NEW VERSION whose payload contains the 14-file
+`nvatopoulos/rtlforge-sft-r2e`; you push a NEW VERSION whose payload contains the 17-file
 manifest with `r3_prompt_pool.jsonl`.
 
 ```bash
 (cd sft/kaggle/dataset && kaggle datasets version -m "R2f+R3 payload (adds r3_prompt_pool)" -d)
-(cd sft/kaggle        && kaggle kernels push)
+(cd sft/kaggle/.push  && kaggle kernels push)   # staged copy, NOT the repo file
 ```
 
 ## 3. CONFIRM the NEW dataset VERSION is the one attached (the step that bit us in R2f)
 
 Open the kernel URL → **Data** panel. Confirm the attached `nvatopoulos/rtlforge-sft-r2e`
 version timestamp matches the push you just did, and that its payload has
-`payload_manifest.json` with 14 files. Attaching an OLD version (no `r3_prompt_pool.jsonl`) is
+`payload_manifest.json` with 17 files. Attaching an OLD version (no `r3_prompt_pool.jsonl`) is
 exactly the R2e/R2f failure — the kernel refuses it (`STALE DATASET` / `PAYLOAD INCOMPLETE`).
 Ensure EXACTLY ONE dataset is attached (the kernel hard-fails on >1).
 
@@ -148,7 +169,8 @@ adapter (`r2f_adapter`) output — the notebook is running the WRONG SCRIPT (`ke
 NEGATIVE arm). **A wrong-kernel run produces NO usable R3 artifact and MUST be re-run** — nothing in
 its log is R3 data, do not read a single number from it:
   1. Fix `sft/kaggle/kernel-metadata.json` `code_file` to `kernel_r3.py`.
-  2. Re-push the KERNEL (`kaggle kernels push`), not just the dataset version.
+  2. Re-push the KERNEL via `PUSH=1 bash sft/kaggle/build_and_push.sh`, not just the dataset
+     version (the script stages + pins it; a hand push ships an unpinned, wrong-SMOKE kernel).
   3. On the Kaggle run page, confirm the executed script is `kernel_r3.py` AND the first log line is
      `[kernel] unit=R3-2 script=kernel_r3.py` before reading any numbers.
 `parse_baseloss` now hard-fails on a wrong-kernel log automatically, but confirm on the run page too.
