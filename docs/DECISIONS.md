@@ -427,3 +427,37 @@ D40 2026-07-31 | R3 per-candidate seed is a function of candidate_idx ALONE — 
     hash of (prompt_id, candidate_idx) — it would break the committed seed-band/exact-derivation
     invariant and every R3-2a fixture for no gain, since the current derivation is ALREADY
     position-independent; leaving the property undocumented (it is load-bearing for sharding).
+
+D41 2026-07-31 | R3 candidate generation stays ONE generate() CALL PER CANDIDATE, and batching k
+    candidates into a single call is a GATED change. Settled by reading the writer, not by claim
+    (R3-2e STEP 1, CASE A): sft/kaggle/kernel_r3.py:294-297 `out = model.generate(**enc,
+    do_sample=True, temperature=..., top_p=..., max_new_tokens=..., pad_token_id=...)` — NO
+    num_return_sequences, NO num_beams, and `enc` is a single rendered prompt (batch dim 1);
+    kernel_r3.py:292-293 `seed = _candidate_seed(idx)` / `torch.manual_seed(seed)` sits immediately
+    before it, INSIDE `for idx in todo`. The only other seeding in the kernel is
+    `random.Random(SAMPLING_SEED)` at kernel_r3.py:338 (baseloss sampling, non-torch, unrelated).
+    CONSEQUENCE: the per-row `seed` field is a guarantee the code actually provides, so no artifact
+    overclaims, and D40's position-independence holds end to end. THROUGHPUT: batch=1 is therefore
+    the real generation regime — the pre-registered budget probe already projects at batch=1
+    (kernel_r3._budget_probe default), so the 9.0h ABORT (D37) is measuring the regime that will
+    actually run; a 2800-candidate session that does not fit gets sharded, not silently batched.
+    IF THIS EVER CHANGES to k-from-one-batched-call, the per-candidate seed is NO LONGER honored and
+    the honest fix is mandatory: seed ONCE per prompt, record `batch_seed` (not `seed`) on the rows,
+    move validate_candidates' seed-band invariant to prompt-level, and hard-fail any shard boundary
+    that splits a prompt's k candidates. | Rationale: a recorded field that names a reproducibility
+    guarantee must be one the code delivers; verifying it against the call site (and against
+    tests/test_r3_generation_path.py, which drives the real writer) is cheaper than discovering
+    mid-R3 that seeds were decorative. Rejected: batching now for throughput before any real
+    timing exists (optimizing without a baseline, and it would silently void the seed claim);
+    documenting the batch=1 assumption in a comment only (comments do not fail).
+
+D42 2026-07-31 | The R3 fixture roster is DECLARED, not discovered: scripts/fixture_table.py
+    exits non-zero on MISSING (declared, absent on disk) OR UNDECLARED (on disk, named by no
+    declaration), with EXPECTED + SUPPORT committed in the script. Prompted by R3-2e finding the
+    bad-UTF-8 hard-fail case existed only as bytes written to tmp_path, so the table listed 15
+    checks while the fixture directory it claimed to describe had no such file — a table that could
+    only ever pass. The fixture is now committed (tests/fixtures/r3/candidates_bad_utf8.jsonl) and
+    both failure directions were DEMONSTRATED, not assumed (stray file -> exit 1; ghost declaration
+    -> exit 1). | Rejected: globbing the directory as the roster (then a deleted fixture is simply
+    never mentioned — exactly the erosion the table exists to catch); a separate manifest file (one
+    more thing to drift from the script that reads it).

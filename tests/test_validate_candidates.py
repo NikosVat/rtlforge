@@ -1,6 +1,7 @@
 """R3-2a — the candidate-ingest validator (sft/pref/validate_candidates). MACHINERY only: no
-GPU, no training, no real data. Fixtures live under tests/fixtures/r3/; any non-UTF-8 case is
-written to tmp_path (never a committed binary artifact). Part of the offline docker unit gate.
+GPU, no training, no real data. Fixtures live under tests/fixtures/r3/, INCLUDING the non-UTF-8
+case (R3-2e: it was written to tmp_path, so scripts/fixture_table.py had no file to run and the
+table could not report the row it claimed to cover). Part of the offline docker unit gate.
 """
 from pathlib import Path
 
@@ -39,6 +40,7 @@ def test_golden_strict_passes(tmp_path, capsys):
     ("candidates_wrong_temp.jsonl", "decode param 'temperature'"),
     ("candidates_greedy_params.jsonl", "decode param 'do_sample'"),
     ("candidates_dup_id.jsonl", "duplicate candidate_idx"),
+    ("candidates_bad_utf8.jsonl", "non-UTF-8"),
 ])
 def test_structural_hard_fail(tmp_path, capsys, fixture, substr):
     code, out = _cli(tmp_path, capsys, ["--candidates", str(FIX / fixture)])
@@ -54,13 +56,6 @@ def test_strict_coverage_hard_fail(tmp_path, capsys, fixture, substr):
     code, out = _cli(tmp_path, capsys,
                       ["--candidates", str(FIX / fixture), "--pool", POOL, "--strict"])
     assert code == 1 and substr in out
-
-
-def test_non_utf8_hard_fail(tmp_path, capsys):
-    bad = tmp_path / "bad.jsonl"
-    bad.write_bytes(b'{"prompt_id":"and2","candidate_idx":0,"seed":20260729,"completion":"x\xff"}\n')
-    code, out = _cli(tmp_path, capsys, ["--candidates", str(bad)])
-    assert code == 1 and "non-UTF-8" in out
 
 
 def test_strict_requires_pool(tmp_path, capsys):

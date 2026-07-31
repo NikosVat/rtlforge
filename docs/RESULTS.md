@@ -1170,3 +1170,78 @@ Commands:
 - bash scripts/unit_gate.sh (offline docker, --network none) -> 91 passed (was 59).
 - uv run --frozen python scripts/fixture_table.py -> 15 checks, 0 MISSING, exit 0.
 - git status: NO sft/data/r3_candidates.jsonl, NO sft/data/r3_baseline_preds.jsonl (nothing measured).
+
+## 2026-07-31 — R3-2e: seed semantics verified against the real writer; the fixture table made able to fail
+UNIT: small, final pre-launch. Two defects + one guard. NO new dependencies, NO network, NO GPU,
+no new subsystem. Nothing measured — this unit produces no R3 number.
+
+STEP 1 — SEED SEMANTICS: **CASE A**, reported verbatim from the code.
+  sft/kaggle/kernel_r3.py:290    enc = tok(_render(tok, p["prompt"]), return_tensors="pt").to(model.device)
+  sft/kaggle/kernel_r3.py:291    for idx in todo:
+  sft/kaggle/kernel_r3.py:292        seed = _candidate_seed(idx)
+  sft/kaggle/kernel_r3.py:293        torch.manual_seed(seed)
+  sft/kaggle/kernel_r3.py:294        out = model.generate(
+  sft/kaggle/kernel_r3.py:295            **enc, do_sample=True, temperature=R3_SAMPLING_DECODE["temperature"],
+  sft/kaggle/kernel_r3.py:296            top_p=R3_SAMPLING_DECODE["top_p"], max_new_tokens=GEN_MAX_NEW_TOKENS,
+  sft/kaggle/kernel_r3.py:297            pad_token_id=tok.eos_token_id)
+  num_return_sequences: ABSENT (grep over sft/ returns no hit). num_beams: ABSENT. Batch: ONE
+  prompt encoded per prompt (`return_tensors="pt"`, batch dim 1), and the row is decoded from
+  `out[0]` (kernel_r3.py:298) — one sequence per call, k calls per prompt.
+  ALL torch RNG seeding in the kernel: kernel_r3.py:293 `torch.manual_seed(seed)` — the ONLY one,
+  issued immediately before each generate() call. No set_seed, no torch.Generator anywhere in sft/.
+  (The one other seed, kernel_r3.py:338 `random.Random(SAMPLING_SEED)`, seeds the BASELOSS 40-item
+  sample — stdlib random, not torch, and not on the generation path.)
+  => Per-candidate seeds ARE honored. NOTHING CHANGED in the kernel: no rename of `seed`, no
+  batch_seed, no prompt-level rewrite of validate_candidates' seed band. Recorded for the run plan:
+  generation runs at BATCH=1, which is the regime the pre-registered budget probe already projects
+  (_budget_probe(..., batch=1)), so the 9.0h ABORT (D37) measures what will actually run. D41.
+
+STEP 1 (either case) — THE TEST THE STUB TEST COULD NOT WRITE: tests/test_r3_generation_path.py
+  drives the REAL entry point sft.kaggle.kernel_r3._generate_to_file (not a mirror of it) over 3
+  prompts, k=2, CPU, offline, no download. torch is INJECTED as a stub (the hermetic gate image has
+  no torch — verified: `docker run --rm --network none rtlforge-verifier:r0 python -c "import
+  torch"` -> ModuleNotFoundError; host uv env likewise), whose manual_seed seeds the RNG the stub
+  model's sampler consumes; the stub model's output depends on BOTH the prompt and the RNG state.
+  ASSERTED: the same (prompt_id, candidate_idx) is byte-identical when produced ALONE, FIRST, LAST,
+  and across a 2-SHARD split; and every shard holds a prompt's complete k-set (no boundary splits a
+  prompt). NOT VACUOUS — mutation-checked: with `_FakeTorch.manual_seed` neutered to a no-op (the
+  code-equivalent of not reseeding per candidate) the test FAILS with "a candidate's bytes changed
+  with its prompt's position in the run"; restored, it passes.
+  Honest scope: this tests WHEN the kernel seeds relative to generate(), not torch's sampler.
+
+STEP 2 — THE FIXTURE TABLE CAN NOW FAIL.
+  * The bad-UTF-8 case was written to tmp_path and never committed, so the table it was supposed to
+    appear in had no file to run: 15 rows, all passing, describing a roster with a hole in it.
+    tests/fixtures/r3/candidates_bad_utf8.jsonl is now committed (a raw 0xff byte inside a
+    candidate record); tests/test_validate_candidates.py exercises it in the structural hard-fail
+    parametrize (exit 1 + "non-UTF-8"), replacing the tmp_path-only test.
+  * scripts/fixture_table.py now reads a DECLARED roster (EXPECTED + SUPPORT) and reports BOTH
+    directions: MISSING (declared, not on disk) and UNDECLARED (on disk under tests/fixtures/r3/,
+    named by nothing) — exit non-zero if either is non-empty. D42.
+  * Both failure modes EARNED, not assumed: `touch tests/fixtures/r3/stray_probe.jsonl` -> row
+    "stray_probe.jsonl | - | UNDECLARED", "0 MISSING, 1 UNDECLARED", exit 1; a ghost declaration
+    ("candidates_ghost.jsonl") -> MISSING row, "1 MISSING, 0 UNDECLARED", exit 1. Both reverted.
+  * Clean run: 16 fixture checks, 0 MISSING, 0 UNDECLARED, exit 0, with the new row
+    `| candidates_bad_utf8.jsonl | structural | 1 | "non-UTF-8" |`.
+
+STEP 3 — FIXTURES CANNOT DRIFT FROM THE WRITER: test_writer_output_matches_validator_and_golden_
+  fixture builds a candidate record with kernel_r3._generate_to_file and the sidecar with
+  kernel_r3._write_meta (IMPORTED writers, nothing re-implemented), then asserts (a)
+  validate_candidates.structural() accepts it with run_config present, (b) the row's field set
+  equals candidates_good.jsonl's exactly, (c) the sidecar's field set equals
+  candidates_good.meta.json's exactly. A field gained, lost, or renamed in the writer now fails
+  here instead of surfacing on real Kaggle output.
+
+STEP 4 — unit_gate.sh portability: `WD` is already defined INSIDE the script, not inherited.
+  scripts/unit_gate.sh:42   WD="$(pwd -W 2>/dev/null || pwd)"
+  No change made. The new test was added to the gate's pytest list.
+
+Commands:
+- uv run --frozen pytest -q                -> 222 passed, 769 skipped (was 219) — no regressions.
+- bash scripts/unit_gate.sh (offline docker, --network none) -> 94 passed (was 91).
+- uv run --frozen python scripts/fixture_table.py -> 16 checks, 0 MISSING, 0 UNDECLARED, exit 0.
+- mutation check (scratchpad, not committed): manual_seed no-op -> STEP 1 test FAILS as designed.
+- git status: NO sft/data/r3_candidates.jsonl, NO sft/data/r3_baseline_preds.jsonl (nothing measured).
+- STATE.md was already exactly at its 60-non-empty-line budget (tests/test_context_files.py
+  ::test_state_is_compact), so this unit's additions were paid for by compressing SUPERSEDED gate
+  text (R2f/R3-1/R3-2d wording) — the append-only record of those units is untouched in this file.

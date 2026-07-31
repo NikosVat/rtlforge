@@ -6,9 +6,12 @@ markdown table: filename | exit code | asserted substring. The exit code is OBSE
 running the tool; the asserted substring is READ from the test that references the fixture. A
 hand-written table can drift from the code — this one cannot.
 
-Every fixture named by R3-2a is listed in EXPECTED below; one that has gone missing is printed as
-a MISSING row rather than silently omitted (an absent fixture is exactly the kind of erosion this
-table exists to catch).
+The roster is DECLARED (EXPECTED + SUPPORT below), not discovered, so the table can fail in both
+directions and exits non-zero if either list is non-empty:
+  MISSING     — declared here, no file on disk (a fixture eroded away; R3-2e found the bad-UTF-8
+                case was only ever written to tmp_path, so the table had nothing to run).
+  UNDECLARED  — file on disk under tests/fixtures/r3/, named by nothing here (a fixture nobody
+                exercises, which is how a table starts describing a roster that no longer exists).
 
 Usage: python scripts/fixture_table.py        (offline, no GPU, no network)
 """
@@ -35,6 +38,7 @@ EXPECTED = [
     ("candidates_wrong_temp.jsonl", "structural"),
     ("candidates_greedy_params.jsonl", "structural"),
     ("candidates_dup_id.jsonl", "structural"),
+    ("candidates_bad_utf8.jsonl", "structural"),
     ("candidates_missing_prompt.jsonl", "strict"),
     ("candidates_k_off.jsonl", "strict"),
     ("candidates_extra_prompt.jsonl", "strict"),
@@ -46,7 +50,28 @@ EXPECTED = [
     ("meta_wrong_load.json", "meta"),
 ]
 
+# Files under tests/fixtures/r3/ that are not themselves run as a fixture check but are inputs the
+# checks need (sidecar run-config records, the pool stub) or the R3-2c quarantined pair output.
+# Declared so they do not read as UNDECLARED; anything NOT in either list does.
+SUPPORT = [
+    "candidates_good.meta.json",
+    "candidates_extra_prompt.meta.json",
+    "candidates_k_off.meta.json",
+    "candidates_missing_prompt.meta.json",
+    "pool_stub.jsonl",
+    "out/r3_pairs.jsonl",              # R3-2c quarantine (test_r3_fixture_quarantine)
+    "out/r3_pairs.report.json",
+]
+
 TEST_FILES = ["test_validate_candidates.py", "test_parse_baseloss.py", "test_r3_shard_merge.py"]
+
+
+def undeclared() -> list[str]:
+    """Files on disk under tests/fixtures/r3/ that no declaration above names."""
+    declared = {name for name, _ in EXPECTED} | set(SUPPORT)
+    on_disk = {p.relative_to(FIX).as_posix() for p in FIX.rglob("*")
+               if p.is_file() and "__pycache__" not in p.parts}
+    return sorted(on_disk - declared)
 
 
 def asserted_substrings(name: str) -> str:
@@ -102,13 +127,16 @@ def main() -> int:
                 continue
             code = run_fixture(name, how, tmp)
             rows.append((name, how, str(code), asserted_substrings(name)))
+    extra = undeclared()
+    rows += [(name, "-", "UNDECLARED", "UNDECLARED — on disk, named by no declaration")
+             for name in extra]
     w = max(len(r[0]) for r in rows)
     print(f"| {'fixture'.ljust(w)} | level      | exit | asserted substring |")
     print(f"| {'-' * w} | ---------- | ---- | ------------------ |")
     for name, how, code, sub in rows:
         print(f"| {name.ljust(w)} | {how.ljust(10)} | {code.rjust(4)} | {sub} |")
-    print(f"\n{len(rows)} fixture checks, {missing} MISSING")
-    return 1 if missing else 0
+    print(f"\n{len(rows) - len(extra)} fixture checks, {missing} MISSING, {len(extra)} UNDECLARED")
+    return 1 if (missing or extra) else 0
 
 
 if __name__ == "__main__":
