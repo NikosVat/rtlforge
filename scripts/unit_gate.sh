@@ -16,7 +16,10 @@
 #                                 class (schema/param/coverage/dup/non-UTF-8) exits non-zero with a
 #                                 precise message; report is byte-identically idempotent
 #   test_parse_baseloss.py        the BASELOSS stdout parser requires the matched sentinel pair +
-#                                 kernel keys; truncated/missing-key pastes fail non-zero
+#                                 kernel keys; truncated/missing-key pastes fail non-zero; a
+#                                 wrong-kernel (R2f training) log is rejected before sentinel parse
+#   test_kernel_identity.py       the two kernels carry distinct non-empty unit tags; kernel_r3's
+#                                 is exactly R3-2 and printed before preflight (wrong-kernel guard)
 set -euo pipefail
 # Windows Git Bash: docker needs a native path and MSYS must not rewrite '/w'.
 WD="$(pwd -W 2>/dev/null || pwd)"
@@ -24,4 +27,5 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none -v "${WD}:/w" -w /w \
     rtlforge-verifier:r0 \
     pytest -q tests/test_r3_pairs.py tests/test_r3_verdict.py \
               tests/test_r3_decode_separation.py tests/test_r3_payload.py \
-              tests/test_validate_candidates.py tests/test_parse_baseloss.py
+              tests/test_validate_candidates.py tests/test_parse_baseloss.py \
+              tests/test_kernel_identity.py

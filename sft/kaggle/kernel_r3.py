@@ -63,6 +63,12 @@ BASELOSS_BEGIN = "=== BASELOSS_BEGIN ==="
 BASELOSS_END = "=== BASELOSS_END ==="
 BASELOSS_N_ORIGINALS = 40   # fixed 40-item sample of the 501 originals
 
+# Kernel identity — printed as the FIRST stdout line (before preflight) and written into the
+# manifest, so a wrong-kernel run (e.g. the R2f training kernel, a CLOSED NEGATIVE arm) is
+# unmistakable in the log and can never be read as R3 candidate output.
+KERNEL_UNIT = "R3-2"
+KERNEL_IDENTITY = f"[kernel] unit={KERNEL_UNIT} script=kernel_r3.py"
+
 
 def _read_jsonl(path):
     with open(path, encoding="utf-8") as f:
@@ -150,6 +156,7 @@ def _base_loss_piggyback(model, tok, pool):
 
 
 def main():
+    print(KERNEL_IDENTITY, flush=True)   # FIRST stdout line, before preflight — identity sentinel
     print(f"[mode] SMOKE={SMOKE}", flush=True)
     # PREFLIGHT FIRST (reused verbatim) — hash-pinned payload before any pip/network/torch.
     DATASET, _pf = _preflight()
@@ -181,7 +188,7 @@ def main():
 
     _base_loss_piggyback(model, tok, pool)   # the only other output: the BASELOSS block
 
-    manifest = {"unit": "R3-candidates", "base_model": BASE_MODEL, "k": K,
+    manifest = {"unit": KERNEL_UNIT, "base_model": BASE_MODEL, "k": K,
                 "sampling_decode": R3_SAMPLING_DECODE, "eval_decode_untouched": R3_EVAL_DECODE,
                 "n_prompts": len(pool), "n_candidates": len(rows), "no_training": True,
                 "r2f_adapter_excluded": True}

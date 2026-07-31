@@ -25,6 +25,11 @@ from sft.kaggle.kernel_r3 import BASELOSS_BEGIN, BASELOSS_END
 REQUIRED_KEYS = ("note", "originals", "templated_sequential")
 GROUP_KEYS = ("originals", "templated_sequential")
 SUBKEYS = ("n", "mean_token_loss")
+# A wrong-kernel run — the R2f TRAINING kernel (a CLOSED NEGATIVE arm) — produces a log carrying
+# these markers and NO BASELOSS block. Reject it explicitly BEFORE sentinel parsing so an R2f log
+# can never be mistaken for R3 candidate output. This is the exact failure this guard prevents:
+# the R3-2 job executed kernel_r2f and its log was eyeballed as R3 output.
+WRONG_KERNEL_MARKERS = ("TRAIN_LOG_BEGIN", '"unit": "R2f"', "r2f_adapter", "R2f kernel done")
 
 
 class ParseError(Exception):
@@ -33,6 +38,10 @@ class ParseError(Exception):
 
 def parse(text: str) -> dict:
     """Return the BASELOSS block dict, or raise ParseError naming the first problem."""
+    for marker in WRONG_KERNEL_MARKERS:   # wrong-kernel reject, BEFORE any sentinel parsing
+        if marker in text:
+            raise ParseError(
+                f"wrong kernel: stdout contains {marker} (R2f training log), not R3 BASELOSS")
     if BASELOSS_BEGIN not in text:
         raise ParseError(f"missing {BASELOSS_BEGIN!r} sentinel")
     begin = text.index(BASELOSS_BEGIN) + len(BASELOSS_BEGIN)

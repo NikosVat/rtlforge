@@ -67,6 +67,26 @@ Save & Run All with **GPU T4 x2**. Expected in the log, EARLY (within ~1s, befor
 then a small `=== BASELOSS_BEGIN === … === BASELOSS_END ===` block and
 `R3 SMOKE done: 16 candidates (2 prompts x k=8)`.
 
+### 4b. IDENTITY / ABORT GATE (mandatory — this is the check the first R3-2 run skipped)
+
+Read the FIRST stdout line before trusting anything downstream. A correct R3 run shows, in order:
+```
+[kernel] unit=R3-2 script=kernel_r3.py               <-- FIRST line; kernel identity sentinel
+[preflight] payload OK: rtlforge-sft-r2e, train_rows=771, manifest sha256 <12 hex>
+=== BASELOSS_BEGIN === … === BASELOSS_END ===        (at the end)
+```
+and writes `sft/data/r3_candidates.jsonl`.
+
+**ABORT immediately** if you see any of `TRAIN_LOG_BEGIN`, `R2f kernel done`, `"unit": "R2f"`, or any
+adapter (`r2f_adapter`) output — the notebook is running the WRONG SCRIPT (`kernel_r2f`, the CLOSED
+NEGATIVE arm). **A wrong-kernel run produces NO usable R3 artifact and MUST be re-run** — nothing in
+its log is R3 data, do not read a single number from it:
+  1. Fix `sft/kaggle/kernel-metadata.json` `code_file` to `kernel_r3.py`.
+  2. Re-push the KERNEL (`kaggle kernels push`), not just the dataset version.
+  3. On the Kaggle run page, confirm the executed script is `kernel_r3.py` AND the first log line is
+     `[kernel] unit=R3-2 script=kernel_r3.py` before reading any numbers.
+`parse_baseloss` now hard-fails on a wrong-kernel log automatically, but confirm on the run page too.
+
 **If instead you see `STALE DATASET` / `AMBIGUOUS DATASET` / `PAYLOAD INCOMPLETE` /
 `ROW COUNT MISMATCH` / `HASH MISMATCH`:** the attached payload is wrong. Go back to step 3 and
 attach the fresh version (detach all others), then re-run. Do NOT hand-copy files — rebuild

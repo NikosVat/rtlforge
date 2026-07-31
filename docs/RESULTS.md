@@ -969,3 +969,70 @@ STEP 4/5 — fixtures + tests + gate:
   bash scripts/unit_gate.sh (docker rtlforge-verifier:r0 --network none, 6 R3 files)                              -> 39 passed (was 19; +20)
   R3_RUN.md step 7 appended: post-copy `--strict` validate + parse_baseloss BEFORE build_pairs, exact commands.
   git status: NO sft/data/r3_candidates.jsonl, NO sft/data/r3_baseloss.json.
+
+===================== 2026-07-31 — UNIT R3-2a-VERIFY (re-evidence + wrong-kernel guard) =====================
+
+MACHINERY only: NO GPU, NO training, NO real Kaggle data. git status shows NO sft/data/r3_candidates.jsonl
+and NO sft/data/r3_baseloss.json.
+
+STEP 0 — CONTAMINATION / MISIDENTIFICATION. The first R3-2 Kaggle job executed the WRONG script: the log is
+  the R2f TRAINING kernel (TRAIN_LOG sentinels, manifest "unit":"R2f", r2f_adapter output, NO BASELOSS block,
+  NO r3_candidates.jsonl) and was eyeballed as R3 output. R2f is a CLOSED NEGATIVE arm — that log is NOT R3
+  data and no R3 artifact exists. docs/STATE.md and docs/RESULTS.md HEAD did NOT record R3-2 / BASELOSS / R3
+  candidates as done (STATE had R3-2 [NEXT]; RESULTS HEAD is the R3-2a machinery block, "NO real data"), so no
+  false-done claim needed correcting; STATE HUMAN ACTION now says re-run with kernel_r3. The committed r3_*
+  files in sft/data are R3-1 machinery on FIXTURES (r3_pairs.report.json "fixture": true) + the pool, not R2f.
+
+STEP 1 — DATASET-VERSION DISCRIMINATOR. sha256sum sft/kaggle/payload_manifest.json =
+  51c3839dcfd57d14eedf87211510a773214f65e7da8d39ec7abcee38cdee87c1 ; recorded run sha =
+  51c3839dcfd57d14eedf87211510a773214f65e7da8d39ec7abcee38cdee87c1  -> MATCH. The correct 14-file dataset
+  version was attached; ONLY the executed script was wrong. Manifest unchanged.
+
+STEP 2 — RE-EVIDENCE (file:line / literal output):
+  (a) candidate schema WRITTEN by kernel_r3._sample_candidates, sft/kaggle/kernel_r3.py:111-112 ->
+      {"prompt_id": p["task_id"] (str), "candidate_idx": idx (int 0..K-1), "seed": seed (int, =
+      _candidate_seed(idx)=SAMPLING_SEED+idx), "completion": text (str)}. Exactly four keys.
+  (b) constants IMPORTED in sft/pref/validate_candidates.py:61-66 `from sft.kaggle.kernel_r3 import (K,
+      R3_EVAL_DECODE, R3_SAMPLING_DECODE, SAMPLING_SEED, _candidate_seed)`; defined in kernel_r3.py:48-49
+      (SAMPLING_SEED, K), 54-57 (R3_SAMPLING_DECODE: temp0.8/top_p0.95), 72-74 (_candidate_seed=SAMPLING_SEED+idx).
+      No constant is re-hardcoded in the validator (verified: SEED_LO/SEED_HI derive from the imports).
+  (c) run provenance in kernel_r3.py: NO. grep timestamp|time()|datetime|run_id|uuid|device_name -> NONE.
+      Not added to the kernel (frozen); gap recorded (D36). Manifest carries base_model/k/decode but no run id.
+  (d) 8-gram overlap guard REUSED: eval.contamination.max_overlap (validate_candidates.py:_overlap_8gram,
+      candidate wrapped as {"prompt": completion}). Not absent; not forked.
+  (e) scripts/unit_gate.sh: offline `docker run --rm --network none ... rtlforge-verifier:r0 pytest -q`
+      over 7 files: test_r3_pairs, test_r3_verdict, test_r3_decode_separation, test_r3_payload,
+      test_validate_candidates, test_parse_baseloss, test_kernel_identity.
+  (f) broken-fixture table (filename | exit | asserted substring):
+        candidates_wrong_seed.jsonl      | 1 | "not in sampled band"
+        candidates_wrong_temp.jsonl      | 1 | "decode param 'temperature'"
+        candidates_greedy_params.jsonl   | 1 | "decode param 'do_sample'"
+        candidates_dup_id.jsonl          | 1 | "duplicate candidate_idx"
+        candidates_missing_prompt.jsonl  | 1 | "in pool but missing from candidates"
+        candidates_k_off.jsonl           | 1 | "expected k=8"
+        candidates_extra_prompt.jsonl    | 1 | "in candidates but not in pool"
+        (non-UTF-8, generated in tmp)    | 1 | "non-UTF-8"
+        baseloss_missing_end.txt         | 1 | "END" + "sentinel"
+        baseloss_missing_key.txt         | 1 | "missing key"
+        baseloss_wrong_kernel_r2f.txt    | 1 | "wrong kernel" + "TRAIN_LOG_BEGIN"
+
+STEP 3 — kernel identity sentinel: kernel_r3.py:66 KERNEL_UNIT="R3-2", KERNEL_IDENTITY printed as main()'s
+  FIRST line (kernel_r3.py:153, before _preflight()), manifest "unit": KERNEL_UNIT. kernel_r2f UNCHANGED
+  ("unit":"R2f", line 193). tests/test_kernel_identity.py: distinct non-empty tags, r3 exactly R3-2.
+
+STEP 4 — parse_baseloss.py rejects a wrong-kernel log BEFORE sentinel parsing (WRONG_KERNEL_MARKERS =
+  TRAIN_LOG_BEGIN, "unit": "R2f", r2f_adapter, R2f kernel done). Fixture baseloss_wrong_kernel_r2f.txt
+  (synthetic, header-labelled). Command: parse_baseloss --stdout .../baseloss_wrong_kernel_r2f.txt ->
+  "PARSE FAILED: wrong kernel: stdout contains TRAIN_LOG_BEGIN (R2f training log), not R3 BASELOSS" exit 1;
+  on baseloss_good.txt -> exit 0.
+
+STEP 5/6 — R3_RUN.md step 4b IDENTITY/ABORT gate added (expect `[kernel] unit=R3-2` first, ABORT on R2f
+  markers, re-run kernel_r3 — a wrong-kernel run yields NO usable artifact). unit_gate.sh adds
+  test_kernel_identity.py.
+
+VERIFICATION (DoD):
+  uv run --frozen pytest -q                                                   -> 171 passed, 769 skipped (was 167; +4)
+  uv run --frozen pytest tests/test_kernel_identity.py tests/test_parse_baseloss.py -q -> 9 passed
+  parse_baseloss on baseloss_wrong_kernel_r2f.txt -> exit 1 (wrong-kernel msg); on baseloss_good.txt -> exit 0
+  bash scripts/unit_gate.sh (docker rtlforge-verifier:r0 --network none, 7 files) -> 43 passed (was 39)
+  git status: NO sft/data/r3_candidates.jsonl, NO sft/data/r3_baseloss.json.

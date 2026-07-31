@@ -38,6 +38,12 @@ def test_missing_begin_sentinel_fails(tmp_path, capsys):
     assert code == 1 and "BEGIN" in (cap.out + cap.err)
 
 
+def test_wrong_kernel_r2f_log_rejected(tmp_path, capsys):
+    # the exact failure this guard prevents: an R2f training log eyeballed as R3 output
+    code, out = _cli(tmp_path, capsys, "baseloss_wrong_kernel_r2f.txt")
+    assert code == 1 and "wrong kernel" in out and "TRAIN_LOG_BEGIN" in out
+
+
 def test_report_byte_identical(tmp_path):
     a, b = tmp_path / "a.json", tmp_path / "b.json"
     for out in (a, b):

@@ -1,8 +1,8 @@
 # STATE — grounded-hw-llm   (paste THIS file to resume the planning chat)
 SYSTEM: repo self-maintains via CLAUDE.md — it reads this, does the work, then rewrites it +
 appends docs/RESULTS.md + docs/DECISIONS.md and commits. Guard: scripts/check_state.py.
-Updated: 2026-07-30
-Phase: RTLForge R3-2 candidate generation — HUMAN Kaggle run of kernel_r3 (sampled k=8); R3-1 machinery + R3-2a ingest validator/BASELOSS parser DONE
+Updated: 2026-07-31
+Phase: RTLForge R3-2 candidate generation — HUMAN Kaggle run of kernel_r3 (sampled k=8); R3-1 machinery + R3-2a ingest validator/BASELOSS parser + wrong-kernel guard DONE
 
 ## Gates
 - [DONE] Phase 0 setup
@@ -11,13 +11,12 @@ Phase: RTLForge R3-2 candidate generation — HUMAN Kaggle run of kernel_r3 (sam
 - [DONE] RTLForge R2 SFT data   (R2a-R2d: 501 verifier-graded, overlap-guarded examples)
 - [DONE] RTLForge R2 SFT run (R2e) — CONCLUDED INERT (3ep 0.368, 2ep 0.355 < base 0.381)
 - [DONE] RTLForge R2 SFT (Fork A / R2f) — CLOSED NEGATIVE (R2-CLOSE): pre-reg W4 FAIL; +3 net public =
-  noise (McNemar p=0.68), effect is redistribution (+10 both_fail paid by -10), template memorization
-  confirmed (probe 0.667 vs public 0.400). Adapter archived, weights .gitignored.
+  noise (McNemar p=0.68); redistribution (+10/-10); template memorization confirmed. Adapter archived.
 - [DONE] RTLForge R3-1 preference MACHINERY — pool (pool.py), pair builder (build_pairs.py), FROZEN stop
   rule (r3_verdict.py UNRUN), sampling kernel (kernel_r3.py), abstention probe. NO training. docker 19.
-- [DONE] RTLForge R3-2a candidate-ingest validator + BASELOSS parser — validate_candidates.py
-  (structural/strict), parse_baseloss.py, build_pairs structural() entry guard. MACHINERY only, NO real
-  data (no sft/data/r3_candidates.jsonl or r3_baseloss.json). Diagnostics FROZEN (D36). docker 39.
+- [DONE] RTLForge R3-2a validator + BASELOSS parser + wrong-kernel guard — validate_candidates.py
+  (structural/strict), parse_baseloss.py (rejects an R2f log), build_pairs guard, kernel-identity
+  sentinel. MACHINERY only, NO real data (no r3_candidates.jsonl/r3_baseloss.json). FROZEN D36. docker 43.
 - [NEXT] RTLForge R3-2 candidate generation — HUMAN Kaggle run of kernel_r3 (see sft/kaggle/R3_RUN.md):
   sampled k=8 -> sft/data/r3_candidates.jsonl + BASELOSS block. NO training. Landing zone READY: on
   arrival, R3_RUN step 7 runs `--strict` validate + parse_baseloss BEFORE build_pairs.
@@ -51,12 +50,17 @@ Phase: RTLForge R3-2 candidate generation — HUMAN Kaggle run of kernel_r3 (sam
 - No R3 number exists yet — verdict falsifiable but UNRUN. Machinery outputs (fixture/synthetic) are NOT results.
 
 ## NEXT ACTION
-Human-run the R3 candidate-generation Kaggle job (sft/kaggle/R3_RUN.md; needs GPU T4 x2, laptop has none):
-point kernel-metadata at kernel_r3.py, push a NEW dataset VERSION (14-file payload incl. r3_prompt_pool.jsonl),
-CONFIRM the attached version, SMOKE=1 first (expect `[preflight] payload OK`), then the full run. Copy back
-sft/data/r3_candidates.jsonl + the `=== BASELOSS_BEGIN/END ===` block + the preflight line. THEN (R3_RUN step
-7) `python -m sft.pref.validate_candidates --candidates … --pool sft/data/r3_prompt_pool.jsonl --strict --out …`
-(expect exit 0, 350 prompts x k=8) and `python -m sft.kaggle.parse_baseloss --stdout <log> --out
-sft/data/r3_baseloss.json`. Only then (R3-3, in the verifier container) build_pairs on the real candidates.
+RE-RUN the R3 candidate job on Kaggle with kernel_r3 (sft/kaggle/R3_RUN.md; GPU T4x2). The FIRST run
+executed the WRONG script (kernel_r2f, CLOSED NEGATIVE) and produced NO R3 artifact — discard it; the
+14-file dataset version was correct (manifest sha matched), only the script was wrong. Fix
+kernel-metadata.json code_file=kernel_r3.py, re-push the KERNEL (not just the dataset), and on the run
+page confirm script=kernel_r3.py + first line `[kernel] unit=R3-2 script=kernel_r3.py` (R3_RUN step 4b)
+BEFORE reading numbers. Copy back r3_candidates.jsonl + the BASELOSS block; then (step 7)
+`validate_candidates --strict` + `parse_baseloss` (now auto-rejects an R2f log) BEFORE build_pairs.
+
+## HUMAN ACTION
+Re-run Kaggle with kernel_r3 (GPU T4x2; laptop has none). The prior R2f run is VOID — no R3 artifact
+exists. Deliverables: sft/data/r3_candidates.jsonl + the `=== BASELOSS_BEGIN/END ===` block + the
+`[kernel] unit=R3-2` and preflight lines.
 
 (Status vocab: DONE | IN_PROGRESS | NEXT | pending. Exactly one gate is IN_PROGRESS/NEXT; Phase names it.)

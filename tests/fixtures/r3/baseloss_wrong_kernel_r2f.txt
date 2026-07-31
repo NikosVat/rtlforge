@@ -1,0 +1,10 @@
+# SYNTHETIC RECONSTRUCTION — NOT a real run. Reproduces the R2f TRAINING-kernel log shape so the
+# test proves parse_baseloss rejects a wrong-kernel log. Contains no real measurement / no result.
+[kernel] unit=R2f script=kernel_r2f.py
+[preflight] payload OK: rtlforge-sft-r2e, train_rows=771, manifest sha256 51c3839dcfd5
+=== TRAIN_LOG_BEGIN ===
+{"step": 1, "loss": 0.137}
+{"step": 2, "loss": 0.121}
+=== TRAIN_LOG_END ===
+{"unit": "R2f", "base_model": "Qwen/Qwen2.5-Coder-7B-Instruct", "pool_rows": 350, "output": "r2f_adapter"}
+R2f kernel done: adapter written
