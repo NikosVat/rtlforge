@@ -74,7 +74,7 @@
     {
       "src": "sft/kaggle/kernel_r3.py",
       "dst": "sft/kaggle/kernel_r3.py",
-      "sha256": "2dfc100802a5c4133e15fc60b73e25682b09d7a4f7110126c9d135f616eac6e9"
+      "sha256": "a7e3eaf3f05b5e0e29d0b88d06c25e54fa5e40ed2db11c4e2f410a95d0681e3a"
     },
     {
       "src": "bake/__init__.py",

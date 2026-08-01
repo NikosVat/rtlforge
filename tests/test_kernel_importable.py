@@ -100,41 +100,8 @@ def test_running_without_the_repo_does_not_die_on_missing_sft(name, tmp_path):
         f"{name} failed with a non-diagnosable error; expected one of {DIAGNOSABLE}:\n{err}")
 
 
-# --- the resolver itself: exactly one payload root, or a named error ---------
-# On the host `sft` is already importable, so the bootstrap short-circuits before globbing; these
-# stub that check out to exercise the Kaggle branch, where the repo does NOT exist.
-
-class _NoSft:
-    class util:
-        @staticmethod
-        def find_spec(name):
-            return None
-
-
-def _payload_dir(root, slug_suffix=""):
-    from sft.kaggle import kernel_r3 as kr
-    d = root / (kr.PAYLOAD_SLUG + slug_suffix)
-    (d / "sft").mkdir(parents=True)
-    return d
-
-
-def test_bootstrap_inserts_the_one_matching_payload_root(tmp_path, monkeypatch):
-    from sft.kaggle import kernel_r3 as kr
-    monkeypatch.setattr(kr, "importlib", _NoSft)
-    monkeypatch.setattr(sys, "path", list(sys.path))
-    d = _payload_dir(tmp_path)
-    assert kr._bootstrap_payload(input_root=str(tmp_path)) == str(d)
-    assert sys.path[0] == str(d)
-
-
-@pytest.mark.parametrize("n_roots", [0, 2])
-def test_bootstrap_refuses_zero_or_many_payload_roots(tmp_path, monkeypatch, n_roots):
-    from sft.kaggle import kernel_r3 as kr
-    monkeypatch.setattr(kr, "importlib", _NoSft)
-    for i in range(n_roots):
-        _payload_dir(tmp_path, f"-v{i}")          # >1 must NEVER be silently narrowed to one
-    with pytest.raises(RuntimeError, match=r"\[bootstrap\] payload root not found"):
-        kr._bootstrap_payload(input_root=str(tmp_path))
+# The resolver's own behavior (both mount shapes, content validation, 0/>1 handling) lives in
+# tests/test_bootstrap_resolution.py (R3-2h), parametrized over every entrypoint.
 
 
 @pytest.mark.parametrize("name", ["kernel_r3.py", "kernel_r3_baseline.py"])

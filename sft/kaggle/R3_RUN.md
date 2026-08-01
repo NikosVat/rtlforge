@@ -81,15 +81,19 @@ The payload also ships `sft/kaggle/{__init__,kernel_r2f,kernel_r3}.py` — the p
 them at module level — so editing any of those means `python sft/kaggle/payload.py freeze`, commit,
 and a new dataset version.
 
-**PASS condition — these three lines, IN THIS ORDER:**
+**PASS condition — these four lines, IN THIS ORDER:**
 ```
 [kernel] unit=R3-2d script=kernel_r3_baseline.py     <-- FIRST line, printed BEFORE any import
+[bootstrap] payload root=/kaggle/input/datasets/<owner>/rtlforge-sft-r2e   <-- NESTED mount
 [preflight] payload OK: rtlforge-sft-r2e, train_rows=771, manifest sha256 <12 hex>
 [budget] observed=<X.X>s/cand batch=1 projected_total=<Y.Y>h budget=9.0h verdict=OK
 ```
 The identity line now prints ahead of the payload bootstrap and every `sft` import, so even a
 crash *at import time* names the kernel (R3-2f: the first R3-2d attempt died on
 `ModuleNotFoundError: No module named 'sft'` with nothing in the log identifying the run).
+The payload mounts NESTED at `/kaggle/input/datasets/<owner>/rtlforge-sft-r2e`, **not** the shallow
+`/kaggle/input/rtlforge-sft-r2e` — the bootstrap resolves both shapes and echoes the root it chose
+as line 2 (R3-2h; earlier the shallow-only glob reported `matches=[]` on the nested mount).
 A `[preflight] WARNING: no PINNED_MANIFEST_SHA` line means the kernel was pushed by hand — the
 kernel/dataset pairing is unverified; re-push with the script.
 then `[leg A] 4-bit NF4 complete: 197 rows`, `[leg B] float16 unquantized complete: 155 rows`,
@@ -180,9 +184,10 @@ smoke log shows the three PASS lines below.
 ```bash
 SMOKE=1 PUSH=1 bash sft/kaggle/build_and_push.sh          # sets SMOKE=True line, pushes
 ```
-Save & Run All with **GPU T4 x2**. **PASS condition — these three lines, IN THIS ORDER:**
+Save & Run All with **GPU T4 x2**. **PASS condition — these four lines, IN THIS ORDER:**
 ```
 [kernel] unit=R3-2 script=kernel_r3.py                        <-- FIRST line (kernel identity)
+[bootstrap] payload root=/kaggle/input/datasets/<owner>/rtlforge-sft-r2e   <-- NESTED mount
 [preflight] payload OK: rtlforge-sft-r2e, train_rows=771, manifest sha256 <12 hex>
 [budget] observed=<X.X>s/cand batch=1 projected_total=<Y.Y>h budget=9.0h verdict=OK
 ```
@@ -198,6 +203,7 @@ launch step 5 as a single session — go to **step 5b (sharded path)**.
 Read the FIRST stdout line before trusting anything downstream. A correct R3 run shows, in order:
 ```
 [kernel] unit=R3-2 script=kernel_r3.py               <-- FIRST line; kernel identity sentinel
+[bootstrap] payload root=/kaggle/input/datasets/<owner>/rtlforge-sft-r2e   <-- NESTED mount (R3-2h)
 [preflight] payload OK: rtlforge-sft-r2e, train_rows=771, manifest sha256 <12 hex>
 [budget] observed=<X.X>s/cand batch=1 projected_total=<Y.Y>h budget=9.0h verdict=OK
 === BASELOSS_BEGIN === … === BASELOSS_END ===        (at the end)

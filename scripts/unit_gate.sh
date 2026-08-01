@@ -26,6 +26,10 @@
 #                                 no module-level sft import before the bootstrap (AST), and running
 #                                 the file with the repo unimportable fails with a NAMED bootstrap/
 #                                 preflight error, never `No module named 'sft'` (the R3-2d crash)
+#   test_bootstrap_resolution.py  the bootstrap resolves the SAME shape _preflight does: nested
+#                                 datasets/<owner>/<slug> AND shallow <slug>, valid only with
+#                                 payload_manifest.json directly under it; 0 or >1 distinct roots
+#                                 fail NAMED (R3-2h — the shallow-only glob reported matches=[])
 #   test_r3_generation_path.py    the REAL writer (_generate_to_file) driven against a stub model:
 #                                 the same (prompt_id, candidate_idx) is byte-identical alone,
 #                                 first, last and across a 2-shard split; and the writer's own
@@ -59,4 +63,5 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none -v "${WD}:/w" -w /w \
               tests/test_r3_budget.py tests/test_r3_shard_merge.py \
               tests/test_r3_fixture_quarantine.py tests/test_load_parity.py \
               tests/test_r3_baseline.py tests/test_r3_generation_path.py \
-              tests/test_kernel_importable.py tests/test_push_guard.py
+              tests/test_kernel_importable.py tests/test_push_guard.py \
+              tests/test_bootstrap_resolution.py

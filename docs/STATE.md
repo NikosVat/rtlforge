@@ -3,7 +3,9 @@ SYSTEM: repo self-maintains via CLAUDE.md — it reads this, does the work, then
 appends docs/RESULTS.md + docs/DECISIONS.md and commits. Guard: scripts/check_state.py.
 Updated: 2026-08-01
 Phase: RTLForge R3-2d baseline job — HUMAN Kaggle run of kernel_r3_baseline (dtype-matched base, EVAL ONLY); R3-2a/2c machinery + load-config guard + verdict amendment + R3-2e/2f pre-launch guards DONE. NOTHING LEFT ON THE MACHINE SIDE — the next artifact must come from the human Kaggle run.
-Last unit: R3-2g — a push that reports success MUST have uploaded the staged file (4472d6b; 9038ea4 is its STATE-compaction follow-up, which report_back's `unit:` label surfaced instead).
+Last unit: R3-2h — the bootstrap now resolves the SAME nested mount `_preflight` does
+(`/kaggle/input/datasets/<owner>/<slug>`), by CONTENT (payload_manifest.json), not the shallow glob
+that reported matches=[]. (R3-2g: a push that reports success MUST have uploaded the staged file.)
 
 ## Gates
 - [DONE] Phase 0 setup
@@ -19,6 +21,12 @@ Last unit: R3-2g — a push that reports success MUST have uploaded the staged f
 - [DONE] RTLForge R3-2f kernels LOADABLE on Kaggle (R3-2d SMOKE died at import, no module 'sft') — payload ships sft/kaggle/* (D43); push stages+pins (D44); identity prints first; SMOKE output quarantined; test_kernel_importable reproduces the crash. D45 (payload ships its own verifier) DEFERRED post-baseline; R3-2g did not touch that path.
 - [DONE] RTLForge R3-2g PUSH-OR-FAIL — `PUSH=1` could exit 0 having uploaded NOTHING (creds check
   gated the push; Kaggle then ran the stale R2f-era kernel). Creds gate REMOVED; a push is "done" only after byte-identical readback (D46); metadata DERIVED per push from the staged kernel's unit (D47); raw push path closed by a sentinel code_file (D48); test_push_guard asserts push CALLS.
+- [DONE] RTLForge R3-2h BOOTSTRAP MOUNT SHAPE — the payload mounts NESTED at
+  `/kaggle/input/datasets/<owner>/<slug>`, not shallow `/kaggle/input/<slug>`; the shallow-only glob
+  reported matches=[] (machine-side "done" but the kernel could not start). _bootstrap_payload now
+  globs BOTH shapes, validates by CONTENT (payload_manifest.json directly under the root),
+  realpath-dedups (nested wins), prints `[bootstrap] payload root=`, fails NAMED on 0/>1 (D50);
+  test_bootstrap_resolution drives the real bootstrap of every entrypoint over both shapes.
 - [NEXT] RTLForge R3-2d baseline JOB — HUMAN Kaggle run of kernel_r3_baseline (R3_RUN.md JOB 0, T4x2,
   EVAL ONLY): leg A 4-bit held+public+probe (197), then leg B float16 public (155) -> preds -> grade.
 - [pending] RTLForge R3-2 candidate generation — kernel_r3 sampled k=8 (runs AFTER the baseline lands)
@@ -49,14 +57,16 @@ Last unit: R3-2g — a push that reports success MUST have uploaded the staged f
 - The readback poll is bounded (5 x 6s) and FAILS on timeout by design: slow Kaggle propagation reads as a failed push. Re-run the push; never override the guard. Comparison is LF-normalized (D49): the pulled file is CRLF on Windows while the staged artifact is LF; a real content byte still fails. NOT yet confirmed against real Kaggle bytes (no CLI/creds here) — operator's next push confirms via .push/readback_debug/.
 
 ## NEXT ACTION
-Nothing left machine-side (R3-2c/2d/2e/2f/2g green; the import crash is fixed + regression-tested,
-and a push that uploads nothing can no longer report success). Run JOB 0 exactly as
-sft/kaggle/R3_RUN.md specifies — push ONLY via `SMOKE=1 PUSH=1 bash sft/kaggle/build_and_push.sh`
-(KERNEL defaults to kernel_r3_baseline.py; do NOT edit kernel-metadata.json, do NOT push by hand).
-It ends in `[push] readback OK: Kaggle holds <sha>` or exits non-zero — exit 0 without that line
-means STOP. Then confirm the run page's line 1 is `[kernel] unit=R3-2d script=kernel_r3_baseline.py`,
-SMOKE then full on T4x2, three stdout lines in order, ABORT otherwise. Grade r3_baseline_preds.jsonl
-offline -> the baseline referent; THEN kernel_r3 (`KERNEL=kernel_r3.py`).
+Nothing left machine-side (R3-2c/2d/2e/2f/2g/2h green; the import crash is fixed + regression-tested,
+the bootstrap now resolves the nested mount, and a push that uploads nothing can no longer report
+success). Run JOB 0 exactly as sft/kaggle/R3_RUN.md specifies — push ONLY via
+`SMOKE=1 PUSH=1 bash sft/kaggle/build_and_push.sh` (KERNEL defaults to kernel_r3_baseline.py; do NOT
+edit kernel-metadata.json, do NOT push by hand). It ends in `[push] readback OK: Kaggle holds <sha>`
+or exits non-zero — exit 0 without that line means STOP. Then confirm the run page's line 1 is
+`[kernel] unit=R3-2d script=kernel_r3_baseline.py` and line 2 is `[bootstrap] payload root=`
+`/kaggle/input/datasets/<owner>/rtlforge-sft-r2e`; SMOKE then full on T4x2, FOUR stdout lines in
+order, ABORT otherwise. Grade r3_baseline_preds.jsonl offline -> the baseline referent; THEN
+kernel_r3 (`KERNEL=kernel_r3.py`).
 
 HUMAN ACTION: run the R3-2d baseline Kaggle job.
 

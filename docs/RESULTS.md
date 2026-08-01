@@ -1586,3 +1586,35 @@ COMMANDS RUN + RESULT:
     preserved .push/readback_debug/{staged,pulled}.py + pull dir if a DIFFERENT cause remains.
 NOT CLAIMED: the real Kaggle round-trip is unconfirmed from here; the fix is safe regardless because
 the guard stays strict on real content diffs. No R3 number produced; NEXT ACTION (baseline job) stands.
+
+## 2026-08-01 — R3-2h: the bootstrap resolves the SAME mount shape _preflight does (nested)
+CONTEXT: a Kaggle diagnostic walk showed the payload mounts NESTED —
+`/kaggle/input/datasets/nvatopoulos/rtlforge-sft-r2e` (payload_manifest.json + bake/ + sft/ under
+it), NOT the shallow `/kaggle/input/<slug>`. The R3 bootstrap globbed `{input}/{slug}*` (shallow,
+non-recursive) and reported matches=[]; kernel_r2f._preflight already resolves the correct shape
+via a RECURSIVE glob (`{input}/**/requirements-train.txt` then dirname, kernel_r2f.py:77), so this
+was a divergence between the bootstrap and the working resolver, not a Kaggle change.
+
+STEP 0 (paste, file:line) — how _preflight locates the dataset root:
+  sft/kaggle/kernel_r2f.py:77  found = sorted(glob.glob(f"{input_root}/**/requirements-train.txt", recursive=True))
+  sft/kaggle/kernel_r2f.py:88  DATASET = os.path.dirname(found[0])
+  => recursive => depth-agnostic => already matches datasets/<owner>/<slug>. The bootstrap must AGREE.
+
+FIX (D50): _bootstrap_payload in kernel_r3.py + kernel_r3_baseline.py (verbatim dupes) now globs
+BOTH `{input}/datasets/*/<slug>` and `{input}/<slug>` (nested first), validates a root by
+payload_manifest.json PRESENCE directly under it (content, not name), realpath-dedups, prints
+`[bootstrap] payload root=<path>`, and raises NAMED on 0 valid (slug + depth-3 /kaggle/input listing)
+or >1 distinct valid. _preflight untouched. Obsolete resolver tests removed from
+test_kernel_importable.py (superseded); payload_manifest.json re-frozen (kernel_r3.py hash changed
+2dfc100802a5 -> a7e3eaf3f05b; it is shipped in the payload — baseline is the code_file, not shipped).
+
+COMMANDS + NUMBERS:
+  uv run --frozen pytest -q tests/test_bootstrap_resolution.py  -> 10 passed  (5 cases x 2 entrypoints)
+  uv run --frozen pytest -q tests/test_kernel_importable.py     -> 11 passed  (loadability intact)
+  python sft/kaggle/payload.py freeze                           -> froze 17 files (1 hash changed)
+  uv run --frozen pytest -q                                     -> (see auto-block below)
+  bash scripts/unit_gate.sh                                     -> (see auto-block below)
+NOT CLAIMED: the resolver has not run on a real Kaggle mount from here (no CLI/creds). It is proven
+on host tmp trees matching the diagnostic walk; the operator's next SMOKE push confirms line 2 =
+`[bootstrap] payload root=/kaggle/input/datasets/<owner>/rtlforge-sft-r2e`. No R3 number produced;
+NEXT ACTION (baseline job) stands.

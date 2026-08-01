@@ -612,3 +612,27 @@ D49 2026-08-01 | THE READBACK COMPARES LF-NORMALIZED SOURCE, NOT RAW BYTES — b
     a line-1 or identity-only check (D46 rejected that — a stale kernel also opens with an identity
     line); normalizing without the identity + pinned-sha cross-checks (would let normalization mask a
     real change); "fix" by forcing the pulled file's endings (we do not control how the CLI writes it).
+
+D50 2026-08-01 | THE BOOTSTRAP RESOLVES THE SAME MOUNT SHAPE `_preflight` DOES — nested
+    `/kaggle/input/datasets/<owner>/<slug>`, not the shallow `/kaggle/input/<slug>` the old glob
+    assumed. FACT (Kaggle diagnostic walk): the payload mounts at
+    /kaggle/input/datasets/nvatopoulos/rtlforge-sft-r2e; the bootstrap globbed `{input}/{slug}*`
+    (shallow, non-recursive), matched nothing, and raised matches=[] — a divergence from the working
+    resolver, which finds the root by a RECURSIVE glob (`{input}/**/requirements-train.txt` then
+    dirname, kernel_r2f.py:77) and so was depth-agnostic all along. Fix (both R3 entrypoints, verbatim
+    dupes): _bootstrap_payload globs BOTH `datasets/*/<slug>` and `<slug>` (nested first so it wins),
+    counts a root VALID only if payload_manifest.json sits DIRECTLY under it (content, not name — a
+    slug-shaped dir with no payload no longer satisfies the glob, the earlier false-match class),
+    realpath-dedups so one mount seen twice is one root, prints `[bootstrap] payload root=<path>`
+    before any sft import, and raises NAMED on 0 valid (slug + a depth-3 listing of /kaggle/input, so
+    the next failure self-diagnoses) or >1 distinct valid. _preflight is UNCHANGED and still the
+    verifier (first statement of main()). test_bootstrap_resolution.py drives the REAL bootstrap of
+    every entrypoint over tmp trees for all 5 cases. | CAVEAT — not yet confirmed against a real
+    Kaggle mount from here (no CLI/creds); the resolver is proven on host tmp trees matching the
+    diagnostic walk, and the operator's next SMOKE push confirms line 2 = `[bootstrap] payload
+    root=/kaggle/input/datasets/<owner>/rtlforge-sft-r2e`. | Rejected: keeping the shallow glob (the
+    bug); resolving by name alone without the manifest content-check (readmits the slug-shaped-empty
+    false match); silently picking one of >1 roots (a stale + current dataset both attached must fail
+    loud, per _preflight's own AMBIGUOUS-dataset stance); hashing payload files in the bootstrap
+    (verification is _preflight's job — the bootstrap resolves a path and checks only manifest
+    PRESENCE, no hashes/row counts).

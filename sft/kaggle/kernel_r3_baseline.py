@@ -58,19 +58,51 @@ print(KERNEL_IDENTITY, flush=True)
 # nothing else (no hashes, no row counts); verification remains _preflight's job and still runs as
 # the first statement of main(). Duplicated verbatim in kernel_r3.py because, by construction,
 # neither kernel can import the other before this has run.
-PAYLOAD_SLUG = "rtlforge-sft-r2e"   # /kaggle/input/<slug>, from sft/kaggle/dataset-metadata.json
+PAYLOAD_SLUG = "rtlforge-sft-r2e"   # dataset slug, from sft/kaggle/dataset-metadata.json
+MANIFEST_NAME = "payload_manifest.json"   # a root is valid only if THIS sits directly under it
+
+
+def _list_input_tree(root, maxdepth=3):
+    """`root` walked to maxdepth as printable lines, so a 0-match bootstrap diagnoses itself."""
+    if not os.path.isdir(root):
+        return f"{root} MISSING"
+    out = []
+    for dp, dns, fns in os.walk(root):
+        rel = os.path.relpath(dp, root)
+        depth = 0 if rel == "." else rel.count(os.sep) + 1
+        out.append(f"{'  ' * depth}{os.path.basename(dp) or dp}/ files={sorted(fns)}")
+        dns.sort()
+        if depth >= maxdepth:
+            dns[:] = []
+    return "\n".join(out)
 
 
 def _bootstrap_payload(input_root="/kaggle/input"):
     if importlib.util.find_spec("sft") is not None:
         return None       # already importable (repo checkout, or bootstrapped) — nothing to do
-    roots = sorted(p for p in glob.glob(f"{input_root}/{PAYLOAD_SLUG}*") if os.path.isdir(p))
-    if len(roots) != 1:   # 0 or >1 — never silently pick one
+    # The payload mounts NESTED at {input_root}/datasets/<owner>/<slug>, not the shallow
+    # {input_root}/<slug> the old glob assumed (R3-2h). Accept both, nested first so it wins; a
+    # candidate counts only if payload_manifest.json sits DIRECTLY under it (a slug-shaped dir with
+    # no payload must NOT satisfy the glob), and realpath-dedup so one mount seen twice is one root.
+    cands = (glob.glob(os.path.join(input_root, "datasets", "*", PAYLOAD_SLUG))
+             + glob.glob(os.path.join(input_root, PAYLOAD_SLUG)))
+    valid, seen = [], set()
+    for p in cands:
+        rp = os.path.realpath(p)
+        if os.path.isfile(os.path.join(p, MANIFEST_NAME)) and rp not in seen:
+            seen.add(rp)
+            valid.append(p)
+    if not valid:
         raise RuntimeError(
-            f"[bootstrap] payload root not found for slug={PAYLOAD_SLUG} (matches={roots} under "
-            f"{input_root}) — attach exactly one current dataset version (sft/kaggle/R3_RUN.md).")
-    sys.path.insert(0, roots[0])
-    return roots[0]
+            f"[bootstrap] payload root not found for slug={PAYLOAD_SLUG} (no dir with "
+            f"{MANIFEST_NAME}). {input_root} to depth 3:\n{_list_input_tree(input_root)}")
+    if len(valid) > 1:
+        raise RuntimeError(
+            f"[bootstrap] >1 distinct payload root for slug={PAYLOAD_SLUG}: {valid} — attach "
+            "exactly one current dataset version (sft/kaggle/R3_RUN.md).")
+    print(f"[bootstrap] payload root={valid[0]}", flush=True)
+    sys.path.insert(0, valid[0])
+    return valid[0]
 
 
 _bootstrap_payload()
