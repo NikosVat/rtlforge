@@ -6,12 +6,23 @@ non-zero if any FLAG is raised so the routine can't quietly pass on a red unit.
 """
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def unit_label(state_text, default):
+    """The unit identity comes from STATE.md's stable 'Last unit:' line, NOT HEAD's
+    commit subject. A housekeeping follow-up commit ('R3-2x: compact STATE.md ...')
+    is a legitimate HEAD, but its subject must not relabel the unit whose work this
+    close-out reports (the 700acbc / 9038ea4 mislabels). Fall back to the subject
+    only when STATE.md carries no 'Last unit:' line."""
+    m = re.search(r"(?m)^\s*Last unit:\s*(.+?)\s*$", state_text or "")
+    return m.group(1).strip() if m else default
 
 
 def run(cmd, timeout=600):
@@ -52,6 +63,11 @@ def main():
     short = short.strip() or "?"
     _, subj, _ = run(["git", "log", "-1", "--pretty=%s"])
     subj = subj.strip() or "(no commits)"
+    try:
+        state_text = (ROOT / "docs" / "STATE.md").read_text(encoding="utf-8")
+    except OSError:
+        state_text = ""
+    unit = unit_label(state_text, subj)
     _, porcelain, _ = run(["git", "status", "--porcelain"])
     tree = "clean" if not porcelain.strip() else "DIRTY"
 
@@ -86,7 +102,7 @@ def main():
     flags_str = "none" if not flags else "; ".join(f"⚠ {f}" for f in flags)
 
     print("=== REPORT BACK (auto) ===")
-    print(f"unit:   {subj}")
+    print(f"unit:   {unit}")
     print(f"commit: {short}  tree: {tree}")
     print(f"state:  {state}")
     print(f"host:   {host}")

@@ -72,6 +72,18 @@ def test_neither_present_names_slug_and_lists_depth3(kernel, tmp_path):
     assert "DECOYDIR" in msg      # the listing actually walked to depth 3
 
 
+def test_prefix_sibling_old_is_not_a_match(kernel, tmp_path):
+    # (f) a sibling '<slug>-old' WITH a valid payload_manifest.json, alongside the correct
+    # '<slug>', must NOT be caught by the glob -> resolves to '<slug>', no ambiguity.
+    # Regression: a trailing '*' ('datasets/*/<slug>*', '<slug>*') turned the exact match
+    # into a prefix match, so '<slug>-old' (and '<slug>-v2', ...) counted as a second root.
+    real = _mk_root(tmp_path / "datasets" / "owner_a" / kernel.PAYLOAD_SLUG)
+    _mk_root(tmp_path / "datasets" / "owner_a" / (kernel.PAYLOAD_SLUG + "-old"))  # nested decoy
+    _mk_root(tmp_path / (kernel.PAYLOAD_SLUG + "-old"))                            # shallow decoy
+    assert kernel._bootstrap_payload(input_root=str(tmp_path)) == str(real)
+    assert sys.path[0] == str(real)
+
+
 def test_two_distinct_valid_roots_refuse(kernel, tmp_path):
     # (e) two distinct valid roots -> RuntimeError; never silently pick one
     _mk_root(tmp_path / "datasets" / "owner_a" / kernel.PAYLOAD_SLUG)

@@ -1618,3 +1618,37 @@ NOT CLAIMED: the resolver has not run on a real Kaggle mount from here (no CLI/c
 on host tmp trees matching the diagnostic walk; the operator's next SMOKE push confirms line 2 =
 `[bootstrap] payload root=/kaggle/input/datasets/<owner>/rtlforge-sft-r2e`. No R3 number produced;
 NEXT ACTION (baseline job) stands.
+
+## 2026-08-01 — THREE TARGETED FIXES (not a unit) + RECORD CORRECTION for 700acbc's unit label
+
+FIX 1 — report_back.py unit label, now fixed in CODE (was documented-only last time). MECHANISM:
+`unit:` came from `git log -1 --pretty=%s` = HEAD's commit SUBJECT. When a unit's substantive commit
+is followed by a housekeeping commit, report_back (run AFTER the follow-up) reports the housekeeping
+subject. Proven: 700acbc "R3-2h: compact STATE.md back under the 60-line ceiling" changed docs/STATE.md
+ONLY (10 ins / 18 del); the R3-2h work is 33e22d2 "bootstrap resolves the nested Kaggle mount". Same
+class as 9038ea4 (R3-2g). Fixed: report_back.unit_label() reads STATE.md's stable `Last unit:` line
+(the field the end-of-unit ritual maintains), falling back to the commit subject only when absent.
+  uv run --frozen pytest -q tests/test_report_back.py  -> 2 passed (label wins over subject; fallback)
+
+RECORD CORRECTION — 700acbc's TRUE unit label is:
+  **R3-2h: the bootstrap resolves the SAME nested Kaggle mount `_preflight` does — glob BOTH
+  datasets/<owner>/<slug> and shallow <slug>, valid only by payload_manifest.json presence, nested
+  wins, NAMED fail on 0/>1 (D50).** 700acbc itself is only the STATE.md compaction follow-up. The
+  auto-block that printed "compact STATE.md ..." was right about the COMMIT, wrong about the UNIT.
+
+FIX 2 — bootstrap glob prefix match. Already exact in the working tree (kernel_r3.py:101-102 and
+kernel_r3_baseline.py:87-88 glob `datasets/*/<slug>` and `<slug>`, no trailing `*`) — no code change
+needed. Added a regression test locking it in: a sibling `<slug>-old` WITH a valid payload_manifest.json
+(nested AND shallow) alongside the real `<slug>` must resolve to `<slug>`, no ambiguity. A reintroduced
+`*` would make `-old` a second root and fail the test.
+  uv run --frozen pytest -q tests/test_bootstrap_resolution.py  -> 12 passed (6 cases x 2 entrypoints)
+
+FIX 3 — gate mount regression: NOT PRESENT. scripts/unit_gate.sh already runs
+`MSYS_NO_PATHCONV=1 docker run --rm --network none -v "${WD}:/w" -w /w` with `WD="$(pwd -W ...)"`
+in-script, and lists all 17 tests. PROVEN the container tests the MOUNTED working tree, not an image
+copy: a marker file written into the repo (`__gate_mount_probe_<pid>.txt`) was visible inside the
+container run (`cat /w/... -> probe-<pid>`). git confirms no test was dropped — 33e22d2 only ADDED
+test_bootstrap_resolution.py to the list (17 files total). No change made.
+
+NOT CHANGED for the unit itself: STATE.md `Last unit:` remains R3-2h; NEXT ACTION (baseline job)
+stands. No R3 number produced.
