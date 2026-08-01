@@ -1416,3 +1416,78 @@ CORRECTION TO THE RECORD — the wrong-kernel R2f run (the first R3-2 Kaggle job
   defect in the same script that explains a DIFFERENT failure (the wrong SMOKE flag). Both are now
   closed by D44 (stage the code_file named by kernel-metadata.json; rewrite the flag there), but the
   two must not be conflated: nothing in R3-2f revises why the R2f training kernel ran.
+
+## 2026-08-01 — R3-2g: a push that reports success MUST have uploaded the staged file
+
+WHAT WAS BROKEN (the defect this unit closes, stated as the operator saw it):
+  `SMOKE=1 PUSH=1 bash sft/kaggle/build_and_push.sh` printed "No push (set PUSH=1 with
+  ~/.kaggle/kaggle.json to enable)" and EXITED 0 — uploading nothing. Old line 57:
+      if [ "${PUSH:-0}" = "1" ] && [ -f "${KAGGLE_CONFIG_DIR:-$HOME/.kaggle}/kaggle.json" ]; then
+  The push was gated on a credentials file that was absent, so a REQUESTED push became a silent
+  no-op with a success exit code. Kaggle then ran the STALE R2f-era kernel already resident under
+  the committed metadata id (`nvatopoulos/rtlforge-sft-r2f-train`, while `code_file` had been
+  repointed to kernel_r3_baseline.py). Staging itself was correct; nothing downstream could tell.
+
+WHAT CHANGED (sft/kaggle/build_and_push.sh, sft/kaggle/kernel-metadata.json, the run docs, tests):
+  STEP 1  credential check REMOVED from the push condition. PUSH=1 attempts the push
+          unconditionally; run_kaggle() captures the CLI exit code, names a missing kaggle.json
+          (`[push] kaggle credentials not found at <path> — PUSH=1 cannot proceed`) and exits with
+          the CLI's code. PUSH=0 prints `[push] SKIPPED (PUSH=0)` and is unreachable under PUSH=1;
+          `--dry-run` + PUSH=1 is refused as contradictory (exit 2). No `|| true` on any push or
+          staging line; `set -euo pipefail` retained.
+  STEP 2  POST-PUSH READBACK: `kaggle kernels pull <derived id>` into .push/.readback, then
+          `cmp -s` against the staged file. Byte comparison, not a line-1 check — a stale
+          post-R3-2f kernel also starts with an identity line. Bounded poll
+          (READBACK_TRIES=5 x READBACK_SLEEP=6s); exhausting it exits 4 with
+          `[push] readback mismatch: Kaggle holds a different script than was staged`. The ONLY
+          exit-0 push path prints `[push] readback OK: Kaggle holds <sha256> (<id> <- <file>)`.
+  STEP 3  metadata DERIVED per push into .push/ from the staged kernel: `KERNEL=` selects the file
+          (default kernel_r3_baseline.py), id/title = `rtlforge-<KERNEL_UNIT>-<stem>` — e.g.
+          `nvatopoulos/rtlforge-r3-2d-r3-baseline`. Asserts before any upload: code_file exists in
+          .push/, and the file's KERNEL_IDENTITY announces `script=<that code_file>`.
+  STEP 4  committed sft/kaggle/kernel-metadata.json is now a SENTINEL:
+          `"code_file": "__USE_build_and_push.sh__"` (absent by design) + a title that says so.
+          `dataset_sources`/owner preserved so preflight.structural_checks() still passes.
+
+COMMANDS RUN + RESULT:
+  uv run --frozen pytest -q tests/test_push_guard.py     -> 8 passed in 12.98s
+  uv run --frozen pytest -q                              -> 247 passed, 769 skipped in 47.57s
+  bash scripts/unit_gate.sh                              -> 119 passed in 26.64s   (was 111; +8)
+  full gate command line (offline, hermetic, --network none):
+    MSYS_NO_PATHCONV=1 docker run --rm --network none -v "${WD}:/w" -w /w rtlforge-verifier:r0 \
+      pytest -q tests/test_r3_pairs.py tests/test_r3_verdict.py \
+                tests/test_r3_decode_separation.py tests/test_r3_payload.py \
+                tests/test_validate_candidates.py tests/test_parse_baseloss.py \
+                tests/test_kernel_identity.py tests/test_r3_seed_determinism.py \
+                tests/test_r3_budget.py tests/test_r3_shard_merge.py \
+                tests/test_r3_fixture_quarantine.py tests/test_load_parity.py \
+                tests/test_r3_baseline.py tests/test_r3_generation_path.py \
+                tests/test_kernel_importable.py tests/test_push_guard.py
+
+WHAT THE NEW TESTS PROVE (tests/test_push_guard.py — `kaggle` is a POSIX-sh stub on PATH that
+records every invocation and stores/returns the uploaded bytes; no network). Every case asserts on
+RECORDED CALLS and the stored upload, never on the exit code alone — an exit code is exactly what
+lied last time:
+  (a) test_push_without_credentials_fails_and_uploads_nothing — PUSH=1, no kaggle.json: non-zero,
+      message contains "kaggle credentials not found at" + "PUSH=1 cannot proceed", ZERO
+      `kernels push` invocations recorded, nothing stored. (Old script here: exit 0.)
+  (b) test_push_with_credentials_passes_readback — exit 0, exactly ONE push recorded, and the
+      stored bytes equal .push/kernel_r3_baseline.py byte-for-byte; `[push] readback OK` printed.
+      test_readback_mismatch_fails_even_though_the_cli_returned_zero — the stub stores kernel_r3.py
+      instead: the push IS recorded (1 call, CLI returned 0) and the script still exits non-zero
+      with the readback-mismatch line. This is the guard whose absence cost three sessions.
+  (c) test_identity_mismatch_fails_before_any_push_call — a kernel declaring
+      `unit=R9-9 script=kernel_r3.py` pushed as kernel_r3g_probe.py: non-zero, `[meta] unit/kernel
+      mismatch`, and the CLI was never invoked at all (recorded calls == []).
+      test_a_kernel_without_a_unit_tag_cannot_derive_an_id — KERNEL=payload.py: non-zero,
+      "declares no KERNEL_UNIT", zero calls.
+  (d) test_raw_push_from_sft_kaggle_is_refused_by_the_sentinel — bare `kaggle kernels push` with
+      cwd=sft/kaggle: non-zero, the message names `__USE_build_and_push.sh__`, nothing stored.
+      Also asserts the sentinel file does NOT exist (if it ever did, the raw push would succeed).
+  plus test_push0_stages_and_says_so (`[push] SKIPPED (PUSH=0)`, zero calls) and
+  test_dry_run_with_push1_is_refused.
+
+NOT CLAIMED: no Kaggle interaction happened in this unit — the CLI is stubbed and the tests are
+offline. This closes a TOOLING defect; it produces no R3 number and moves no gate. git status shows
+no sft/data/r3_baseline_preds.jsonl and no sft/data/r3_candidates.jsonl (neither exists; the
+baseline job is still UNRUN). D45 (payload ships its own verifier) is untouched and still deferred.

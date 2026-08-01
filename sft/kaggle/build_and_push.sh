@@ -1,18 +1,37 @@
 #!/usr/bin/env bash
-# Assemble (and optionally push) the R2f Kaggle dataset dir. The payload is built
-# STRICTLY from sft/kaggle/payload_manifest.json (the one declaration of what ships) —
-# every file is hash-verified against the repo, so the R2e bug (train_r2f.jsonl left
-# out of the payload) is now a hard build failure, not a 60s-into-pip surprise.
+# Assemble (and optionally push) the Kaggle payload + the kernel that runs it.
 #
-#   bash sft/kaggle/build_and_push.sh --dry-run --out /tmp/r2f_payload   # assemble only
-#   bash sft/kaggle/build_and_push.sh                                    # -> sft/kaggle/dataset
-#   SMOKE=1 PUSH=1 bash sft/kaggle/build_and_push.sh                     # smoke line + push
+# R3-2g INVARIANT — PUSH=1 MEANS PUSH OR FAIL. This script cannot reach exit 0 on a requested
+# push unless Kaggle was afterwards READ BACK and holds bytes identical to what was staged.
+# The bug that forced this unit: `SMOKE=1 PUSH=1` found no kaggle.json, printed "No push" and
+# exited 0 — so the operator launched a run against the STALE R2f-era kernel still resident under
+# the committed metadata id, and nothing anywhere said the upload had never happened. A no-op that
+# reports success is the failure class; every path that could produce one is closed below.
+#
+#   bash sft/kaggle/build_and_push.sh --dry-run --out /tmp/p   # assemble payload only
+#   bash sft/kaggle/build_and_push.sh                          # assemble + stage; [push] SKIPPED (PUSH=0)
+#   SMOKE=1 PUSH=1 bash sft/kaggle/build_and_push.sh           # smoke flag, push, READBACK-verify
+#   KERNEL=kernel_r3.py PUSH=1 bash sft/kaggle/build_and_push.sh
+#
+# sft/kaggle/.push/ is the ONLY supported push path. The committed sft/kaggle/kernel-metadata.json
+# is a SENTINEL whose code_file does not exist, so a bare `kaggle kernels push` from sft/kaggle/
+# fails loudly instead of shipping an unstaged, unpinned kernel under a stale id (STEP 4).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KDIR="$ROOT/sft/kaggle"
 OUT="$KDIR/dataset"
+STAGE="$KDIR/.push"
 DRY=0
+# The kernel to push. NOT read from the committed kernel-metadata.json — that file is the
+# raw-push sentinel now, and inheriting an id/code_file across kernels is exactly how a baseline
+# push landed on the R2f kernel id.
+KERNEL="${KERNEL:-kernel_r3_baseline.py}"
+KAGGLE_OWNER="${KAGGLE_OWNER:-nvatopoulos}"
+# Bounded readback poll: Kaggle can lag a few seconds behind a push. Never pass on timeout.
+READBACK_TRIES="${READBACK_TRIES:-5}"
+READBACK_SLEEP="${READBACK_SLEEP:-6}"
+
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY=1; shift ;;
@@ -20,6 +39,13 @@ while [ $# -gt 0 ]; do
     *) echo "unknown arg: $1" >&2; exit 2 ;;
   esac
 done
+
+# --dry-run assembles and pushes NOTHING. Combining it with PUSH=1 is a request that cannot be
+# honoured, so it is an error rather than a silently unperformed push.
+if [ "$DRY" = "1" ] && [ "${PUSH:-0}" = "1" ]; then
+  echo "[push] --dry-run and PUSH=1 are contradictory — refusing to exit 0 on an unperformed push" >&2
+  exit 2
+fi
 
 # Manifest-driven assembly + hash verification (fails hard on missing/drifted file).
 python "$KDIR/payload.py" build --out "$OUT"
@@ -30,17 +56,57 @@ if [ "$DRY" = "1" ]; then
 fi
 
 # --- STAGE the kernel that will actually be pushed (R3-2f) ----------------------------------
-# The pushed kernel is kernel-metadata.json's code_file — NOT always kernel_r2f.py, which is what
-# the old in-place `sed -i` rewrote (so the R3-2d SMOKE push silently shipped SMOKE=False and left
-# kernel_r2f.py dirty in git). Editing the repo copy is now forbidden anyway: kernel_r2f.py and
-# kernel_r3.py are PAYLOAD files with frozen sha256s, so mutating them makes the next build fail
-# on hash drift. So: copy to $STAGE, rewrite THERE, push from THERE. Repo files stay pristine.
-CODE_FILE="$(python -c "import json,sys;print(json.load(open(sys.argv[1]))['code_file'])" "$KDIR/kernel-metadata.json")"
-[ -f "$KDIR/$CODE_FILE" ] || { echo "kernel-metadata.json code_file=$CODE_FILE not found in $KDIR" >&2; exit 2; }
-STAGE="$KDIR/.push"
+# Editing the repo copy is forbidden: kernel_r2f.py and kernel_r3.py are PAYLOAD files with frozen
+# sha256s, so mutating them makes the next build fail on hash drift. Copy to $STAGE, rewrite THERE,
+# push from THERE. Repo files stay pristine.
+CODE_FILE="$KERNEL"
+[ -f "$KDIR/$CODE_FILE" ] || { echo "KERNEL=$CODE_FILE not found in $KDIR" >&2; exit 2; }
 rm -rf "$STAGE"; mkdir -p "$STAGE"
-cp "$KDIR/kernel-metadata.json" "$STAGE/"
 cp "$KDIR/$CODE_FILE" "$STAGE/$CODE_FILE"
+
+# --- STEP 3: metadata is DERIVED from the staged kernel, never inherited ---------------------
+# id/title carry the staged kernel's OWN unit tag, so a baseline push can no longer land on the
+# R2f-era kernel id. The generator also asserts the staged file exists and that its identity line
+# names THIS code_file — a kernel whose announced identity disagrees with the file being pushed is
+# a mismatch that must die here, before anything is uploaded.
+KERNEL_ID="$(
+  STAGE="$STAGE" CODE_FILE="$CODE_FILE" KAGGLE_OWNER="$KAGGLE_OWNER" python - <<'PY'
+import json, os, re, sys
+stage, code_file, owner = os.environ["STAGE"], os.environ["CODE_FILE"], os.environ["KAGGLE_OWNER"]
+path = os.path.join(stage, code_file)
+if not os.path.isfile(path):
+    sys.exit(f"[meta] staged code_file {code_file} does not exist in {stage}")
+src = open(path, encoding="utf-8").read()
+unit = re.search(r'^KERNEL_UNIT = "([^"]+)"', src, re.M)
+if not unit:
+    sys.exit(f"[meta] {code_file} declares no KERNEL_UNIT — cannot derive a kernel id from it")
+ident = re.search(r'^KERNEL_IDENTITY = f"\[kernel\] unit=\{KERNEL_UNIT\} script=([^"]+)"', src, re.M)
+if not ident:
+    sys.exit(f"[meta] {code_file} has no KERNEL_IDENTITY line to check the unit tag against")
+if ident.group(1) != code_file:
+    sys.exit(f"[meta] unit/kernel mismatch: pushing {code_file} but its identity announces "
+             f"script={ident.group(1)} — metadata and kernel disagree, refusing to push")
+unit = unit.group(1)
+stem = code_file[:-3]
+stem = stem[len("kernel_"):] if stem.startswith("kernel_") else stem
+slug = re.sub(r"[^a-z0-9]+", "-", f"rtlforge-{unit}-{stem}".lower()).strip("-")
+json.dump({
+    "id": f"{owner}/{slug}",
+    "title": slug,
+    "code_file": code_file,
+    "language": "python",
+    "kernel_type": "script",
+    "is_private": True,
+    "enable_gpu": True,
+    "enable_internet": True,
+    "dataset_sources": [f"{owner}/rtlforge-sft-r2e"],
+    "competition_sources": [],
+    "kernel_sources": [],
+}, open(os.path.join(stage, "kernel-metadata.json"), "w", encoding="utf-8"), indent=2)
+print(f"[meta] derived {owner}/{slug} from {code_file} (unit={unit})", file=sys.stderr)
+print(f"{owner}/{slug}")
+PY
+)"
 
 SMOKE="${SMOKE:-0}"
 [ "$SMOKE" = "1" ] && FLAG=True || FLAG=False
@@ -49,17 +115,55 @@ sed -i -E "s/^SMOKE = (True|False).*# SMOKE_FLAG_LINE/SMOKE = ${FLAG}   # SMOKE_
 # version is attached ("new dataset version, stale kernel" — the pairing that cost the R2f run).
 MAN_SHA="$(python -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$OUT/payload_manifest.json")"
 sed -i -E "s|^PINNED_MANIFEST_SHA = \".*\".*# PINNED_MANIFEST_SHA_LINE|PINNED_MANIFEST_SHA = \"${MAN_SHA}\"   # PINNED_MANIFEST_SHA_LINE|" "$STAGE/$CODE_FILE"
-echo "staged $CODE_FILE -> $STAGE"
+echo "staged $CODE_FILE -> $STAGE (kernel $KERNEL_ID)"
 grep -n "SMOKE_FLAG_LINE\|PINNED_MANIFEST_SHA_LINE" "$STAGE/$CODE_FILE"   # what will run — read this
 grep -q "^PINNED_MANIFEST_SHA = \"${MAN_SHA}\"" "$STAGE/$CODE_FILE" \
   || { echo "FAILED to pin the manifest sha in $CODE_FILE (missing PINNED_MANIFEST_SHA_LINE?)" >&2; exit 3; }
 
-if [ "${PUSH:-0}" = "1" ] && [ -f "${KAGGLE_CONFIG_DIR:-$HOME/.kaggle}/kaggle.json" ]; then
-  echo "PUSH=1 and kaggle creds found — pushing dataset version + kernel"
-  ( cd "$OUT"   && kaggle datasets version -m "R2f payload (manifest-pinned)" -d --dir-mode tar )
-  ( cd "$STAGE" && kaggle kernels push )
-else
-  echo "No push (set PUSH=1 with ~/.kaggle/kaggle.json to enable). Manual commands:"
-  echo "  (cd $OUT   && kaggle datasets version -m 'R2f payload (manifest-pinned)' -d)   # first time: kaggle datasets create -p ."
-  echo "  (cd $STAGE && kaggle kernels push)"
+if [ "${PUSH:-0}" != "1" ]; then
+  echo "[push] SKIPPED (PUSH=0)"
+  echo "  staged $STAGE/$CODE_FILE for $KERNEL_ID — re-run with PUSH=1 to upload it"
+  exit 0
 fi
+
+# --- STEP 1: PUSH=1 attempts the push UNCONDITIONALLY -----------------------------------------
+# No credentials pre-check gates the attempt (that check is what turned a missing kaggle.json into
+# a green no-op). The CLI errors, we capture its exit code, name the likely cause and exit non-zero.
+KCFG="${KAGGLE_CONFIG_DIR:-$HOME/.kaggle}/kaggle.json"
+run_kaggle() {   # run_kaggle <dir> <kaggle args...>
+  local dir="$1"; shift
+  local rc=0
+  ( cd "$dir" && kaggle "$@" ) || rc=$?
+  if [ "$rc" != "0" ]; then
+    [ -f "$KCFG" ] || echo "[push] kaggle credentials not found at $KCFG — PUSH=1 cannot proceed" >&2
+    echo "[push] FAILED (exit $rc): kaggle $*" >&2
+    exit "$rc"
+  fi
+}
+
+run_kaggle "$OUT"   datasets version -m "R2f/R3 payload (manifest-pinned)" -d --dir-mode tar
+run_kaggle "$STAGE" kernels push
+
+# --- STEP 2: POST-PUSH READBACK ---------------------------------------------------------------
+# "The CLI returned 0" is not evidence. Pull the kernel back and require BYTE-IDENTICAL bytes: a
+# line-1 identity check would pass against a stale post-R3-2f kernel, which also starts with an
+# identity line. Poll a bounded number of times for propagation lag, then FAIL — never on timeout.
+STAGED_SHA="$(python -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$STAGE/$CODE_FILE")"
+PULL="$STAGE/.readback"
+attempt=1
+while [ "$attempt" -le "$READBACK_TRIES" ]; do
+  rm -rf "$PULL"; mkdir -p "$PULL"
+  if ( cd "$PULL" && kaggle kernels pull "$KERNEL_ID" -p . ) >/dev/null 2>&1; then
+    GOT="$(find "$PULL" -maxdepth 1 -name '*.py' | head -1 || true)"
+    if [ -n "$GOT" ] && cmp -s "$GOT" "$STAGE/$CODE_FILE"; then
+      echo "[push] readback OK: Kaggle holds $STAGED_SHA ($KERNEL_ID <- $CODE_FILE)"
+      exit 0
+    fi
+  fi
+  attempt=$((attempt + 1))
+  if [ "$attempt" -le "$READBACK_TRIES" ]; then sleep "$READBACK_SLEEP"; fi
+done
+echo "[push] readback mismatch: Kaggle holds a different script than was staged" >&2
+echo "[push] staged $CODE_FILE sha256=$STAGED_SHA; $READBACK_TRIES readback attempts of $KERNEL_ID" \
+     "over ~$((READBACK_TRIES * READBACK_SLEEP))s never matched. DO NOT run this kernel." >&2
+exit 4

@@ -2,7 +2,7 @@
 SYSTEM: repo self-maintains via CLAUDE.md — it reads this, does the work, then rewrites it +
 appends docs/RESULTS.md + docs/DECISIONS.md and commits. Guard: scripts/check_state.py.
 Updated: 2026-08-01
-Phase: RTLForge R3-2d baseline job — HUMAN Kaggle run of kernel_r3_baseline (dtype-matched base, EVAL ONLY); R3-2a/2c machinery + load-config guard + verdict amendment + R3-2e pre-launch guards DONE. NOTHING LEFT ON THE MACHINE SIDE — the next artifact must come from the human Kaggle run.
+Phase: RTLForge R3-2d baseline job — HUMAN Kaggle run of kernel_r3_baseline (dtype-matched base, EVAL ONLY); R3-2a/2c machinery + load-config guard + verdict amendment + R3-2e pre-launch guards + R3-2f loadability + R3-2g push-or-fail DONE. NOTHING LEFT ON THE MACHINE SIDE — the next artifact must come from the human Kaggle run.
 
 ## Gates
 - [DONE] Phase 0 setup
@@ -21,6 +21,11 @@ Phase: RTLForge R3-2d baseline job — HUMAN Kaggle run of kernel_r3_baseline (d
 - [DONE] RTLForge R3-2f kernels LOADABLE on Kaggle — R3-2d SMOKE died at import (no module 'sft').
   Payload ships sft/kaggle/* (17 files) + path-only bootstrap (D43); push stages+pins (D44); identity
   prints first; SMOKE output quarantined; test_kernel_importable reproduces the crash it fixes.
+- [DONE] RTLForge R3-2g PUSH-OR-FAIL — `PUSH=1` could exit 0 having uploaded NOTHING (the creds
+  check gated the push; Kaggle then ran the stale R2f-era kernel). Credential gate REMOVED; a push
+  is "done" only after the kernel is pulled back and cmp'd byte-identical (D46); metadata is DERIVED
+  per push from the staged kernel's own unit tag (D47); the raw sft/kaggle push path is closed by a
+  sentinel code_file (D48). test_push_guard.py asserts recorded push CALLS, not exit codes.
 - [NEXT] RTLForge R3-2d baseline JOB — HUMAN Kaggle run of kernel_r3_baseline (R3_RUN.md JOB 0, T4x2,
   EVAL ONLY): leg A 4-bit held+public+probe (197), then leg B float16 public (155) -> preds -> grade.
 - [pending] RTLForge R3-2 candidate generation — kernel_r3 sampled k=8 (runs AFTER the baseline lands)
@@ -41,6 +46,10 @@ Phase: RTLForge R3-2d baseline job — HUMAN Kaggle run of kernel_r3_baseline (d
   honored BY CODE: one generate() per candidate (batch=1); batching k into one call is GATED (D41).
 - R3 pair composite LOCKED D33; <=35% templated_seq PAIR cap D35; abstention separate D34; R3-2a diagnostics FROZEN non-gating D36; runtime budget PRE-REG D37 (9.0h / probe 16).
 - Kaggle kernels import sft.kaggle.* from the PAYLOAD (17 files) via a path-only bootstrap, and are pushed ONLY by build_and_push.sh, which stages the code_file and pins the manifest sha (D43/D44).
+- sft/kaggle/.push/ IS THE ONLY SUPPORTED PUSH PATH (D46/D47/D48). `PUSH=1` means PUSH OR FAIL: the
+  script cannot exit 0 unless the pushed kernel was READ BACK and cmp'd byte-identical to the staged
+  file. Kernel selection is `KERNEL=` (default kernel_r3_baseline.py); kernel-metadata.json in
+  sft/kaggle/ is a SENTINEL (code_file `__USE_build_and_push.sh__`, absent by design) — never edit it.
 - R3 STOP RULE PRE-REGISTERED + FROZEN (r3_verdict.py, UNRUN). THRESHOLDS UNCHANGED: P1 McNemar
   p<0.05, P2 breaks<=2, P3 held drop<=1, P4 delta>=+0.20 flags only. Only the REFERENT moved (D39):
   the bar is the measured same-load-config baseline, read from the artifact, not the literal 0.381.
@@ -53,13 +62,21 @@ Phase: RTLForge R3-2d baseline job — HUMAN Kaggle run of kernel_r3_baseline (d
 - Pool skew: 77% of POOL is templated_seq but the <=35% cap binds on PAIRS; watch realized share.
 - Memorization latent (R2f probe delta +0.267, an internal within-load contrast, unaffected by D38).
 - No R3 number exists yet — verdict falsifiable but UNRUN. Machinery outputs are NOT results.
+- The readback poll is bounded (5 tries x 6s) and FAILS on timeout by design. A genuinely slow
+  Kaggle propagation therefore reads as a failed push: re-run the push, never override the guard.
+- D45 stands unchanged (payload ships its own verifier; fix deferred post-baseline). R3-2g did not
+  touch the pin-comparison path.
 
 ## NEXT ACTION
-Nothing left machine-side (R3-2c/2d/2e/2f green; the import crash that killed the first attempt is
-fixed + regression-tested). Run JOB 0 exactly as sft/kaggle/R3_RUN.md specifies — push ONLY via
-`PUSH=1 bash sft/kaggle/build_and_push.sh` (it stages + pins the kernel; a hand push ships the wrong
-SMOKE flag, unpinned), SMOKE then full on T4x2, three stdout lines in order, ABORT otherwise. Grade
-r3_baseline_preds.jsonl offline -> the baseline referent; THEN kernel_r3, only then R3-3.
+Nothing left machine-side (R3-2c/2d/2e/2f/2g green; the import crash that killed the first attempt
+is fixed + regression-tested, and a push that uploads nothing can no longer report success). Run
+JOB 0 exactly as sft/kaggle/R3_RUN.md specifies — push ONLY via
+`SMOKE=1 PUSH=1 bash sft/kaggle/build_and_push.sh` (KERNEL defaults to kernel_r3_baseline.py; do NOT
+edit kernel-metadata.json, do NOT push by hand). The push either ends in
+`[push] readback OK: Kaggle holds <sha>` or exits non-zero — if it exits 0 without that line, STOP.
+Then confirm the run page's line 1 is `[kernel] unit=R3-2d script=kernel_r3_baseline.py`, SMOKE then
+full on T4x2, three stdout lines in order, ABORT otherwise. Grade r3_baseline_preds.jsonl offline ->
+the baseline referent; THEN kernel_r3 (`KERNEL=kernel_r3.py`), only then R3-3.
 
 HUMAN ACTION: run the R3-2d baseline Kaggle job.
 

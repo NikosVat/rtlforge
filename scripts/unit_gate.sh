@@ -41,6 +41,12 @@
 #   test_r3_baseline.py           the R3-2d baseline kernel is eval-only (no training/adapter),
 #                                 greedy R1c decode, leg A (4-bit, all 3 splits) before leg B;
 #                                 the within-dtype R2f recompare refuses cross-dtype input
+#   test_push_guard.py            PUSH=1 pushes or FAILS: against a stubbed kaggle CLI, missing
+#                                 credentials exit non-zero with ZERO recorded push calls (the
+#                                 no-op that reported success); a push is only "done" after the
+#                                 pulled-back script cmp's byte-identical to the staged one; a
+#                                 kernel whose identity disagrees with the derived metadata dies
+#                                 before any push; the raw sft/kaggle push path hits the sentinel
 set -euo pipefail
 # Windows Git Bash: docker needs a native path and MSYS must not rewrite '/w'.
 WD="$(pwd -W 2>/dev/null || pwd)"
@@ -53,4 +59,4 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none -v "${WD}:/w" -w /w \
               tests/test_r3_budget.py tests/test_r3_shard_merge.py \
               tests/test_r3_fixture_quarantine.py tests/test_load_parity.py \
               tests/test_r3_baseline.py tests/test_r3_generation_path.py \
-              tests/test_kernel_importable.py
+              tests/test_kernel_importable.py tests/test_push_guard.py

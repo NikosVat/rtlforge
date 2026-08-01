@@ -1,7 +1,7 @@
 {
-  "id": "nvatopoulos/rtlforge-sft-r2f-train",
-  "title": "rtlforge-sft-r2f-train",
-  "code_file": "kernel_r3_baseline.py",
+  "id": "nvatopoulos/rtlforge-do-not-push-from-this-directory",
+  "title": "DO NOT PUSH FROM sft/kaggle - use build_and_push.sh, which pushes from .push/",
+  "code_file": "__USE_build_and_push.sh__",
   "language": "python",
   "kernel_type": "script",
   "is_private": true,

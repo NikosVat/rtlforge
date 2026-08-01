@@ -531,3 +531,59 @@ D45 2026-08-01 | THE PAYLOAD NOW SHIPS ITS OWN VERIFIER, so the manifest pin is 
     dataset is private (the threat here is STALENESS, not an adversary, and staleness is the failure
     this project keeps paying for); dropping the pin because it is imperfect (it still catches every
     pairing where the payload is post-R3-2f, which is every pairing from now on).
+
+D46 2026-08-01 | A PUSH IS "DONE" ONLY AFTER A BYTE-IDENTICAL READBACK; `PUSH=1` MEANS PUSH OR FAIL.
+    build_and_push.sh gated the push on `[ -f ~/.kaggle/kaggle.json ]`. With the file absent,
+    `SMOKE=1 PUSH=1` printed "No push", uploaded NOTHING and exited 0 — so the operator launched a
+    run against the stale R2f-era kernel already resident under the committed metadata id. The class
+    of bug is a no-op reported as success, so both halves are fixed: (i) the credential existence
+    check is GONE from the push condition — PUSH=1 attempts the push unconditionally, the CLI's exit
+    code propagates, and a missing kaggle.json is NAMED in the failure rather than silently skipped;
+    (ii) after `kaggle kernels push`, the kernel is PULLED BACK to a temp dir and `cmp`'d against the
+    staged file. Only a byte-identical match prints `[push] readback OK: Kaggle holds <sha256>`; any
+    mismatch, pull failure, or exhausted poll exits non-zero. The poll is bounded (READBACK_TRIES x
+    READBACK_SLEEP, default 5 x 6s) and FAILS on timeout — a slow propagation reads as a failed push.
+    | Rationale: the CLI returning 0 is not evidence that Kaggle holds your bytes; three sessions
+    were lost to a kernel nobody had verified was uploaded, and the only cheap way to know is to
+    read it back. cmp, not a line-1 identity check: a stale POST-R3-2f kernel also opens with an
+    identity line, so a prefix check passes on exactly the file we are trying to catch.
+    | Rejected: keeping the creds check as a friendly early exit (that IS the bug — it converts a
+    requested-but-unperformed action into success); trusting the CLI exit code alone (it reports
+    that the request was accepted, not that the artifact landed); comparing the identity line only
+    (passes on the stale kernel); passing on readback timeout with a warning (a warning in a log
+    nobody reads is how this failure survived three sessions).
+
+D47 2026-08-01 | KERNEL METADATA IS DERIVED PER PUSH, NEVER INHERITED. The committed
+    kernel-metadata.json carried `id/title = rtlforge-sft-r2f-train` while `code_file` had been
+    repointed to kernel_r3_baseline.py — so a baseline push would have landed ON THE R2f KERNEL'S
+    id, over the R2f script, under an R2f title. build_and_push.sh now WRITES .push/
+    kernel-metadata.json fresh each run: the kernel is chosen by `KERNEL=` (default
+    kernel_r3_baseline.py), and id/title are derived as `rtlforge-<unit>-<file stem>` from the
+    STAGED file's own `KERNEL_UNIT`. Two assertions run BEFORE any upload: the code_file must exist
+    in .push/, and the file's KERNEL_IDENTITY must announce `script=<that same code_file>`. Either
+    failure exits non-zero with `[meta] ...` and zero push calls. | Rationale: a kernel id is a
+    property of the kernel, not a file the operator remembers to edit; deriving it makes
+    "which kernel am I overwriting?" unanswerable-by-accident, and the identity assertion is the one
+    non-tautological check available (it cross-checks the file's self-declared script name against
+    the file actually being shipped). | Rejected: keeping a committed metadata file per kernel (N
+    files to keep in sync, same staleness failure with more surface); deriving the id but trusting
+    the identity line unchecked (then a copied kernel silently pushes under the wrong unit);
+    prompting the operator to confirm the id (a prompt in a script run from a checklist is a
+    rubber stamp).
+
+D48 2026-08-01 | THE RAW PUSH PATH IS CLOSED BY A SENTINEL, NOT BY DOCUMENTATION.
+    `cd sft/kaggle && kaggle kernels push` bypasses staging entirely — no SMOKE rewrite, no manifest
+    pin, no derived id, no readback. Prose telling the operator not to do it is not a guard, and the
+    committed metadata sitting right there made it the obvious thing to do. So the committed
+    sft/kaggle/kernel-metadata.json now points `code_file` at `__USE_build_and_push.sh__`, a file
+    that DOES NOT EXIST: the CLI refuses with `Source file not found: __USE_build_and_push.sh__`,
+    which names its own remedy. Its `id`/`title` say the same in words. `dataset_sources` and the
+    owner slug are preserved so sft/kaggle/preflight.py's cross-reference checks still pass.
+    sft/kaggle/.push/ is now the ONLY supported push path (R3_RUN.md, R2F_RUN.md).
+    | Rationale: make the wrong path fail loudly at the point of use rather than rely on the
+    operator having read the right paragraph. The sentinel FILE is deliberately absent — creating a
+    file by that name would let the push succeed and ship garbage.
+    | Rejected: deleting kernel-metadata.json (preflight.py reads it, and an absent file gives a
+    less self-explaining error); a git pre-commit or shell wrapper around `kaggle` (new mechanism,
+    only guards this machine); documenting the restriction only (already tried; it is how the raw
+    path stayed live through R3-2f).

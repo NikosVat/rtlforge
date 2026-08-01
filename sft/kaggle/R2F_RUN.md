@@ -37,12 +37,16 @@ test -f sft/kaggle/dataset/train_r2f.jsonl && test -f sft/kaggle/dataset/r2f_pro
 
 The dataset slug stays `nvatopoulos/rtlforge-sft-r2e`; you push a NEW VERSION whose
 payload contains `payload_manifest.json` + `train_r2f.jsonl` (the old versions do not).
-`kernel-metadata.json` runs `kernel_r2f.py` as a distinct kernel (`...-r2f-train`), so
-the R2e kernel is untouched.
+**HISTORICAL — R2f is a CLOSED NEGATIVE arm and these commands no longer run (R3-2g).** The two
+hand commands below were the raw push path; it is now closed. `sft/kaggle/kernel-metadata.json` is
+a sentinel (`code_file: __USE_build_and_push.sh__`, which does not exist), so a bare
+`kaggle kernels push` from `sft/kaggle/` fails, and `build_and_push.sh` derives the kernel id from
+the staged file's `KERNEL_UNIT` — which `kernel_r2f.py` does not declare. Re-running this arm would
+mean tagging that kernel first. Kept for provenance only:
 
 ```bash
-(cd sft/kaggle/dataset && kaggle datasets version -m "R2f payload (manifest-pinned)" -d)
-(cd sft/kaggle/.push  && kaggle kernels push)   # R3-2f: staged copy (SMOKE + manifest pin)
+(cd sft/kaggle/dataset && kaggle datasets version -m "R2f payload (manifest-pinned)" -d)   # CLOSED
+(cd sft/kaggle/.push  && kaggle kernels push)                                              # CLOSED
 ```
 Expected: dataset version uploads; `kaggle kernels push` prints the kernel URL.
 
