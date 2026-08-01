@@ -111,6 +111,45 @@ def test_resume_skips_written_rows(tmp_path):
     assert len(done) == 2               # the truncated line is ignored, not fatal
 
 
+# --- R3-2i: SMOKE must print the [budget] projection ------------------------
+
+def _smoke_dataset(tmp_path, n=2):
+    """A minimal payload dir: public.jsonl with `n` id/prompt tasks the leg reads."""
+    (tmp_path / "public.jsonl").write_text(
+        "".join(json.dumps({"id": f"p{i}", "prompt": f"task {i}"}) + "\n" for i in range(n)),
+        encoding="utf-8")
+    return str(tmp_path)
+
+
+def test_smoke_probe_fires_and_prints_budget_line(tmp_path, monkeypatch, capsys):
+    """The full-run threshold is PROBE_CANDIDATES=16; smoke produces 2, so without the min() the
+    probe would stay silent. Assert the [budget] line prints AND is flagged SMOKE/high-variance,
+    with `total` still the full-run 197 (not the 2 completions actually run)."""
+    monkeypatch.setattr(B, "_load_base", lambda cfg: (None, None))
+    monkeypatch.setattr(B, "_greedy", lambda m, t, p: "```verilog\nmodule m; endmodule\n```")
+    ds = _smoke_dataset(tmp_path)
+    n = B._run_leg(B.LEG_A, ds, str(tmp_path / "out.jsonl"), (("public.jsonl", "public"),),
+                   limit=2, budget_total=197, smoke=True)
+    out = capsys.readouterr().out
+    assert n == 2
+    assert "[budget]" in out and "SMOKE projection" in out and "HIGH-VARIANCE" in out
+    assert "projected_total=" in out            # the real _budget_or_abort line printed
+    assert "budget=9.0h" in out                 # GEN_BUDGET_HOURS unchanged for the real run
+
+
+def test_smoke_budget_abort_still_fires_when_projection_exceeds_budget(tmp_path, monkeypatch):
+    """The smoke lower threshold must not disarm the guard: a projection over GEN_BUDGET_HOURS
+    still raises (non-zero exit). Force it by pinning elapsed large via time.monotonic."""
+    monkeypatch.setattr(B, "_load_base", lambda cfg: (None, None))
+    monkeypatch.setattr(B, "_greedy", lambda m, t, p: "x")
+    ticks = iter([0.0] + [1.0e6] * 8)           # t0=0, every later read is 1e6s elapsed
+    monkeypatch.setattr(B.time, "monotonic", lambda: next(ticks))
+    ds = _smoke_dataset(tmp_path)
+    with pytest.raises(SystemExit, match="ABORT"):
+        B._run_leg(B.LEG_A, ds, str(tmp_path / "out.jsonl"), (("public.jsonl", "public"),),
+                   limit=2, budget_total=197, smoke=True)
+
+
 # --- STEP 5: within-dtype R2f recompare (committed UNRUN) --------------------
 
 def _grade(pass_ids, n=10, load=None):

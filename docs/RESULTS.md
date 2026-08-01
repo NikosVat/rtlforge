@@ -1652,3 +1652,35 @@ test_bootstrap_resolution.py to the list (17 files total). No change made.
 
 NOT CHANGED for the unit itself: STATE.md `Last unit:` remains R3-2h; NEXT ACTION (baseline job)
 stands. No R3 number produced.
+
+## 2026-08-02 — R3-2i — SMOKE previews [budget]; STATE.md made a self-sufficient handoff
+
+SMALL. Scope: the SMOKE probe threshold, docs/STATE.md, sft/kaggle/R3_RUN.md. No other code.
+
+PART 1 — SMOKE now prints [budget]. The probe in kernel_r3_baseline._run_leg fired at
+`produced >= PROBE_CANDIDATES` (16); SMOKE runs 2 prompts, so the probe never fired and the
+[budget] projection stayed silent. Fix: in SMOKE ONLY, `probe_at = min(PROBE_CANDIDATES, len(tasks))`
+so the probe fires once the tiny task set is exhausted; `total` stays the full-run 197, so the line
+is the real full-run estimate extrapolated from 2 completions — printed with a preceding
+`[budget] SMOKE projection from n=2 completions (full run probes at 16) — HIGH-VARIANCE ...` caveat.
+PROBE_CANDIDATES=16 and GEN_BUDGET_HOURS=9.0 UNCHANGED for the real run (D37 pre-registration intact);
+the abort path is NOT disarmed — a projection over budget still raises SystemExit in smoke (D51).
+  new tests in tests/test_r3_baseline.py (drive the REAL _run_leg with stubbed _load_base/_greedy):
+    test_smoke_probe_fires_and_prints_budget_line          -> [budget]+SMOKE+HIGH-VARIANCE printed,
+                                                              n=2, budget=9.0h, projected from total=197
+    test_smoke_budget_abort_still_fires_when_projection...  -> SystemExit(ABORT) via pinned monotonic
+
+PART 2 — docs/STATE.md rewritten to STAND ALONE for a fresh ORCHESTRATOR.md + STATE.md planning chat:
+the load-config confound + D39 amendment (referent now base@4bit, thresholds unchanged), leg A(197)/
+leg B(155), r3_verdict reads-from-artifact + refuses on load_config mismatch, r2f_recompare committed
+UNRUN, the AFTER-baseline R3-2 candidate job (350xk=8=2800, 9h/session, shard, position-indep seeds,
+decode separation), open risks (pool skew, memorization P4-only, D45 deferred, no R3 number yet), and
+the HUMAN baseline steps + deliverables. 59 lines (ceiling 60); `## Locked decisions` header retained.
+
+PART 3 — sft/kaggle/R3_RUN.md JOB 0: SMOKE pass condition is now FIVE lines incl [budget]; full run
+named as the next operator action with exact copy-back artifacts.
+
+  uv run --frozen pytest -q                 -> 262 passed, 769 skipped
+  bash scripts/unit_gate.sh                 -> 132 passed (offline rtlforge-verifier:r0, --network none)
+  python scripts/check_state.py             -> STATE OK
+No R3 number produced. NEXT ACTION (the human baseline job) stands.

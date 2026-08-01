@@ -181,6 +181,13 @@ def _run_leg(leg, dataset, out_path, splits, *, limit=None, budget_total=None, s
         for t in _read_jsonl(f"{dataset}/{fname}")[:limit]:
             tasks.append((label, t))
     total = budget_total or len(tasks)
+    # SMOKE never produces PROBE_CANDIDATES (16) completions — it runs 2 prompts — so the full-run
+    # threshold would leave the probe silent and the operator blind to the budget projection. In
+    # SMOKE ONLY, fire the probe once the (tiny) task set is exhausted so the [budget] line prints;
+    # `total` stays the full-run projection (197), so the number shown is the real full-run estimate
+    # extrapolated from a handful of completions — high-variance, flagged as such below. The full
+    # run keeps PROBE_CANDIDATES untouched (D37 pre-registration).
+    probe_at = min(PROBE_CANDIDATES, len(tasks)) if smoke else PROBE_CANDIDATES
     t0 = time.monotonic()
     produced = 0
     probed = False
@@ -196,7 +203,11 @@ def _run_leg(leg, dataset, out_path, splits, *, limit=None, budget_total=None, s
             f.write(json.dumps(row) + "\n")
             f.flush()
             produced += 1
-            if not probed and produced >= PROBE_CANDIDATES:
+            if not probed and produced >= probe_at:
+                if smoke:
+                    print(f"[budget] SMOKE projection from n={produced} completions "
+                          f"(full run probes at {PROBE_CANDIDATES}) — HIGH-VARIANCE, indicative "
+                          "only, not a budget guarantee:", flush=True)
                 _budget_or_abort(time.monotonic() - t0, produced, total)
                 probed = True
             if i % PROGRESS_EVERY == 0:

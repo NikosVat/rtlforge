@@ -636,3 +636,20 @@ D50 2026-08-01 | THE BOOTSTRAP RESOLVES THE SAME MOUNT SHAPE `_preflight` DOES �
     loud, per _preflight's own AMBIGUOUS-dataset stance); hashing payload files in the bootstrap
     (verification is _preflight's job — the bootstrap resolves a path and checks only manifest
     PRESENCE, no hashes/row counts).
+
+D51 2026-08-02 | SMOKE PREVIEWS THE BUDGET WITHOUT TOUCHING THE PRE-REGISTERED FULL-RUN VALUES.
+    kernel_r3_baseline._run_leg fired the throughput probe at `produced >= PROBE_CANDIDATES` (16);
+    SMOKE runs 2 prompts, so the probe never fired and the operator committed a full session with no
+    [budget] projection ever shown in the cheap rehearsal. Fix: SMOKE ONLY lowers the trigger to
+    `probe_at = min(PROBE_CANDIDATES, len(tasks))` so the probe fires when the tiny task set is
+    exhausted; `total` stays the full-run projection (197), so the printed number is the real
+    full-run estimate extrapolated from a handful of completions. It is printed with a preceding
+    `[budget] SMOKE projection from n=<k> completions (full run probes at 16) — HIGH-VARIANCE,
+    indicative only, not a budget guarantee:` caveat so it is never mistaken for a measured budget.
+    INVARIANT PRESERVED: PROBE_CANDIDATES=16 and GEN_BUDGET_HOURS=9.0 are UNCHANGED for the real run
+    (D37 pre-registration is intact — the full run still times 16 completions before projecting), and
+    the guard is not disarmed: a projection over budget still raises SystemExit(ABORT) in smoke, now
+    covered by a test that pins time.monotonic. | Rejected: changing PROBE_CANDIDATES itself (would
+    re-tune the pre-registered full-run probe post-hoc); computing a smoke-only fake budget number
+    (the point is to preview the REAL full-run projection, only flagged high-variance); leaving SMOKE
+    silent on budget (the rehearsal exists precisely to surface the projection before a full session).

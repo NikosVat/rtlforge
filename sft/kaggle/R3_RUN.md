@@ -81,13 +81,26 @@ The payload also ships `sft/kaggle/{__init__,kernel_r2f,kernel_r3}.py` — the p
 them at module level — so editing any of those means `python sft/kaggle/payload.py freeze`, commit,
 and a new dataset version.
 
-**PASS condition — these four lines, IN THIS ORDER:**
+**SMOKE PASS condition — these FIVE lines, IN THIS ORDER** (R3-2i: SMOKE now prints `[budget]`
+too — it runs 2 prompts, below the full-run probe of 16, so the probe threshold drops to the
+smoke task count and the projection prints, flagged high-variance):
 ```
 [kernel] unit=R3-2d script=kernel_r3_baseline.py     <-- FIRST line, printed BEFORE any import
 [bootstrap] payload root=/kaggle/input/datasets/<owner>/rtlforge-sft-r2e   <-- NESTED mount
 [preflight] payload OK: rtlforge-sft-r2e, train_rows=771, manifest sha256 <12 hex>
 [budget] observed=<X.X>s/cand batch=1 projected_total=<Y.Y>h budget=9.0h verdict=OK
+R3-2d SMOKE done: 2 baseline completions (leg A, 2 public prompts) -> r3_baseline_preds.SMOKE.jsonl
 ```
+The `[budget]` line is preceded by `[budget] SMOKE projection from n=2 completions (full run
+probes at 16) — HIGH-VARIANCE, indicative only, not a budget guarantee:` — the projected_total is
+extrapolated from 2 completions, so treat it as a sanity check, not a guarantee. `verdict=ABORT`
+still ABORTS the run (the guard is not disarmed in smoke); if it aborts, the full run cannot fit
+either — shrink the split set, do not proceed.
+
+**FULL-RUN PASS condition** — the same first four lines (`verdict=OK`), then
+`[leg A] 4-bit NF4 complete: 197 rows`, `[leg B] float16 unquantized complete: 155 rows`, and
+`R3-2d kernel done`.
+
 The identity line now prints ahead of the payload bootstrap and every `sft` import, so even a
 crash *at import time* names the kernel (R3-2f: the first R3-2d attempt died on
 `ModuleNotFoundError: No module named 'sft'` with nothing in the log identifying the run).
@@ -96,8 +109,12 @@ The payload mounts NESTED at `/kaggle/input/datasets/<owner>/rtlforge-sft-r2e`, 
 as line 2 (R3-2h; earlier the shallow-only glob reported `matches=[]` on the nested mount).
 A `[preflight] WARNING: no PINNED_MANIFEST_SHA` line means the kernel was pushed by hand — the
 kernel/dataset pairing is unverified; re-push with the script.
-then `[leg A] 4-bit NF4 complete: 197 rows`, `[leg B] float16 unquantized complete: 155 rows`,
-and `R3-2d kernel done`.
+
+**NEXT OPERATOR ACTION — run the full R3-2d baseline.** Once SMOKE shows the five lines above,
+launch the full job (`PUSH=1 bash sft/kaggle/build_and_push.sh`, GPU T4 x2). Artifacts to copy back:
+`r3_baseline_preds.jsonl` -> `sft/data/r3_baseline_preds.jsonl` (leg A + leg B rows) and
+`r3_baseline_meta.json` -> `sft/runs/r3_baseline/`; then grade OFFLINE (below) to produce
+`sft/runs/r3_baseline/grade_base_4bit.json`, the verdict's baseline referent.
 
 **ABORT immediately if:** the first line names any other script (`kernel_r3.py`, `kernel_r2f.py`);
 you see `TRAIN_LOG_BEGIN`, `"unit": "R2f"`, or any adapter output (this job trains NOTHING);
