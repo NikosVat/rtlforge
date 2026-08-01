@@ -56,7 +56,19 @@ case "$1 $2" in
       esac
     done
     [ -f "$FAKE_STORE/held.py" ] || { echo "kernel not found" >&2; exit 1; }
-    mkdir -p "$d"; cp "$FAKE_STORE/held.py" "$d/pulled.py" ;;
+    mkdir -p "$d"
+    # Model how the real pull materializes the file: FAKE_PULL_CRLF returns CRLF (Windows text-mode
+    # write by the CLI); FAKE_PULL_MUTATE flips one REAL content byte (a genuine mismatch).
+    python - "$FAKE_STORE/held.py" "$d/pulled.py" <<'PY'
+import os, sys
+b = open(sys.argv[1], "rb").read()
+if os.environ.get("FAKE_PULL_MUTATE") == "1":
+    b = (b"X" if b[:1] != b"X" else b"Y") + b[1:]
+if os.environ.get("FAKE_PULL_CRLF") == "1":
+    b = b.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+open(sys.argv[2], "wb").write(b)
+PY
+    ;;
   *)
     echo "fake kaggle: unhandled invocation: $*" >&2; exit 2 ;;
 esac
@@ -146,6 +158,32 @@ def test_readback_mismatch_fails_even_though_the_cli_returned_zero(tmp_path, pus
     assert r.proc.returncode != 0, r.out
     assert "[push] readback mismatch: Kaggle holds a different script than was staged" in r.out
     assert len(r.pushes) == 1, r.calls   # the push HAPPENED; the verification is what failed
+
+
+# --- CRLF: the readback is LF-normalized, and stays strict on a real content byte (D49) --------
+
+def test_readback_passes_when_kaggle_returns_the_file_with_crlf(push):
+    # The pulled file comes back CRLF (the kaggle CLI writing it text-mode on Windows) while the
+    # staged file is LF. That is the false mismatch that failed every readback; the LF-normalized
+    # guard must PASS — and prove it was line-endings only, not a weakened comparison.
+    r = push(PUSH=1, SMOKE=1, FAKE_PULL_CRLF=1)
+    assert r.proc.returncode == 0, r.out
+    assert "[push] readback OK: Kaggle holds " in r.out and "LF-normalized" in r.out, r.out
+    assert len(r.pushes) == 1, r.calls
+    got = next((KDIR / ".push" / ".readback").glob("*.py"))
+    pulled = got.read_bytes()
+    staged = (KDIR / ".push" / "kernel_r3_baseline.py").read_bytes()
+    assert b"\r\n" in pulled, "the fake did not actually return CRLF — test proves nothing"
+    assert b"\r\n" not in staged, "the staged artifact must be canonical LF"
+    assert pulled.replace(b"\r\n", b"\n") == staged   # identical once CR is stripped
+
+
+def test_readback_still_fails_on_a_real_one_byte_change_even_with_crlf(push):
+    # Normalization must not mask a genuine diff: one content byte differs AND the file is CRLF.
+    r = push(PUSH=1, SMOKE=1, FAKE_PULL_CRLF=1, FAKE_PULL_MUTATE=1)
+    assert r.proc.returncode != 0, r.out
+    assert "[push] readback mismatch" in r.out, r.out
+    assert len(r.pushes) == 1, r.calls   # push happened; verification correctly failed
 
 
 # --- (c) metadata/kernel unit mismatch: non-zero BEFORE any push -------------------------------

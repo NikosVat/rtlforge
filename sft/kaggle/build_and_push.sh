@@ -115,6 +115,10 @@ sed -i -E "s/^SMOKE = (True|False).*# SMOKE_FLAG_LINE/SMOKE = ${FLAG}   # SMOKE_
 # version is attached ("new dataset version, stale kernel" — the pairing that cost the R2f run).
 MAN_SHA="$(python -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$OUT/payload_manifest.json")"
 sed -i -E "s|^PINNED_MANIFEST_SHA = \".*\".*# PINNED_MANIFEST_SHA_LINE|PINNED_MANIFEST_SHA = \"${MAN_SHA}\"   # PINNED_MANIFEST_SHA_LINE|" "$STAGE/$CODE_FILE"
+# Emit the staged kernel with canonical LF endings so the pushed ARTIFACT is line-ending-neutral and
+# the readback compares like with like (D49). On this MINGW `sed` the rewrites above already strip CR,
+# but that is a sed-build detail, not a guarantee — make it explicit.
+python -c "import sys;p=sys.argv[1];b=open(p,'rb').read();open(p,'wb').write(b.replace(b'\r\n',b'\n').replace(b'\r',b'\n'))" "$STAGE/$CODE_FILE"
 echo "staged $CODE_FILE -> $STAGE (kernel $KERNEL_ID)"
 grep -n "SMOKE_FLAG_LINE\|PINNED_MANIFEST_SHA_LINE" "$STAGE/$CODE_FILE"   # what will run — read this
 grep -q "^PINNED_MANIFEST_SHA = \"${MAN_SHA}\"" "$STAGE/$CODE_FILE" \
@@ -144,26 +148,59 @@ run_kaggle() {   # run_kaggle <dir> <kaggle args...>
 run_kaggle "$OUT"   datasets version -m "R2f/R3 payload (manifest-pinned)" -d --dir-mode tar
 run_kaggle "$STAGE" kernels push
 
-# --- STEP 2: POST-PUSH READBACK ---------------------------------------------------------------
-# "The CLI returned 0" is not evidence. Pull the kernel back and require BYTE-IDENTICAL bytes: a
-# line-1 identity check would pass against a stale post-R3-2f kernel, which also starts with an
-# identity line. Poll a bounded number of times for propagation lag, then FAIL — never on timeout.
-STAGED_SHA="$(python -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$STAGE/$CODE_FILE")"
+# --- STEP 2: POST-PUSH READBACK (LF-normalized; see D49) --------------------------------------
+# "The CLI returned 0" is not evidence. Pull the kernel back and require the SAME SOURCE. The
+# comparison is LF-normalized because the pulled file's line endings are set by how the kaggle CLI
+# WRITES the file on this OS (Windows text-mode -> CRLF), not by the artifact — a raw CRLF-vs-LF cmp
+# was a false mismatch that failed every readback attempt (the staging pipeline already emits LF, so
+# any CR is introduced on the pulled side). Normalization is guarded so it cannot mask a real diff:
+# LF-normalized CONTENT must match AND the identity line AND the PINNED_MANIFEST_SHA literal must
+# match exactly, both extracted from the PULLED bytes. Poll a bounded number of times for
+# propagation lag, then FAIL — never on timeout.
+readback_compare() {   # $1 = pulled path. Prints "OK <sha>" or "MISMATCH <reason>"; 0 iff match.
+  STAGED="$STAGE/$CODE_FILE" GOT="$1" python - <<'PY'
+import hashlib, os, re, sys
+def norm(p): return open(p, "rb").read().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+s, g = norm(os.environ["STAGED"]), norm(os.environ["GOT"])
+def line(b, key):
+    m = re.search(rb"(?m)^" + re.escape(key) + rb".*$", b)
+    return m.group(0) if m else None
+if s != g:
+    print("MISMATCH content"); sys.exit(1)
+for key, label in ((b"KERNEL_IDENTITY = ", "identity-line"),
+                   (b"PINNED_MANIFEST_SHA = ", "pinned-manifest-sha")):
+    if line(g, key) is None or line(s, key) != line(g, key):
+        print("MISMATCH " + label); sys.exit(1)
+print("OK " + hashlib.sha256(s).hexdigest())
+PY
+}
 PULL="$STAGE/.readback"
+RES=""; GOT=""
 attempt=1
 while [ "$attempt" -le "$READBACK_TRIES" ]; do
   rm -rf "$PULL"; mkdir -p "$PULL"
   if ( cd "$PULL" && kaggle kernels pull "$KERNEL_ID" -p . ) >/dev/null 2>&1; then
     GOT="$(find "$PULL" -maxdepth 1 -name '*.py' | head -1 || true)"
-    if [ -n "$GOT" ] && cmp -s "$GOT" "$STAGE/$CODE_FILE"; then
-      echo "[push] readback OK: Kaggle holds $STAGED_SHA ($KERNEL_ID <- $CODE_FILE)"
-      exit 0
+    if [ -n "$GOT" ]; then
+      RES="$(readback_compare "$GOT" || true)"
+      if [ "${RES%% *}" = "OK" ]; then
+        echo "[push] readback OK: Kaggle holds ${RES#OK } (LF-normalized, $KERNEL_ID <- $CODE_FILE)"
+        exit 0
+      fi
+    else
+      RES="MISMATCH no-.py-in-pull-dir"
     fi
+  else
+    RES="MISMATCH pull-failed"
   fi
   attempt=$((attempt + 1))
   if [ "$attempt" -le "$READBACK_TRIES" ]; then sleep "$READBACK_SLEEP"; fi
 done
-echo "[push] readback mismatch: Kaggle holds a different script than was staged" >&2
-echo "[push] staged $CODE_FILE sha256=$STAGED_SHA; $READBACK_TRIES readback attempts of $KERNEL_ID" \
-     "over ~$((READBACK_TRIES * READBACK_SLEEP))s never matched. DO NOT run this kernel." >&2
+# Preserve the bytes for forensics (STEP 0) — under .push/, which is gitignored. Keep the pull dir.
+DBG="$STAGE/readback_debug"; rm -rf "$DBG"; mkdir -p "$DBG"
+cp "$STAGE/$CODE_FILE" "$DBG/staged.py" 2>/dev/null || true
+[ -n "$GOT" ] && cp "$GOT" "$DBG/pulled.py" 2>/dev/null || true
+echo "[push] readback mismatch: Kaggle holds a different script than was staged (last: ${RES:-none})" >&2
+echo "[push] evidence: $DBG/staged.py + $DBG/pulled.py, pull dir kept at $PULL; $READBACK_TRIES" \
+     "attempts of $KERNEL_ID over ~$((READBACK_TRIES * READBACK_SLEEP))s. DO NOT run this kernel." >&2
 exit 4

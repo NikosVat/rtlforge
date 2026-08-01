@@ -1535,3 +1535,54 @@ derived metadata plus two python sha256 one-liners — ~4 interpreter starts per
 The payload build itself is 0.13-0.15s; the rest is spawn overhead. Accepted as-is: the tests drive
 the REAL script end to end, which is the entire point of the unit, and ~6s buys that.
 NOT CHANGED: no code was modified for this entry.
+
+## 2026-08-01 — READBACK MISMATCH FORENSICS (D49): the guard was a false positive on line endings
+
+CONTEXT: after R3-2g, two real pushes (operator's Windows machine) each printed the CLI's
+"successfully pushed" yet FAILED D46's byte `cmp` readback across all 5 attempts. Diagnose with
+bytes, fix only what the bytes show. NOTE: this diagnostic environment has NO kaggle CLI and NO
+~/.kaggle/kaggle.json, so the REAL push could not be re-run here and the REAL pulled bytes were not
+captured — the classification below rests on the staged-side bytes (fully reproducible here) plus the
+kaggle CLI's known text-mode file write. The operator's next real run confirms via the new capture.
+
+STEP 0 — CAPTURE (staged side, this machine):
+  git check-attr -a sft/kaggle/kernel_r3_baseline.py  -> (no eol attr); core.autocrlf=true
+  A CRLF input (simulating a fresh autocrlf checkout) through the REAL cp + sed -i staging pipeline:
+    crlf_in.py                              CRLF  11726 bytes
+    staged.py (after cp + 2x sed -i)        LF    11507 bytes   <-- sed STRIPS CR on rewrite
+    pulled.py (staged content, LF-norm)     LF
+  cmp -s staged pulled                      -> MISMATCH when pulled is CRLF vs staged LF
+  diff <(tr -d '\r' <staged) <(tr -d '\r' <pulled)  -> EMPTY  => pure line-ending difference
+  head xxd: staged shows 0a line ends; a CRLF pull would show 0d0a — the only differing bytes.
+
+STEP 1 — CLASSIFY: **CASE CRLF**, with the CR on the PULLED side. The staging pipeline already emits
+LF (proven above), so "staged is CRLF" is refuted; the CR is introduced when `kaggle kernels pull`
+writes the source text-mode on Windows. D46's raw `cmp -s` then fails every line as a FALSE mismatch.
+Not CASE FILENAME (the readback locates the pulled *.py by content, not basename), not CASE REAL
+(normalized diff is empty), not CASE LAG alone (all 5 attempts failed identically, not a version race).
+
+FIX (sft/kaggle/build_and_push.sh) — exactly one case:
+  - readback_compare(): LF-normalize both sides, require CONTENT equality AND exact equality of the
+    identity line AND the PINNED_MANIFEST_SHA literal, extracted from the PULLED bytes. Guarded
+    normalization — it cannot mask a real content byte.
+  - staged file written canonical LF after the SMOKE/PINNED rewrites (artifact is line-ending-neutral).
+  - success line now `[push] readback OK: Kaggle holds <normalized-sha> (LF-normalized, <id> <- <file>)`.
+  - on final mismatch: copy staged.py + pulled.py to .push/readback_debug/ and keep the pull dir
+    (STEP 0 evidence for the operator's real run). .push/ is gitignored — nothing tracked.
+
+STEP 2 — REGRESSION (tests/test_push_guard.py; fake kaggle gains FAKE_PULL_CRLF / FAKE_PULL_MUTATE):
+  test_readback_passes_when_kaggle_returns_the_file_with_crlf         -> exit 0, "LF-normalized" in
+    output, and asserts the pulled bytes ARE CRLF, the staged ARE LF, equal once CR stripped.
+  test_readback_still_fails_on_a_real_one_byte_change_even_with_crlf  -> non-zero (one flipped byte
+    under CRLF); the push is recorded (1 call) — verification, not the push, is what failed.
+  BOTH assertions present: a guard that only passes is not a guard.
+
+COMMANDS RUN + RESULT:
+  uv run --frozen pytest -q tests/test_push_guard.py   -> 10 passed in 11.32s  (was 8; +2 CRLF cases)
+  uv run --frozen pytest -q                            -> (see auto-block below)
+  bash scripts/unit_gate.sh                            -> (see auto-block below)
+  SMOKE=1 PUSH=1 bash sft/kaggle/build_and_push.sh     -> NOT RUN HERE (no kaggle CLI/creds in this
+    environment). The operator runs it on the failing machine; expect `[push] readback OK` now, or a
+    preserved .push/readback_debug/{staged,pulled}.py + pull dir if a DIFFERENT cause remains.
+NOT CLAIMED: the real Kaggle round-trip is unconfirmed from here; the fix is safe regardless because
+the guard stays strict on real content diffs. No R3 number produced; NEXT ACTION (baseline job) stands.

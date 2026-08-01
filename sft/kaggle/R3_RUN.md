@@ -40,11 +40,15 @@ PUSH=1 bash sft/kaggle/build_and_push.sh
 
 * **success —** it prints, as its last line,
   ```
-  [push] readback OK: Kaggle holds <sha256> (nvatopoulos/rtlforge-r3-2d-r3-baseline <- kernel_r3_baseline.py)
+  [push] readback OK: Kaggle holds <sha256> (LF-normalized, nvatopoulos/rtlforge-r3-2d-r3-baseline <- kernel_r3_baseline.py)
   ```
-  which is printed only after the kernel was pulled BACK off Kaggle and `cmp`'d **byte-identical**
-  to the staged file. Not a line-1 check: a stale post-R3-2f kernel also starts with an identity
-  line, so only the full byte comparison distinguishes them.
+  which is printed only after the kernel was pulled BACK off Kaggle and its source matched the
+  staged file. The comparison is **LF-normalized** (D49): the pulled file's line endings are set by
+  how the `kaggle` CLI writes it on your OS — on Windows it comes back CRLF while the staged artifact
+  is LF, and a raw byte `cmp` reported that as a mismatch on every attempt. Normalization is guarded,
+  not loose: the LF-normalized content must match AND the identity line AND the `PINNED_MANIFEST_SHA`
+  literal must match exactly, all extracted from the PULLED bytes — a real content byte still fails.
+  Not a line-1 check: a stale post-R3-2f kernel also starts with an identity line.
 * **failure —** a **non-zero exit** with one of
   `[push] kaggle credentials not found at <path> — PUSH=1 cannot proceed`,
   `[push] FAILED (exit N): kaggle …`,

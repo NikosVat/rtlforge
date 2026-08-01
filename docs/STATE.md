@@ -46,7 +46,7 @@ Last unit: R3-2g — a push that reports success MUST have uploaded the staged f
 - Pool skew: 77% of POOL is templated_seq but the <=35% cap binds on PAIRS; watch realized share.
 - Memorization latent (R2f probe delta +0.267, an internal within-load contrast, unaffected by D38).
 - No R3 number exists yet — verdict falsifiable but UNRUN. Machinery outputs are NOT results.
-- The readback poll is bounded (5 x 6s) and FAILS on timeout by design: slow Kaggle propagation reads as a failed push. Re-run the push; never override the guard.
+- The readback poll is bounded (5 x 6s) and FAILS on timeout by design: slow Kaggle propagation reads as a failed push. Re-run the push; never override the guard. Comparison is LF-normalized (D49): the pulled file is CRLF on Windows while the staged artifact is LF; a real content byte still fails. NOT yet confirmed against real Kaggle bytes (no CLI/creds here) — operator's next push confirms via .push/readback_debug/.
 
 ## NEXT ACTION
 Nothing left machine-side (R3-2c/2d/2e/2f/2g green; the import crash is fixed + regression-tested,

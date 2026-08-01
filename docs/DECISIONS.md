@@ -587,3 +587,28 @@ D48 2026-08-01 | THE RAW PUSH PATH IS CLOSED BY A SENTINEL, NOT BY DOCUMENTATION
     less self-explaining error); a git pre-commit or shell wrapper around `kaggle` (new mechanism,
     only guards this machine); documenting the restriction only (already tried; it is how the raw
     path stayed live through R3-2f).
+
+D49 2026-08-01 | THE READBACK COMPARES LF-NORMALIZED SOURCE, NOT RAW BYTES — because the pulled
+    file's line endings are an artifact of the CLI, not of the kernel. FORENSICS (bytes, Windows
+    MINGW64, this environment): a CRLF input (a fresh autocrlf checkout, 11726 B) run through
+    build_and_push.sh's `cp` + `sed -i` staging pipeline comes out LF (11507 B) — this GNU sed strips
+    CR on rewrite. So the STAGED artifact is LF regardless of checkout, and the naive "staged is CRLF"
+    theory is REFUTED. Any CRLF in the readback is therefore introduced on the PULLED side: `kaggle
+    kernels pull` writes the source text-mode, which on Windows yields CRLF. cmp then reports every
+    line as differing (`tr -d '\r'` makes them byte-identical — a pure line-ending delta), and D46's
+    raw `cmp -s` failed all 5 attempts as a FALSE mismatch. Fix, exactly the one the bytes point to:
+    (i) the readback compares LF-normalized content; (ii) to keep the guard strong it ALSO requires
+    the identity line AND the PINNED_MANIFEST_SHA literal, extracted from the PULLED bytes, to match
+    exactly — a genuine content byte still fails (test proves: CRLF-identical PASSES, one flipped byte
+    FAILS); (iii) the staged file is written canonical LF after the rewrites so the pushed artifact is
+    line-ending-neutral; (iv) `[push] readback OK: Kaggle holds <sha> (LF-normalized, …)` reports the
+    NORMALIZED sha and says so; (v) on final mismatch the staged + pulled bytes and the pull dir are
+    preserved under .push/readback_debug/ (gitignored) for STEP 0 forensics. | CAVEAT — not yet
+    confirmed against the REAL pulled bytes: this environment has no kaggle CLI or credentials, so the
+    push could not be re-run here; the diagnosis rests on the staged-side bytes + the CLI's known
+    text-mode write. The debug capture exists so the operator's next real run confirms it, and the
+    guard stays strict (a real content diff still exits non-zero), so implementing the CRLF fix now is
+    safe either way. | Rejected: raw byte cmp (the false-positive being fixed); stripping the guard to
+    a line-1 or identity-only check (D46 rejected that — a stale kernel also opens with an identity
+    line); normalizing without the identity + pinned-sha cross-checks (would let normalization mask a
+    real change); "fix" by forcing the pulled file's endings (we do not control how the CLI writes it).
