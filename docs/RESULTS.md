@@ -1684,3 +1684,36 @@ named as the next operator action with exact copy-back artifacts.
   bash scripts/unit_gate.sh                 -> 132 passed (offline rtlforge-verifier:r0, --network none)
   python scripts/check_state.py             -> STATE OK
 No R3 number produced. NEXT ACTION (the human baseline job) stands.
+
+## 2026-08-02 — R3-2j — probe made conservative; Leg B fits (device_map=auto) + resumable
+
+The operator ran the real R3-2d baseline. Leg A landed; Leg B OOMed. Literal facts:
+  [budget] observed=21.5s/cand batch=1 projected_total=1.2h budget=9.0h verdict=OK
+  [leg A] 4-bit NF4 complete: 197 rows -> r3_baseline_preds.jsonl        (at 6270.6s)
+  Leg B: torch.OutOfMemoryError — 13.36 GiB requested, 10.89 GiB free of 14.56 GiB, 3.67 GiB in use.
+  Realized leg A = 6270.6/197 = 31.8 s/cand vs probe 21.5 -> probe underestimated ~48%.
+
+PART 1 — PROBE PROJECTS CONSERVATIVELY (D52). kernel_r3: PROBE_SAFETY_FACTOR=1.5 (pre-registered);
+_budget_probe projects observed*1.5 and prints raw + adjusted + factor; _budget_or_abort shards on
+the adjusted hours. _run_leg logs `[realized] leg <leg>: <s>/cand` so the factor is re-checkable.
+21.5*1.5=32.25 covers the 31.8 realized; PROBE_CANDIDATES=16 / GEN_BUDGET_HOURS=9.0 unchanged (D37).
+
+PART 2 — LEG B FITS + CLEAN GPU (D53). R1c loaded fp16 device_map="auto" (sft/kaggle_sample.py:37;
+grade_r2f.R1C_LOAD_CONFIG). _load_base had hardcoded device_map={"":0}, ignoring load_config; it now
+HONORS the recorded device_map, and LEG_B is now "auto" (both T4s) == R1C_LOAD_CONFIG exactly. _run_leg
+frees the GPU between legs (del model+tok, gc, empty_cache, `[vram] after leg ...`, WARN>2GiB, continue).
+
+PART 3 — LEG B RESUMABLE. _done_keys already skips (leg,split,id) on disk; added LEG=A|B to run one leg
+alone. A Leg-B-only rerun against the landed artifact costs ~155 completions, not 352.
+
+PART 4 — STATE.md: Leg A DONE (197 @ 31.8 s/cand), Leg B PENDING (OOM cause + fix), R3-2 candidate gen
+projects 2800*31.8s = ~24.7h => 3 shards at 9h. 57 lines.
+
+  new tests: test_r3_budget.test_projection_that_passes_raw_but_fails_adjusted_aborts;
+             test_r3_baseline.{test_leg_b_resume_skips_leg_a_rows, test_run_leg_warns_when_vram_not_released}
+             + updated leg-config diff (device_map) + adjusted/[realized]/[vram] asserts.
+  re-froze payload_manifest.json (kernel_r3.py + kernel_r3_baseline.py are pinned payload files).
+  uv run --frozen pytest -q       -> 265 passed, 769 skipped
+  bash scripts/unit_gate.sh       -> 135 passed (offline rtlforge-verifier:r0, --network none)
+  python scripts/check_state.py   -> STATE OK
+No R3 number produced. NEXT ACTION: operator reruns Leg B (LEG=B) with the fix, then grades.

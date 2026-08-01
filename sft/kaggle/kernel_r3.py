@@ -139,6 +139,13 @@ GEN_MAX_NEW_TOKENS = 1024
 # neither can be tuned post-hoc). GEN_BUDGET_HOURS leaves headroom inside a 12h Kaggle session.
 GEN_BUDGET_HOURS = 9.0
 PROBE_CANDIDATES = 16          # completions to time before projecting the full-session wall clock
+# The probe times the FIRST PROBE_CANDIDATES completions, which run FASTER than the realized mean
+# (warm cache, short early prompts, no accumulating fragmentation). On the real R3-2d baseline the
+# probe read 21.5 s/cand but leg A realized 31.8 s/cand (6270.6s / 197) — a ~48% underestimate. The
+# projection is therefore made CONSERVATIVE by a fixed, pre-registered factor (D52): it is NOT tuned
+# to make a job fit — 21.5 * 1.5 = 32.25 s/cand just covers the 31.8 observed. Re-check, never
+# re-tune: _run_leg logs the realized s/cand at each leg's end so this factor can be re-derived.
+PROBE_SAFETY_FACTOR = 1.5
 PROGRESS_EVERY = 25           # print a [gen] progress line every N prompts
 # SHARD="i/N" (env) restricts this session to a subset of the pool; None => the whole pool.
 SHARD = (os.environ.get("SHARD", "") or "").strip() or None
@@ -206,7 +213,13 @@ def _load_base(load_config=None):
     cfg = dict(load_config or LOAD_CONFIG)
     tok = AutoTokenizer.from_pretrained(BASE_MODEL, revision=cfg["revision"])
     dtype = getattr(torch, cfg["dtype"])
-    kw = {"torch_dtype": dtype, "device_map": {"": 0}, "revision": cfg["revision"]}
+    # Honor the RECORDED device_map so the artifact can never claim a placement it did not run under
+    # (R3-2j): the 4-bit arm pins to one T4 ("{'': 0}"), but fp16 unquantized 7B does not fit one T4
+    # and R1c loaded it device_map="auto" (sft/kaggle_sample.py:37; grade_r2f.R1C_LOAD_CONFIG) to
+    # shard across both. "{'': 0}" is the only dict form we record; anything else ("auto"/"balanced")
+    # is a transformers placement string and passes straight through.
+    device_map = {"": 0} if cfg["device_map"] == "{'': 0}" else cfg["device_map"]
+    kw = {"torch_dtype": dtype, "device_map": device_map, "revision": cfg["revision"]}
     if cfg["load_in_4bit"]:
         kw["quantization_config"] = BitsAndBytesConfig(
             load_in_4bit=True,
@@ -269,15 +282,19 @@ def _shard_pool(pool, shard):
 
 # --- runtime budget guard (pure, host-testable — no torch) -------------------
 
-def _budget_probe(elapsed_s, done, total, *, batch=1, budget_hours=GEN_BUDGET_HOURS):
-    """Project THIS session's full wall time from the first `done` completions. Returns
-    (line, ok). ok is False when the projection exceeds the budget."""
+def _budget_probe(elapsed_s, done, total, *, batch=1, budget_hours=GEN_BUDGET_HOURS,
+                  safety_factor=PROBE_SAFETY_FACTOR):
+    """Project THIS session's full wall time from the first `done` completions, CONSERVATIVELY:
+    the early completions run faster than the realized mean, so the projection uses
+    observed * safety_factor (D52). Returns (line, ok); ok is False when the ADJUSTED projection
+    exceeds the budget."""
     s_per = elapsed_s / done if done else float("inf")
-    projected_h = s_per * total / 3600.0
+    adjusted = s_per * safety_factor
+    projected_h = adjusted * total / 3600.0
     ok = projected_h <= budget_hours
-    line = (f"[budget] observed={s_per:.1f}s/cand batch={batch} "
-            f"projected_total={projected_h:.1f}h budget={budget_hours:.1f}h "
-            f"verdict={'OK' if ok else 'ABORT'}")
+    line = (f"[budget] observed={s_per:.1f}s/cand adjusted={adjusted:.1f}s/cand "
+            f"factor={safety_factor:.1f} batch={batch} projected_total={projected_h:.1f}h "
+            f"budget={budget_hours:.1f}h verdict={'OK' if ok else 'ABORT'}")
     return line, ok
 
 
@@ -305,7 +322,7 @@ def _budget_or_abort(elapsed_s, done, total, *, batch=1):
     print(line, flush=True)
     if not ok:
         s_per = elapsed_s / done if done else float("inf")
-        projected_h = s_per * total / 3600.0
+        projected_h = s_per * PROBE_SAFETY_FACTOR * total / 3600.0   # shard on the CONSERVATIVE h
         n_shards = max(2, math.ceil(projected_h / GEN_BUDGET_HOURS))
         raise SystemExit(line + "\n" + _abort_remediation(total, n_shards))
     return line

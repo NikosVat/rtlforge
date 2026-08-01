@@ -12,21 +12,34 @@ def test_budget_constants_are_preregistered():
     # frozen in docs/DECISIONS before any real timing — must not drift
     assert K.GEN_BUDGET_HOURS == 9.0
     assert K.PROBE_CANDIDATES == 16
+    assert K.PROBE_SAFETY_FACTOR == 1.5      # D52: probe underestimated 21.5 vs realized 31.8 s/cand
 
 
 def test_probe_line_format_and_verdict():
     line, ok = K._budget_probe(elapsed_s=16 * 2.0, done=16, total=2800)
     assert ok
-    for token in ("[budget]", "observed=", "s/cand", "batch=", "projected_total=",
-                  "budget=", "verdict=OK"):
+    for token in ("[budget]", "observed=2.0s/cand", "adjusted=3.0s/cand", "factor=1.5", "batch=",
+                  "projected_total=", "budget=", "verdict=OK"):
         assert token in line
 
 
 def test_slow_run_projects_abort():
-    # 31.5 s/cand over 2800 == 24.5h > 9h budget
+    # 31.5 s/cand observed, adjusted 31.5*1.5=47.25, over 2800 == 36.8h > 9h budget
     line, ok = K._budget_probe(elapsed_s=16 * 31.5, done=16, total=2800)
     assert not ok
-    assert "projected_total=24.5h" in line and "verdict=ABORT" in line
+    assert "adjusted=47.2s/cand" in line and "projected_total=36.8h" in line
+    assert "verdict=ABORT" in line
+
+
+def test_projection_that_passes_raw_but_fails_adjusted_aborts():
+    # 120 s/cand raw over 197 == 6.6h (would pass at 9h); adjusted 180 == 9.9h -> ABORT (D52).
+    raw_h = 120.0 * 197 / 3600.0
+    assert raw_h < K.GEN_BUDGET_HOURS                       # raw projection alone would NOT abort
+    line, ok = K._budget_probe(elapsed_s=120.0, done=1, total=197)
+    assert not ok and "verdict=ABORT" in line              # the safety factor catches it
+    with pytest.raises(SystemExit) as ei:
+        K._budget_or_abort(elapsed_s=120.0, done=1, total=197)
+    assert ei.value.code != 0
 
 
 def test_abort_exits_nonzero_with_budget_line_and_shard_remediation():

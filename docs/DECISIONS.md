@@ -653,3 +653,38 @@ D51 2026-08-02 | SMOKE PREVIEWS THE BUDGET WITHOUT TOUCHING THE PRE-REGISTERED F
     re-tune the pre-registered full-run probe post-hoc); computing a smoke-only fake budget number
     (the point is to preview the REAL full-run projection, only flagged high-variance); leaving SMOKE
     silent on budget (the rehearsal exists precisely to surface the projection before a full session).
+
+D52 2026-08-02 | THROUGHPUT PROBE PROJECTS CONSERVATIVELY — observed * PROBE_SAFETY_FACTOR (=1.5).
+    The probe times the FIRST PROBE_CANDIDATES (16) completions to project the full session, but the
+    early completions run faster than the realized mean (warm cache, short early prompts, no
+    accumulating fragmentation). EMPIRICAL BASIS (the real R3-2d baseline run, literal): the probe
+    read `[budget] observed=21.5s/cand ... projected_total=1.2h verdict=OK`, but leg A realized
+    6270.6s / 197 = 31.8 s/cand — the probe UNDERESTIMATED by ~48%. Fix: project with
+    observed * 1.5 (21.5 * 1.5 = 32.25, just covering the 31.8 realized) and print BOTH raw and
+    adjusted: `[budget] observed=<X>s/cand adjusted=<X*1.5>s/cand factor=1.5 ... projected_total=<h>
+    verdict=<...>`; the verdict and the shard count both use the ADJUSTED hours. The factor is
+    PRE-REGISTERED and is NOT tuned to make a job fit (that would defeat the guard) — _run_leg now
+    logs the realized s/cand at each leg's end so the factor can be RE-CHECKED against future runs,
+    never silently re-tuned. PROBE_CANDIDATES=16 and GEN_BUDGET_HOURS=9.0 are UNCHANGED (D37 intact).
+    | Rejected: tuning the factor per job (defeats a conservative guard); raising PROBE_CANDIDATES to
+    time more of the run (costs real completions before the abort, and the early-vs-late gap persists);
+    projecting from raw observed (the underestimate that let a doomed session look like it fit).
+
+D53 2026-08-02 | LEG B LOADS fp16 device_map="auto" ACROSS BOTH T4s — the artifact records the real
+    placement. FACT (the real run): after leg A (4-bit) completed, leg B (fp16 unquantized 7B) died
+    with `torch.OutOfMemoryError: tried to allocate 13.36 GiB, 10.89 GiB free of 14.56 GiB, 3.67 GiB
+    still in use` — the unquantized 7B does not fit ONE T4, and _load_base had HARDCODED
+    device_map={"": 0} (single GPU), IGNORING the load_config it was handed. Two-part fix: (a)
+    _load_base now HONORS the recorded device_map ("{'': 0}" -> {"": 0}; any other string, e.g.
+    "auto"/"balanced", passes through) so the artifact can never claim a placement it did not run
+    under; (b) LEG_B's device_map is now "auto" so the weights shard across both T4s — which is ALSO
+    exactly how R1c loaded fp16 (sft/kaggle_sample.py:37 device_map="auto"; grade_r2f.R1C_LOAD_CONFIG),
+    so LEG_B == R1C_LOAD_CONFIG and leg B stays a faithful reproduction, not a new arm. Also: _run_leg
+    releases the GPU between legs (del model+tok, gc.collect, torch.cuda.empty_cache, print
+    `[vram] after leg <leg>: alloc=<GiB>`, WARN if > 2.0 GiB but continue — the OOM is more informative
+    than a silent retry); and LEG=B runs leg B alone against the existing artifact (_done_keys skips
+    leg A's 197 rows, ~155 completions not 352). | Rejected: guessing a device_map for leg B (2c says
+    STOP and report if R1c's placement is unknown — here it IS known, device_map="auto"); keeping
+    device_map={"": 0} and shrinking to a shorter context (would not fit and would not match R1c);
+    recording "{'': 0}" while running "auto" (the artifact would lie about its own load_config, the
+    exact class of confound D38/D39 exist to prevent).

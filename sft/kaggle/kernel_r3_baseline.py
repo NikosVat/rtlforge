@@ -118,6 +118,12 @@ from sft.preds_schema import SMOKE_FIELD  # noqa: E402
 
 os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 SMOKE = os.environ.get("SMOKE", "1" if SMOKE else "0") not in ("", "0", "false", "False")
+# LEG=A|B runs ONE leg against a pre-existing artifact (resume: _done_keys skips what is on disk);
+# unset runs both. A Leg-B-only rerun after leg A landed costs ~155 completions, not 352 (R3-2j).
+LEG = (os.environ.get("LEG", "") or "").strip().upper() or None
+# After a leg frees its model, this much still-allocated VRAM (GiB) means the next leg's load may
+# OOM — logged as a WARNING, not a hard fail (the eventual OOM message is more useful than a retry).
+VRAM_CLEAR_GIB = 2.0
 
 OUT_NAME = "r3_baseline_preds.jsonl"
 SMOKE_OUT_NAME = "r3_baseline_preds.SMOKE.jsonl"   # NEVER the real artifact's path (R3-2f)
@@ -127,10 +133,14 @@ META_NAME = "r3_baseline_meta.json"
 LEG_A = {"leg": "A_4bit_nf4", "load_config": {
     "dtype": "float16", "load_in_4bit": True, "quant_type": "nf4", "double_quant": False,
     "compute_dtype": "float16", "device_map": "{'': 0}", "revision": None}}
-# LEG B = R1c's original load config (float16 unquantized) — the reproducibility check.
+# LEG B = R1c's original load config (float16 unquantized) — the reproducibility check. It MUST
+# equal grade_r2f.R1C_LOAD_CONFIG exactly (that is what makes B a reproduction of R1c, not a new
+# arm): device_map="auto" so the unquantized 7B shards across BOTH T4s — it does NOT fit one, and
+# the first real run OOMed trying to place 13.36 GiB on a single 14.56 GiB T4 (R3-2j). R1c loaded
+# fp16 the same way (sft/kaggle_sample.py:37, device_map="auto"). _load_base honors this string.
 LEG_B = {"leg": "B_float16_unquantized", "load_config": {
     "dtype": "float16", "load_in_4bit": False, "quant_type": None, "double_quant": False,
-    "compute_dtype": "float16", "device_map": "{'': 0}", "revision": None}}
+    "compute_dtype": "float16", "device_map": "auto", "revision": None}}
 
 # Split files as packaged in the payload; (filename, preds_schema split label).
 LEG_A_SPLITS = (("held_out.jsonl", "held"), ("public.jsonl", "public"),
@@ -214,7 +224,23 @@ def _run_leg(leg, dataset, out_path, splits, *, limit=None, budget_total=None, s
                 el = time.monotonic() - t0
                 eta = (el / produced) * (len(tasks) - i) if produced else 0.0
                 print(f"[gen] {i}/{len(tasks)} prompts elapsed={el:.0f}s eta={eta:.0f}s", flush=True)
-    del model
+    # REALIZED throughput at leg end — the number PROBE_SAFETY_FACTOR is re-checked against (R3-2j).
+    if produced:
+        realized = (time.monotonic() - t0) / produced
+        print(f"[realized] leg {leg['leg']}: {realized:.1f}s/cand over {produced} completions",
+              flush=True)
+    # Free the GPU before the NEXT leg loads: leg B (fp16) OOMed with leg A's 4-bit weights still
+    # resident (3.67 GiB "in use by this process"). del + gc + empty_cache, then report what remains.
+    import gc
+    import torch
+    del model, tok
+    gc.collect()
+    torch.cuda.empty_cache()
+    alloc = torch.cuda.memory_allocated() / 2**30
+    print(f"[vram] after leg {leg['leg']}: alloc={alloc:.2f}GiB", flush=True)
+    if alloc > VRAM_CLEAR_GIB:
+        print(f"[vram] WARNING: {alloc:.2f}GiB still allocated after leg {leg['leg']} "
+              f"(> {VRAM_CLEAR_GIB:.1f}GiB) — the next leg's load may OOM", flush=True)
     return produced
 
 
@@ -243,23 +269,30 @@ def main():
         _dump_pip_freeze()
         return
 
+    if LEG not in (None, "A", "B"):
+        raise SystemExit(f"bad LEG={LEG!r}: expected A, B, or unset (both)")
     out_path = f"{WORKING}/{OUT_NAME}"
 
     # LEG A FIRST and COMPLETE — the required artifact must exist before Leg B risks the clock.
-    a = _run_leg(LEG_A, DATASET, out_path, LEG_A_SPLITS, budget_total=197)
-    print(f"[leg A] 4-bit NF4 complete: {a} rows (held+public+probe) -> {OUT_NAME}", flush=True)
-    torch.cuda.empty_cache()
-
-    b = _run_leg(LEG_B, DATASET, out_path, LEG_B_SPLITS, budget_total=155)
-    print(f"[leg B] float16 unquantized complete: {b} rows (public) -> {OUT_NAME}", flush=True)
+    # _done_keys skips rows already on disk, so a re-run resumes; LEG=B skips loading A's model
+    # entirely for a ~155-completion Leg-B-only rerun against an existing artifact (R3-2j).
+    a = b = None
+    if LEG in (None, "A"):
+        a = _run_leg(LEG_A, DATASET, out_path, LEG_A_SPLITS, budget_total=197)
+        print(f"[leg A] 4-bit NF4 complete: {a} rows (held+public+probe) -> {OUT_NAME}", flush=True)
+    if LEG in (None, "B"):
+        b = _run_leg(LEG_B, DATASET, out_path, LEG_B_SPLITS, budget_total=155)
+        print(f"[leg B] float16 unquantized (device_map=auto, both T4s) complete: {b} rows (public) "
+              f"-> {OUT_NAME}", flush=True)
 
     pathlib.Path(f"{WORKING}/{META_NAME}").write_text(json.dumps({
         "unit": KERNEL_UNIT, "script": "kernel_r3_baseline.py", "base_model": BASE_MODEL,
-        "eval_decode": R3_EVAL_DECODE, "legs": [LEG_A, LEG_B],
+        "eval_decode": R3_EVAL_DECODE, "legs": [LEG_A, LEG_B], "leg_filter": LEG,
         "n_rows": {"A_4bit_nf4": a, "B_float16_unquantized": b},
         "no_training": True, "adapter": None,
-        "note": "EVAL ONLY. Decode is byte-identical to R1c; ONLY the load config differs between "
-                "legs. Grading + the load-config parity assertion run offline (sft.eval.grade_r2f).",
+        "note": "EVAL ONLY. Decode is byte-identical to R1c; the legs differ in load config — leg B "
+                "adds device_map=auto (both T4s) because unquantized fp16 does not fit one. Grading "
+                "+ the load-config parity assertion run offline (sft.eval.grade_r2f).",
     }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     _dump_pip_freeze()
     print(f"R3-2d kernel done: {OUT_NAME} (leg A {a} rows, leg B {b} rows), no training")

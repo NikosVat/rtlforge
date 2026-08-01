@@ -5,6 +5,7 @@ host (no torch at module level) so these run in the offline docker gate.
 """
 import ast
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,25 @@ from sft.kaggle import kernel_r3 as K
 from sft.kaggle import kernel_r3_baseline as B
 
 KAGGLE = Path(__file__).resolve().parent.parent / "sft" / "kaggle"
+
+
+class _FakeTorch:
+    """No-torch stand-in for _run_leg's end-of-leg VRAM release (the gate image has no torch).
+    `alloc_gib` is the GiB reported after cleanup — set high to exercise the WARNING path."""
+
+    def __init__(self, alloc_gib=0.0):
+        gib = alloc_gib
+
+        class _Cuda:
+            @staticmethod
+            def empty_cache():
+                pass
+
+            @staticmethod
+            def memory_allocated():
+                return int(gib * 2 ** 30)
+
+        self.cuda = _Cuda()
 
 
 # --- STEP 3: the baseline kernel ---------------------------------------------
@@ -86,10 +106,14 @@ def test_leg_a_is_the_arm_config_and_leg_b_is_r1c():
     assert B.LEG_A["load_config"]["load_in_4bit"] is True
     assert B.LEG_A["load_config"] == K.LOAD_CONFIG          # exactly the arm's load config
     assert B.LEG_B["load_config"]["load_in_4bit"] is False   # R1c float16 unquantized
-    # the two legs differ ONLY in the quantization keys
+    # Leg B MUST be R1c's exact load config (that is what makes it a reproduction, not a new arm),
+    # incl device_map="auto" so unquantized fp16 shards across both T4s instead of OOMing one (R3-2j).
+    assert B.LEG_B["load_config"] == dict(G.R1C_LOAD_CONFIG)
+    assert B.LEG_B["load_config"]["device_map"] == "auto"
+    # the legs now differ in the quantization keys AND device_map (4-bit fits one T4, fp16 does not)
     diff = {k for k in B.LEG_A["load_config"]
             if B.LEG_A["load_config"][k] != B.LEG_B["load_config"][k]}
-    assert diff == {"load_in_4bit", "quant_type"}
+    assert diff == {"load_in_4bit", "quant_type", "device_map"}
 
 
 def test_leg_a_covers_all_three_splits_and_runs_first():
@@ -124,7 +148,9 @@ def _smoke_dataset(tmp_path, n=2):
 def test_smoke_probe_fires_and_prints_budget_line(tmp_path, monkeypatch, capsys):
     """The full-run threshold is PROBE_CANDIDATES=16; smoke produces 2, so without the min() the
     probe would stay silent. Assert the [budget] line prints AND is flagged SMOKE/high-variance,
-    with `total` still the full-run 197 (not the 2 completions actually run)."""
+    with `total` still the full-run 197 (not the 2 completions actually run), plus the end-of-leg
+    [realized] and [vram] lines (R3-2j)."""
+    monkeypatch.setitem(sys.modules, "torch", _FakeTorch())
     monkeypatch.setattr(B, "_load_base", lambda cfg: (None, None))
     monkeypatch.setattr(B, "_greedy", lambda m, t, p: "```verilog\nmodule m; endmodule\n```")
     ds = _smoke_dataset(tmp_path)
@@ -133,13 +159,27 @@ def test_smoke_probe_fires_and_prints_budget_line(tmp_path, monkeypatch, capsys)
     out = capsys.readouterr().out
     assert n == 2
     assert "[budget]" in out and "SMOKE projection" in out and "HIGH-VARIANCE" in out
-    assert "projected_total=" in out            # the real _budget_or_abort line printed
+    assert "projected_total=" in out and "adjusted=" in out   # the real _budget_or_abort line
     assert "budget=9.0h" in out                 # GEN_BUDGET_HOURS unchanged for the real run
+    assert "[realized] leg A_4bit_nf4:" in out and "[vram] after leg A_4bit_nf4:" in out
+
+
+def test_run_leg_warns_when_vram_not_released(tmp_path, monkeypatch, capsys):
+    """The VRAM check is a WARNING, not a hard fail (the eventual OOM message is more useful)."""
+    monkeypatch.setitem(sys.modules, "torch", _FakeTorch(alloc_gib=5.0))   # > VRAM_CLEAR_GIB
+    monkeypatch.setattr(B, "_load_base", lambda cfg: (None, None))
+    monkeypatch.setattr(B, "_greedy", lambda m, t, p: "x")
+    ds = _smoke_dataset(tmp_path)
+    B._run_leg(B.LEG_A, ds, str(tmp_path / "out.jsonl"), (("public.jsonl", "public"),),
+               limit=2, budget_total=197, smoke=True)
+    out = capsys.readouterr().out
+    assert "[vram] WARNING" in out and "5.00GiB" in out       # figure printed, run continues
 
 
 def test_smoke_budget_abort_still_fires_when_projection_exceeds_budget(tmp_path, monkeypatch):
     """The smoke lower threshold must not disarm the guard: a projection over GEN_BUDGET_HOURS
     still raises (non-zero exit). Force it by pinning elapsed large via time.monotonic."""
+    monkeypatch.setitem(sys.modules, "torch", _FakeTorch())
     monkeypatch.setattr(B, "_load_base", lambda cfg: (None, None))
     monkeypatch.setattr(B, "_greedy", lambda m, t, p: "x")
     ticks = iter([0.0] + [1.0e6] * 8)           # t0=0, every later read is 1e6s elapsed
@@ -148,6 +188,34 @@ def test_smoke_budget_abort_still_fires_when_projection_exceeds_budget(tmp_path,
     with pytest.raises(SystemExit, match="ABORT"):
         B._run_leg(B.LEG_A, ds, str(tmp_path / "out.jsonl"), (("public.jsonl", "public"),),
                    limit=2, budget_total=197, smoke=True)
+
+
+def test_leg_b_resume_skips_leg_a_rows(tmp_path, monkeypatch):
+    """A Leg-B-only rerun against an artifact that already holds Leg A's rows must generate ONLY
+    Leg B tasks (~155), not redo Leg A (R3-2j): _done_keys skips (leg, split, id) already on disk."""
+    monkeypatch.setitem(sys.modules, "torch", _FakeTorch())
+    monkeypatch.setattr(B, "_load_base", lambda cfg: (None, None))
+    gen_ids = []
+    monkeypatch.setattr(B, "_greedy", lambda m, t, p: gen_ids.append(p) or "x")
+    # dataset: 2 public + 1 held + 1 probe task (the leg-A splits)
+    (tmp_path / "public.jsonl").write_text(
+        json.dumps({"id": "p0", "prompt": "pub0"}) + "\n" + json.dumps({"id": "p1", "prompt": "pub1"}) + "\n",
+        encoding="utf-8")
+    (tmp_path / "held_out.jsonl").write_text(json.dumps({"id": "h0", "prompt": "held0"}) + "\n", encoding="utf-8")
+    (tmp_path / "r2f_probe.jsonl").write_text(json.dumps({"id": "pr0", "prompt": "probe0"}) + "\n", encoding="utf-8")
+    out = tmp_path / "r3_baseline_preds.jsonl"
+    # pre-seed the artifact with ALL of leg A's rows (as a completed leg A would leave)
+    leg_a_rows = [{"id": "h0", "split": "held"}, {"id": "p0", "split": "public"},
+                  {"id": "p1", "split": "public"}, {"id": "pr0", "split": "probe"}]
+    out.write_text("".join(json.dumps({**r, "completion": "x", "leg": B.LEG_A["leg"]}) + "\n"
+                           for r in leg_a_rows), encoding="utf-8")
+
+    a = B._run_leg(B.LEG_A, str(tmp_path), str(out), B.LEG_A_SPLITS, budget_total=197)
+    assert a == 0 and gen_ids == []              # leg A fully skipped — nothing regenerated
+
+    b = B._run_leg(B.LEG_B, str(tmp_path), str(out), B.LEG_B_SPLITS, budget_total=155)
+    assert b == 2                                # only the 2 public prompts, under leg B
+    assert set(gen_ids) == {"pub0", "pub1"}      # exactly the leg-B (public) tasks were generated
 
 
 # --- STEP 5: within-dtype R2f recompare (committed UNRUN) --------------------
