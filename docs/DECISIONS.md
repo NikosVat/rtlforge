@@ -688,3 +688,16 @@ D53 2026-08-02 | LEG B LOADS fp16 device_map="auto" ACROSS BOTH T4s — the arti
     device_map={"": 0} and shrinking to a shorter context (would not fit and would not match R1c);
     recording "{'': 0}" while running "auto" (the artifact would lie about its own load_config, the
     exact class of confound D38/D39 exist to prevent).
+
+D54 2026-08-02 | THE WITHIN-DTYPE R2f COMPARISON IS UNCERTIFIED — the R2f preds predate load-config
+    recording, so parity cannot be VERIFIED, only asserted by provenance; the guarded recompare REFUSES.
+    | Rationale: r2f_recompare requires both grades to record a load_config and refuses otherwise (the
+    D38 lesson). The base@4bit grade can carry it (rows do) but the R2f preds (sft/runs/r2f_7b/preds.jsonl,
+    Jul 30, pre-D38) carry none at all. A provisional direct compute (parity assumed from the module
+    docstring's 4-bit-QLoRA provenance) gives base 0.297 vs R2f 0.400, McNemar p=0.0195 — which WOULD
+    complicate R2-CLOSE (the cross-dtype null was inflated by the unquantized float16 baseline). But an
+    unverified within-dtype claim is exactly the confound the guard exists to block, so it is NOT reported
+    as a result: R2-CLOSE stands unchanged, flagged. | Rejected: injecting a load_config into the R2f grade
+    to force the recompare green (fabricates verification — a green report for something not proven, the
+    project's recurring failure mode); treating the p=0.0195 as a finding (it is provenance-assumed, not
+    load-verified). Certify only after regenerating R2f with load_config recorded.

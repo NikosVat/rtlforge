@@ -64,4 +64,4 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none -v "${WD}:/w" -w /w \
               tests/test_r3_fixture_quarantine.py tests/test_load_parity.py \
               tests/test_r3_baseline.py tests/test_r3_generation_path.py \
               tests/test_kernel_importable.py tests/test_push_guard.py \
-              tests/test_bootstrap_resolution.py
+              tests/test_bootstrap_resolution.py tests/test_check_state_artifacts.py

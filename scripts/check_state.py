@@ -3,12 +3,29 @@
 import re, sys
 from pathlib import Path
 
-STATE = Path(__file__).resolve().parent.parent / "docs" / "STATE.md"
+ROOT  = Path(__file__).resolve().parent.parent
+STATE = ROOT / "docs" / "STATE.md"
 ALLOWED = {"DONE", "IN_PROGRESS", "NEXT", "pending"}
 ACTIVE  = {"IN_PROGRESS", "NEXT"}
 STOP    = {"the", "a", "an", "of", "and", "for", "to", "in", "on"}
+# A repo-relative path token: one or more 'dir/' segments then 'name.ext'.
+PATH_RE = re.compile(r"(?:[\w.-]+/)+[\w.-]+\.\w+")
 
 def fail(m): print(f"STATE CHECK FAILED: {m}"); sys.exit(1)
+
+def missing_done_artifacts(t, root):
+    """Every repo-relative path named on a line that declares something DONE must exist on
+    disk. This is the guard whose ABSENCE let STATE print OK while r3_baseline_preds.jsonl
+    (declared 'LEG A DONE') was never copied back — a green report for something that did not
+    happen. Only DONE lines are checked; PENDING/NEXT paths are allowed to be absent."""
+    missing = []
+    for ln in t.splitlines():
+        if "DONE" not in ln:
+            continue
+        for p in PATH_RE.findall(ln):
+            if not (root / p).exists() and p not in missing:
+                missing.append(p)
+    return missing
 def toks(s): return {t for t in re.findall(r"[a-z0-9]+", s.lower()) if t not in STOP}
 def code(s):
     m = re.search(r"\b([rs]\d+)\b", s.lower()); return m.group(1) if m else None
@@ -34,6 +51,8 @@ def main():
             fail(f"Phase '{phase}' does not match active gate '{a}'")
     na = re.search(r"(?ms)^##\s*NEXT ACTION\s*\n(.+?)(?:\n##|\Z)", t)
     if not na or not na.group(1).strip(): fail("## NEXT ACTION empty/missing")
+    gone = missing_done_artifacts(t, STATE.parent.parent)
+    if gone: fail(f"DONE artifact(s) declared in STATE but missing from disk: {', '.join(gone)}")
     print(f"STATE OK  |  phase='{phase}'  active='{a}'"); sys.exit(0)
 
 if __name__ == "__main__": main()

@@ -1717,3 +1717,49 @@ projects 2800*31.8s = ~24.7h => 3 shards at 9h. 57 lines.
   bash scripts/unit_gate.sh       -> 135 passed (offline rtlforge-verifier:r0, --network none)
   python scripts/check_state.py   -> STATE OK
 No R3 number produced. NEXT ACTION: operator reruns Leg B (LEG=B) with the fix, then grades.
+
+## 2026-08-02 — GRADE LEG A: the first real R3 baseline number (base@4bit referent)
+
+Validated sft/data/r3_baseline_preds.jsonl BEFORE grading (hard-fail on any mismatch):
+  rows=197  split={held:12, public:155, probe:30}  leg=A_4bit_nf4 (all 197)  smoke=absent  load_config: 1 distinct
+  load_config = {dtype:float16, load_in_4bit:true, quant_type:nf4, double_quant:false,
+                 compute_dtype:float16, device_map:"{'': 0}", revision:null}
+r3_baseline_meta.json ABSENT — EXPECTED (kernel writes it only after Leg B, which OOM'd); load_config read from rows.
+
+Graded in rtlforge-verifier:r0, --network none, via sft.eval.grade_r2f (decode parity OK: greedy, 1024)
+  -> sft/runs/r3_baseline/grade_base_4bit.json
+  public pass@1 = 0.297  (46 pass / 109 fail, n=155, abstained=0)
+  held   pass@1 = 0.500  ( 6 pass /   6 fail, n=12,  abstained=0)
+  probe  pass@1 = 0.267  ( 8 pass /  22 fail, n=30,  abstained=0)
+
+AMENDED P1/P3 REFERENT (D39): base@4bit public 0.297 / held 0.500 REPLACES the R1c float16 referent
+(public 0.381 / held 1.000), preserved here for the record. The float16->4bit drop (public -0.084, held
+-0.500) is the size of the load-config confound D38/D39 were built to stop anyone comparing across.
+
+STEP 3 (SMOKE determinism diff): NOT PERFORMED — r3_baseline_preds.SMOKE.jsonl absent; it was written in a
+separate Kaggle session and /kaggle/working does not persist across runs. Real-stack determinism stays
+unconfirmed on hardware (the mocked-torch test could not prove it); revisit when a SMOKE artifact co-lands.
+
+STEP 4 (r2f_recompare.py): RAN -> REFUSED (exit 1, LOAD CONFIG MISSING). Neither grade JSON records a
+load_config: grade_r2f does not propagate it, and — the irreducible blocker — the r2f preds
+(sft/runs/r2f_7b/preds.jsonl, generated before D38) carry NO load_config at all. Within-dtype parity thus
+cannot be VERIFIED, only asserted from the module docstring's provenance. The guard is correct to refuse; I
+did not bypass it. PROVISIONAL direct computation (parity by provenance only, NOT certified):
+  base@4bit public 0.297 (46/155)  vs  R2f public 0.400 (62/155)
+  discordant b=29 (base FAIL->r2f PASS), c=13 (base PASS->r2f FAIL)   McNemar exact p = 0.0195
+  => IF the 4-bit provenance holds, R2-CLOSE is COMPLICATED: the original CROSS-DTYPE result (R2f 0.400 vs
+     float16 0.381, p=0.678) was null only because the float16 baseline was inflated ~+8pts by NOT being
+     quantized; within-dtype the adapter looks significant (+0.103, p=0.0195). UNCERTIFIED (D54) — not a
+     result until R2f is regenerated with load_config recorded.
+R2-CLOSE STANDS UNCHANGED on its original CLOSED-NEGATIVE basis; FLAGGED as possibly complicated pending a
+certified within-dtype recompute. NOT strengthened.
+
+Leg B still PENDING: quantization-vs-library-drift attribution is NOT yet available (needs the fp16 leg).
+r3_verdict.py NOT run — no R3 arm exists to judge yet.
+
+GUARD FIX (this unit): scripts/check_state.py now fails if any repo-relative path named on a DONE line is
+absent from disk (missing_done_artifacts) — the class that let STATE print OK while r3_baseline_preds.jsonl
+was never copied back. tests/test_check_state_artifacts.py covers present/missing/pending.
+  python tests/test_check_state_artifacts.py                         -> OK
+  uv run --frozen pytest tests/test_check_state_artifacts.py -q      -> 2 passed
+  python scripts/check_state.py                                      -> STATE OK
