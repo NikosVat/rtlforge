@@ -1491,3 +1491,47 @@ NOT CLAIMED: no Kaggle interaction happened in this unit — the CLI is stubbed 
 offline. This closes a TOOLING defect; it produces no R3 number and moves no gate. git status shows
 no sft/data/r3_baseline_preds.jsonl and no sft/data/r3_candidates.jsonl (neither exists; the
 baseline job is still UNRUN). D45 (payload ships its own verifier) is untouched and still deferred.
+
+## 2026-08-01 — RECORD CORRECTION (no code change): unit label for 9038ea4, and the runtime delta
+
+CORRECTION 1 — THE UNIT LABEL. The end-of-session auto-block printed
+  `unit:   R3-2g: compact STATE.md back under the 60-line ceiling`
+which is NOT the unit. The unit is:
+  **R3-2g: a push that reports success MUST have uploaded the staged file, or it fails non-zero.**
+  (PUSH=1 fail-loud with no credential skip; post-push readback cmp; per-push metadata regeneration
+  from the staged kernel's unit tag; raw-path sentinel; tests/test_push_guard.py.)
+MECHANISM, stated precisely because the premise matters: report_back.py takes its `unit:` label from
+HEAD's commit SUBJECT, and HEAD was a follow-up commit inside the same unit. The unit spans two
+commits, and each contains exactly what its subject says — 9038ea4 is NOT mislabelled push-guard
+work:
+  4472d6b  the unit proper — build_and_push.sh (+154/-…), kernel-metadata.json (sentinel),
+           tests/test_push_guard.py (+217), R3_RUN.md, R2F_RUN.md, unit_gate.sh, STATE/RESULTS/
+           DECISIONS (D46/D47/D48). 9 files.
+  9038ea4  a within-unit follow-up: docs/STATE.md ONLY (24 insertions, 45 deletions). The R3-2g
+           entries pushed STATE.md to 77 non-empty lines and
+           tests/test_context_files.py::test_state_is_compact (ceiling 60) failed; historical DONE
+           gates and locked decisions were folded to single lines, no content dropped. Now 56.
+So the auto-block's label is wrong about THE UNIT while being right about THE COMMIT. Anyone reading
+the log for "where is the push guard" must look at 4472d6b, and at this entry, not at the last
+subject line. The prior RESULTS block (2026-08-01 R3-2g) stands unedited and is the unit's record.
+
+CORRECTION 2 — THE RUNTIME INCREASE IS NOT SLEEPS. Measured, this machine, same tree:
+  host  `uv run --frozen pytest -q --ignore=tests/test_push_guard.py` -> 239 passed in 16.64s, 15.11s
+  host  `uv run --frozen pytest -q`                                   -> 247 passed in 21.40s, 22.31s
+  gate  in-container pytest, 15 files (no push_guard)                 -> 111 passed in 8.94s
+  gate  in-container pytest, 16 files (with push_guard)               -> 119 passed in 11.20s
+  gate  `bash scripts/unit_gate.sh` re-runs                           -> 119 passed in 13.31s, 11.98s
+ISOLATED COST OF THE 8 NEW TESTS: ~+6s host, ~+2.3s gate. The 47.57s host / 26.64s gate figures in
+the R3-2g block were FIRST runs (cold bind-mount/import caches, and report_back.py runs host and
+gate back to back); they are not a like-for-like baseline. The honest comparison is the pair above.
+NO TEST SLEEPS. The poll interval and count were injectable from the start: build_and_push.sh reads
+`READBACK_TRIES="${READBACK_TRIES:-5}"` and `READBACK_SLEEP="${READBACK_SLEEP:-6}"`, and the test
+fixture sets them to 2 and 0. Proof rather than assertion: the only case that EXHAUSTS the poll,
+test_readback_mismatch_fails_even_though_the_cli_returned_zero, runs in 0.63s in-container / 1.73s
+on host — under the default 5 x 6s it could not finish in under 24s.
+WHAT THE ~6s ACTUALLY IS: process startup. Each of the 8 tests spawns a bash run of
+build_and_push.sh, which itself spawns `python payload.py build` plus a python heredoc for the
+derived metadata plus two python sha256 one-liners — ~4 interpreter starts per test on Windows.
+The payload build itself is 0.13-0.15s; the rest is spawn overhead. Accepted as-is: the tests drive
+the REAL script end to end, which is the entire point of the unit, and ~6s buys that.
+NOT CHANGED: no code was modified for this entry.

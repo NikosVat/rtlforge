@@ -2,7 +2,8 @@
 SYSTEM: repo self-maintains via CLAUDE.md — it reads this, does the work, then rewrites it +
 appends docs/RESULTS.md + docs/DECISIONS.md and commits. Guard: scripts/check_state.py.
 Updated: 2026-08-01
-Phase: RTLForge R3-2d baseline job — HUMAN Kaggle run of kernel_r3_baseline (dtype-matched base, EVAL ONLY); R3-2a/2c machinery + load-config guard + verdict amendment + R3-2e/2f/2g pre-launch guards DONE. NOTHING LEFT ON THE MACHINE SIDE — the next artifact must come from the human Kaggle run.
+Phase: RTLForge R3-2d baseline job — HUMAN Kaggle run of kernel_r3_baseline (dtype-matched base, EVAL ONLY); R3-2a/2c machinery + load-config guard + verdict amendment + R3-2e/2f pre-launch guards DONE. NOTHING LEFT ON THE MACHINE SIDE — the next artifact must come from the human Kaggle run.
+Last unit: R3-2g — a push that reports success MUST have uploaded the staged file (4472d6b; 9038ea4 is its STATE-compaction follow-up, which report_back's `unit:` label surfaced instead).
 
 ## Gates
 - [DONE] Phase 0 setup
