@@ -37,8 +37,7 @@ LEG A values. Cross-load pass@1 comparison REFUSED. Base LOCKED qwen2.5-coder-7b
 - [DONE] R3-2a..2j pre-launch — load-config guard + verdict amendment; seed by code; kernels loadable on
   Kaggle; PUSH-OR-FAIL readback; nested-mount bootstrap; SMOKE previews [budget]; conservative probe +
   Leg B device_map=auto/VRAM/resume. Host + offline docker gate green. LEG A landed + GRADED (base@4bit).
-- [DONE] GRADE LEG A — validated 197 rows, graded hermetically -> base@4bit referent; r2f_recompare REFUSED
-  (r2f load_config unrecorded, D54); check_state now fails on absent DONE-declared paths (guard + test).
+- [DONE] GRADE LEG A — 197 rows graded hermetically -> base@4bit referent; r2f_recompare REFUSED (D54); check_state now fails on absent DONE-declared paths.
 - [NEXT] R3-2d LEG B — operator rerun `LEG=B PUSH=1 ...` (Leg A rows resume-skipped) -> +155 fp16 preds
   -> grade both legs offline -> baseline referent. NO R3 number yet.
 - [pending] R3-2 candidate generation (AFTER baseline); R3-3 pairs + preference-train from BASE + verdict; R4 release; SpecGuard S0-S4; Paper.
@@ -53,8 +52,7 @@ PRE-REG 9.0h + probe 16 ×1.5 (D37/D52). Pairs LOCKED: composite D33, <=35% seq 
 - Pool skew: 77% of POOL is templated_seq but the <=35% cap binds on PAIRS — watch realized share.
 - Memorization latent (R2f probe delta +0.267, within-load, unaffected by D38); P4 flags only.
 - D45 DEFERRED (post-baseline): payload ships its OWN verifier, pin checked by payload code — not yet reconciled with the hermetic container.
-- D54: R2f within-dtype comparison is UNCERTIFIED — r2f preds carry no load_config, so parity is by provenance
-  only; the provisional p=0.0195 that would complicate R2-CLOSE cannot be trusted until R2f is re-graded with load recorded.
+- D54: the R2f within-dtype comparison is UNCERTIFIED (see baseline-job block) — provenance-assumed, not load-verified; do not report the p=0.0195.
 - NO R3 number exists yet — verdict falsifiable but UNRUN; machinery outputs are NOT results.
 
 ## NEXT ACTION
