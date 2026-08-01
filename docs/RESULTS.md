@@ -1343,3 +1343,76 @@ Commands:
 - uv run --frozen pytest -q                -> 239 passed, 769 skipped (was 222) — no regressions.
 - bash scripts/unit_gate.sh (offline docker, --network none) -> 111 passed (was 94).
 - git status: NO sft/data/r3_baseline_preds.jsonl, NO sft/data/r3_candidates.jsonl (nothing measured).
+
+## 2026-08-01 — R3-2f VERIFICATION (no code change) + correction to the wrong-kernel attribution
+
+VERIFICATION 1 — both r3 entrypoints, run with the repo NOT importable (`python -I <file>`,
+cwd=a scratch dir, PYTHONPATH cleared). Literal combined output:
+
+  ########## kernel_r3_baseline.py
+  [kernel] unit=R3-2d script=kernel_r3_baseline.py
+  Traceback (most recent call last):
+    File "...\sft\kaggle\kernel_r3_baseline.py", line 76, in <module>
+      _bootstrap_payload()
+    File "...\sft\kaggle\kernel_r3_baseline.py", line 69, in _bootstrap_payload
+      raise RuntimeError(
+  RuntimeError: [bootstrap] payload root not found for slug=rtlforge-sft-r2e (matches=[] under
+  /kaggle/input) — attach exactly one current dataset version (sft/kaggle/R3_RUN.md).
+  ########## exit=1
+
+  ########## kernel_r3.py
+  [kernel] unit=R3-2 script=kernel_r3.py
+  Traceback (most recent call last):
+    File "...\sft\kaggle\kernel_r3.py", line 90, in <module>
+      _bootstrap_payload()
+    File "...\sft\kaggle\kernel_r3.py", line 83, in _bootstrap_payload
+      raise RuntimeError(
+  RuntimeError: [bootstrap] payload root not found for slug=rtlforge-sft-r2e (matches=[] under
+  /kaggle/input) — attach exactly one current dataset version (sft/kaggle/R3_RUN.md).
+  ########## exit=1
+
+CONFIRMED: neither contains "No module named 'sft'"; both fail with the bootstrap's own named
+error; and in both the IDENTITY line precedes the traceback, so the crash stays attributable.
+
+VERIFICATION 2 — manifest vs the pin baked into the staged kernel:
+  payload_manifest.json          17 files, scalars {train 771, probe 30, public 155, held 12, pool 350}
+  sha256(payload_manifest.json)  b9b1c77f15b3f3262fa19af22c3e8e71648fd8db1342957eb4c18e245de88fc6
+  sft/kaggle/.push/kernel_r3_baseline.py:38
+    PINNED_MANIFEST_SHA = "b9b1c77f15b3f3262fa19af22c3e8e71648fd8db1342957eb4c18e245de88fc6"
+  (line 37 of the same staged file: SMOKE = True   # SMOKE_FLAG_LINE)
+CONFIRMED IDENTICAL.
+
+VERIFICATION 3 — the payload now carries the module the bootstrap imports _preflight from.
+Manifest entries added by R3-2f, and the built payload on disk:
+  sft/kaggle/__init__.py     sha256 a5fd4e6080722a3ca04c6db3295e9e8aa19b564999c7da4b97dcdcec40c335ed
+  sft/kaggle/kernel_r2f.py   sha256 b6435cee00a0506b4408652223ecffc56a5ae818e7ae13ba92a38ef1d844b82d
+  sft/kaggle/kernel_r3.py    sha256 2dfc100802a5c4133e15fc60b73e25682b09d7a4f7110126c9d135f616eac6e9
+  built payload dir sft/kaggle/: __init__.py (85 B), kernel_r2f.py (14757 B), kernel_r3.py (23639 B);
+  sha256 of the payload's kernel_r2f.py == b6435cee... == the manifest entry. CONFIRMED.
+
+CORRECTION TO THE RECORD — the wrong-kernel R2f run (the first R3-2 Kaggle job).
+  WHAT THE RECORD SAID: RESULTS.md 2026-07-31 (R3-2a-VERIFY) STEP 0/1 — "The first R3-2 Kaggle job
+  executed the WRONG script: the log is the R2f TRAINING kernel ... The correct 14-file dataset
+  version was attached; ONLY the executed script was wrong." i.e. attributed to the run being
+  pointed at the wrong kernel, not to a tooling defect.
+  WHAT R3-2f PROVED (mechanically, from the file): sft/kaggle/build_and_push.sh hardcoded its
+  run-mode rewrite to ONE file regardless of which kernel was being pushed —
+  `sed -i.bak -E "s/^SMOKE = ...# SMOKE_FLAG_LINE/..." "$KDIR/kernel_r2f.py"` — and pushed the raw
+  code_file with no bundling (`(cd "$KDIR" && kaggle kernels push)`). Introduced in be908be (R2f-2b)
+  and unchanged until c8a3f35 (R3-2f), so it WAS in force during both the wrong-kernel R3-2 run and
+  the R3-2d SMOKE run.
+  WHAT IT DID CAUSE, PROVEN: the R3-2d "SMOKE" push shipped kernel_r3_baseline.py with SMOKE=False
+  (the flag was flipped in kernel_r2f.py instead), and left kernel_r2f.py dirty in git.
+  WHAT IT DID NOT CAUSE — the causal link to the wrong-kernel run is REFUTED, not merely unproven:
+    (i) MECHANISM: the sed only sets a boolean inside a file. It does not select what is uploaded;
+        `kaggle kernels push` uploads kernel-metadata.json's `code_file`. The hardcoding therefore
+        cannot make a different script run.
+    (ii) EVIDENCE: at be908be — the tree in force when that job was launched —
+         `git show be908be:sft/kaggle/kernel-metadata.json` contains `"code_file": "kernel_r2f.py"`.
+         The R2f TRAINING kernel is exactly what was configured to run, and it is what ran. It was
+         corrected in f5cb9d7 "Fix Kaggle metadata: point to kernel_r3.py" (2026-07-31).
+  CONCLUSION: the ORIGINAL attribution STANDS and is now confirmed by git — the wrong-kernel run was
+  a kernel-metadata/run-selection error, not a push-script defect. R3-2f found a SEPARATE, real
+  defect in the same script that explains a DIFFERENT failure (the wrong SMOKE flag). Both are now
+  closed by D44 (stage the code_file named by kernel-metadata.json; rewrite the flag there), but the
+  two must not be conflated: nothing in R3-2f revises why the R2f training kernel ran.

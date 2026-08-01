@@ -499,3 +499,35 @@ D44 2026-08-01 | build_and_push.sh STAGES the pushed kernel (sft/kaggle/.push/) 
     SMOKE toggle (two dataset versions per job, and a hash pin that changes per push pins nothing);
     normalizing the SMOKE line out of payload copies at build time (freeze and preflight would have
     to hash normalized content — new mechanism, subtler than the problem).
+
+D45 2026-08-01 | THE PAYLOAD NOW SHIPS ITS OWN VERIFIER, so the manifest pin is checked by payload
+    code rather than by the pushed entrypoint. Recorded as a KNOWN, BOUNDED weakness of D43/D44
+    with the fix DEFERRED to a post-baseline unit — no code change in this note.
+    The shape: PINNED_MANIFEST_SHA is baked into the pushed entrypoint (build_and_push.sh, D44), but
+    the code that COMPARES it — _preflight — lives in sft/kaggle/kernel_r2f.py, which R3-2f added to
+    the payload (D43) and which the entrypoint imports FROM that payload before main() runs. So the
+    artifact under verification supplies the verifier. Consequences, stated plainly:
+      (a) a payload whose kernel_r2f.py has no pin check (i.e. any dataset version predating R3-2f)
+          SELF-VALIDATES: the entrypoint hands its pin to a _preflight that ignores the argument and
+          the run proceeds as if pinned. The pin is only as trustworthy as the payload carrying it.
+      (b) the hash / row-count checks inherit the same property. They were always payload-DATA
+          checks, but before R3-2f the CHECKER shipped inside the pushed file and could not be
+          swapped by attaching a different dataset version; now it can.
+    NOT LIVE FOR THE R3-2d BASELINE RUN: no previously published dataset version contains
+    sft/kaggle/* at all, so a pre-R3-2f payload cannot satisfy the bootstrap's import of
+    sft.kaggle.kernel_r2f — such a run dies at import (ModuleNotFoundError) instead of silently
+    self-validating. The hole opens only once TWO post-R3-2f payload versions exist and an older one
+    is attached to a newer kernel — which is exactly the stale-pairing case the pin exists to catch,
+    so it must not be left standing indefinitely.
+    DEFERRED FIX (post-baseline unit, not now): move the pin comparison INTO the pushed entrypoint —
+    stdlib only (hashlib + the manifest path), executed BEFORE any payload import — so the check
+    runs on code that shipped with the kernel rather than on code supplied by the thing being
+    checked. _preflight keeps its own check as defence in depth. | Rationale for deferring rather
+    than fixing now: the R3-2d baseline job is the blocking item and the hole is provably not
+    reachable for it; editing an entrypoint's pre-import path again, days after that path caused a
+    dead session and with no gate having exercised the new form, trades a proven-inert risk for an
+    unproven one. | Rejected: fixing it inside this verification pass (it is a code change to the
+    pre-import path of a kernel about to be run, outside any unit); trusting the payload because the
+    dataset is private (the threat here is STALENESS, not an adversary, and staleness is the failure
+    this project keeps paying for); dropping the pin because it is imperfect (it still catches every
+    pairing where the payload is post-R3-2f, which is every pairing from now on).
