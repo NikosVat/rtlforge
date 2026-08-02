@@ -1763,3 +1763,56 @@ was never copied back. tests/test_check_state_artifacts.py covers present/missin
   python tests/test_check_state_artifacts.py                         -> OK
   uv run --frozen pytest tests/test_check_state_artifacts.py -q      -> 2 passed
   python scripts/check_state.py                                      -> STATE OK
+
+## 2026-08-02 — R3-2k — certify R2f provenance + Leg B prep + held-split power — EVIDENCE ONLY
+No inference, no new features. Certified how kernel_r2f loaded the base for its eval, closed the
+retrofit path, verified Leg B is launch-ready, and recorded the held-split power limitation.
+
+1. R2f PROVENANCE — CERTIFIED, then retrofit REFUSED (configs differ).
+   R2f loaded base 4-bit for eval via: kernel_r2f.py:298 `_load_for_infer(cfg, adapter_dir)` with
+   `cfg = load_cfg(qlora_t4.yaml)` (kernel_r2f.py:276) -> build_model_and_tokenizer ->
+   `BitsAndBytesConfig(...)` at sft/train_qlora.py:120-133. Kaggle log agrees (load_in_4bit true,
+   nf4, double_quant true, compute_dtype float16). Field-by-field vs Leg A (recorded load_config,
+   kernel_r3_baseline.py:134 == first preds row):
+     field           R2f (train_qlora.py:120-133 + log)   Leg A (recorded)   match
+     load_in_4bit    true                                 true               YES
+     quant_type      nf4                                  nf4                YES
+     double_quant    TRUE  (bnb_4bit_use_double_quant)    FALSE              NO  <-- the confound
+     compute_dtype   float16                              float16            YES
+     dtype           float16                              float16            YES
+     device_map      {"": 0}                              {"": 0}            YES
+     revision        (unpinned)                           null               YES
+   double_quant DIFFERS -> NOT retrofitted. assert_load_parity (grade_r2f.py:75-92) compares
+   double_quant (LOAD_KEYS), so a retrofitted true-config would LOAD-CONFIG-DRIFT against Leg A
+   anyway. r2f_recompare.py stays REFUSED. A CERTIFIED within-dtype R2f-vs-base recompute requires
+   RE-RUNNING the R2f eval under Leg A's config (double_quant=False): 155 public x ~31.8 s/cand =
+   ~4929 s = ~1.37h (~1.4h). The p=0.0195 direct-compute remains by-provenance only, uncertified.
+
+2. LEG B — LAUNCH-READY (verified against the existing 197-row artifact).
+   Artifact composition: A_4bit_nf4 held=12 / public=155 / probe=30 = 197 total; ZERO Leg B rows.
+   - Standalone: kernel_r3_baseline.py:283 `if LEG in (None,"B")` runs Leg B without loading Leg A's
+     model (line 277 comment; LEG=B skips the `if LEG in (None,"A")` block).
+   - _done_keys (kernel_r3_baseline.py:156-170) keys (leg,split,id); Leg B iterates public only with
+     leg=B_float16_unquantized, none on disk -> all 155 generate; the 197 A rows are untouched
+     (append mode "a", line 204).
+   - device_map: LEG_B load_config device_map="auto" (line 142); _load_base honors the string
+     (kernel_r3.py:221) -> unquantized fp16 shards across BOTH T4s (does not fit one).
+   - Each row tagged leg=B_float16_unquantized + its own load_config (line 209-210).
+   - Probe safety factor: _budget_or_abort fires at PROBE_CANDIDATES=16 with PROBE_SAFETY_FACTOR=1.5
+     (kernel_r3.py:148), budget_total=155 (line 284) -> the [budget] line prints.
+   Expected runtime: ~1.4h floor (155 x >=31.8 s/cand); fp16 sharded across two T4s may run slower
+   than the 4-bit single-GPU projection — the runtime probe/[realized] lines are the live check.
+   NOT launched (human action).
+
+3. HELD-SPLIT POWER (stated plainly for the paper). held n=12, base@4bit 6/12=0.500. A 95% CI for
+   6/12 is roughly [0.25, 0.75] (Wilson ~[0.25,0.75]; exact Clopper-Pearson ~[0.21,0.79]), which
+   contains BOTH the 1.000 neighbourhood and 0.50. P3 (held drop <= 1 item) on n=12 is a WEAK
+   criterion. Threshold is PRE-REGISTERED and UNCHANGED (D37/D39) — recorded here so the paper
+   states the limitation rather than a reviewer discovering it.
+
+Gate (DoD):
+- uv run --frozen pytest -q                 -> 267 passed, 769 skipped
+- bash scripts/unit_gate.sh (hermetic r0)   -> 137 passed in ~16s
+- python scripts/check_state.py             -> STATE OK
+No files changed except the brain (STATE/RESULTS/DECISIONS). Gate result: R3-2k DONE. Next: HUMAN
+runs LEG=B to split quant-vs-drift.

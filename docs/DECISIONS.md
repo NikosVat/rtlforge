@@ -701,3 +701,17 @@ D54 2026-08-02 | THE WITHIN-DTYPE R2f COMPARISON IS UNCERTIFIED — the R2f pred
     to force the recompare green (fabricates verification — a green report for something not proven, the
     project's recurring failure mode); treating the p=0.0195 as a finding (it is provenance-assumed, not
     load-verified). Certify only after regenerating R2f with load_config recorded.
+
+2026-08-02 | D55 — R2f provenance is now KNOWN but the retrofit is REFUSED: the certified within-dtype
+    R2f-vs-base recompute requires re-running the R2f eval, not annotating the old preds. | Rationale:
+    R3-2k established from the repo (kernel_r2f.py:298 -> _load_for_infer -> qlora_t4.yaml ->
+    train_qlora.py:120-133) and the archived Kaggle log that R2f's eval loaded the base 4-bit NF4 with
+    bnb_4bit_use_double_quant=TRUE / compute_dtype float16. Leg A (the referent) ran double_quant=FALSE.
+    They DIFFER on double_quant, and assert_load_parity (grade_r2f.py) treats double_quant as a compared
+    LOAD_KEY, so a log-sourced retrofit would LOAD-CONFIG-DRIFT against Leg A rather than certify anything.
+    A trustworthy within-dtype number therefore requires generation under one matched config: re-run the
+    R2f eval under double_quant=False (155 public x ~31.8s = ~1.4h). UNRUN. | Rejected: retrofitting a
+    log-derived load_config onto the R2f preds to make r2f_recompare run (the configs differ — it would
+    either refuse or, worse, certify a mismatch if a field were dropped from the guard; same fabrication
+    failure mode D54 warns against). Supersedes the "regenerate R2f" remedy in D54 with the specific field
+    (double_quant) and cost. The R2-CLOSE conclusion is unaffected (does not depend on a +3 noise result).
