@@ -18,6 +18,9 @@ The repo self-maintains via a git-tracked "project brain." You do NOT carry stat
   `python scripts/report_back.py` prints a `=== REPORT BACK (auto) ===` block and exits non-zero
   on any FLAG. The unit is done only when that block shows `state: STATE OK`, host green, gate
   green, and `FLAGS: none`. If FLAGS is non-empty (or no block printed), NOT done.
+- The auto block ends with computed `clear code chat:` and `new brain chat:` verdicts (mirrored in
+  STATE.md's `## SESSION`); the operator follows those verdicts to decide whether to clear the code
+  chat or open a fresh brain chat, rather than asking the planning chat.
 - Canonical files (git-tracked, in docs/): STATE.md (living state, OVERWRITTEN each unit),
   RESULTS.md (APPEND-ONLY), DECISIONS.md (APPEND-ONLY), PROJECT.md (charter), ORCHESTRATOR.md (this).
   Never instruct Claude Code to edit past RESULTS/DECISIONS entries.

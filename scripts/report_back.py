@@ -13,6 +13,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # scripts/ is not a package
+import session_hygiene  # noqa: E402
 
 
 def unit_label(state_text, default):
@@ -101,6 +103,25 @@ def main():
 
     flags_str = "none" if not flags else "; ".join(f"⚠ {f}" for f in flags)
 
+    # 5. SESSION HYGIENE — is it safe to clear the code chat / open a fresh brain chat? ----
+    try:
+        results_text = (ROOT / "docs" / "RESULTS.md").read_text(encoding="utf-8")
+    except OSError:
+        results_text = ""
+    unit_tok = session_hygiene.last_unit_token(state_text)
+    sess = session_hygiene.compute(
+        state_ok=(state == "STATE OK"),
+        host_green=("HOST tests failed" not in flags),
+        gate_green=("UNIT GATE failed" not in flags),
+        flags_none=not flags,
+        tree_clean=(tree == "clean"),
+        head_is_unit=bool(unit_tok and unit_tok in subj),
+        next_action_nonempty=session_hygiene.next_action_nonempty(state_text),
+        results_entry_nonempty=session_hygiene.results_entry_nonempty(results_text),
+        last_unit_matches=session_hygiene.last_unit_matches(state_text, results_text),
+    )
+    (cv, cr), (bv, br) = sess["clear"], sess["brain"]
+
     print("=== REPORT BACK (auto) ===")
     print(f"unit:   {unit}")
     print(f"commit: {short}  tree: {tree}")
@@ -108,6 +129,8 @@ def main():
     print(f"host:   {host}")
     print(f"gate:   {gate}")
     print(f"FLAGS:  {flags_str}")
+    print(f"clear code chat: {cv} — {cr}")
+    print(f"new brain chat:  {bv} — {br}")
     print("==========================")
     sys.exit(0 if not flags else 1)
 

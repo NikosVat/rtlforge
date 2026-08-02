@@ -8,10 +8,12 @@ text identity=0.045 (7/155) and ALL 25 pass-flips fall on DIVERGENT text (0 on i
 generation-driven. Versions UNRECORDED both sides. => the residual fp16 gap is sharded-fp16 (device_map
 =auto, 2xT4) RUN-TO-RUN NONDETERMINISM; single-run pass@1 is not a sufficient statistic. base@4bit
 remains sole referent; NO candidate generation.
-Last unit: R3-2n — (1) P0 regrade R1c gens in r0 -> _regrade_R1c_under_r0.json (59/155, reproduced=True,
-R1c preds sha immutable). (2) P1 text-identity + offset histogram + flip cross-tab. (3) P2 version diff
-(unrecorded=finding). (4) pre-committed classify() -> drift_forensics.json (NONDETERMINISM_ONLY). Immutable
-shas UNCHANGED: R1c gens, r3_baseline_preds(352), grade_base_4bit.json.
+Last unit: R3-2n-a — SESSION HYGIENE: report_back + STATE.md ## SESSION now answer 'clear code chat?' /
+'new brain chat?' every unit with a computed reason (scripts/session_hygiene.py shared source; check_state
+fails if ## SESSION missing or contradicts). Prior unit R3-2n (drift forensics -> NONDETERMINISM_ONLY):
+verifier reproduces R1c 59/155 (0 flips), fp16 identity=0.045, all 25 flips on divergent text; drift_
+forensics.json + _regrade_R1c_under_r0.json; immutable shas UNCHANGED (R1c gens, r3_baseline_preds 352,
+grade_base_4bit.json).
 
 ## Locked decisions — load-config confound + drift verdict (read first)
 R1c measured base public pass@1=0.381 UNQUANTIZED float16; R3 generates AND evaluates 4-bit NF4 (D38), so
@@ -63,3 +65,7 @@ be distinguished from GENERATION_DRIFT. THEN revisit candidate generation under 
 ## HUMAN ACTION
 None — R3-2n reached a full verdict offline (NOT BRANCH F). No Kaggle probe required; the next step is a
 DECISIONS-only pre-registration amendment (R3-2o), no GPU.
+## SESSION
+clear code chat: YES — R3-2n-a committed clean, host+gate green, STATE OK, no FLAGS.
+new brain chat:  YES — STATE is self-sufficient (NEXT ACTION set; R3-2n/2n-a numbers live in RESULTS).
+paste forward: nothing — this STATE + RESULTS carry every number the next unit (R3-2o) needs.

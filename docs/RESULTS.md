@@ -1906,3 +1906,26 @@ Consequence (pre-committed): single-run pass@1 is NOT a sufficient statistic; be
 protocol must be redefined variance-aware (n>=3 seeds OR fixed sharding) as a PRE-REGISTRATION AMENDMENT
 in DECISIONS before any R3 number. OPEN BLOCKER (quant vs library drift) resolves as NONDETERMINISM: the
 verifier is clean and the gap is sharded-fp16 run-to-run noise. check_state.py -> STATE OK.
+
+## 2026-08-02 - R3-2n-a SESSION HYGIENE in the auto report block + STATE.md ## SESSION
+Micro unit (offline, tooling). The auto REPORT BACK block and STATE.md now answer, every unit, whether it
+is safe to clear the code chat / open a fresh brain chat, with a computed reason — the operator never guesses.
+Commands + results:
+  scripts/session_hygiene.py — NEW shared pure-stdlib source: compute(**bools) -> {clear:(YES|NO,reason),
+    brain:(YES|NO,reason)} + timing-independent helpers (results_latest_block, results_entry_nonempty,
+    last_unit_token/matches, next_action_nonempty, parse_session). Never-YES-above-NO is structural.
+  scripts/report_back.py — after FLAGS, prints two COMPUTED lines: 'clear code chat: YES|NO — <reason>'
+    and 'new brain chat:  YES|NO — <reason>'. clear=YES iff STATE OK + host green + gate green + FLAGS none
+    + tree clean + HEAD is this unit; brain=YES iff clear=YES AND STATE self-sufficient (NEXT ACTION set,
+    newest RESULTS entry non-empty, STATE 'Last unit' code in newest RESULTS header).
+  scripts/check_state.py — check_session(): FAILS if ## SESSION missing/malformed, if the never-YES-above-NO
+    invariant is violated, or if 'new brain chat: YES' while STATE is not self-sufficient. Tree/HEAD/host/gate
+    are NOT re-derived (STATE is authored pre-commit); report_back computes those live.
+  MSYS_NO_PATHCONV=1 uv run --frozen pytest tests/test_report_back_session.py -q -> 12 passed (dirty tree=>
+    clear NO; FLAG=>clear NO; gate red=>clear NO keep context; HEAD!=unit=>clear NO; empty RESULTS=>clear YES
+    + brain NO; all-green=>both YES; first-failing-condition names the reason; brute-force never-YES-above-NO;
+    helper round-trips).
+  python scripts/check_state.py -> STATE OK (## SESSION present, verdicts consistent).
+docs/STATE.md gained a ## SESSION section (after HUMAN ACTION); docs/ORCHESTRATOR.md notes the operator
+follows the two verdicts rather than asking the planning chat. No science numbers changed; base@4bit referent
+and the R3-2n NONDETERMINISM_ONLY verdict stand unchanged.

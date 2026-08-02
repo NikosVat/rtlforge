@@ -3,8 +3,12 @@
 import re, sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # scripts/ is not a package
+import session_hygiene  # noqa: E402
+
 ROOT  = Path(__file__).resolve().parent.parent
 STATE = ROOT / "docs" / "STATE.md"
+RESULTS = ROOT / "docs" / "RESULTS.md"
 ALLOWED = {"DONE", "IN_PROGRESS", "NEXT", "pending"}
 ACTIVE  = {"IN_PROGRESS", "NEXT"}
 STOP    = {"the", "a", "an", "of", "and", "for", "to", "in", "on"}
@@ -53,6 +57,28 @@ def main():
     if not na or not na.group(1).strip(): fail("## NEXT ACTION empty/missing")
     gone = missing_done_artifacts(t, STATE.parent.parent)
     if gone: fail(f"DONE artifact(s) declared in STATE but missing from disk: {', '.join(gone)}")
+    check_session(t)
     print(f"STATE OK  |  phase='{phase}'  active='{a}'"); sys.exit(0)
+
+def check_session(t):
+    """FAIL if the ## SESSION section is missing/malformed or its verdicts contradict what we can
+    deterministically verify: the never-YES-above-NO invariant, and — when it claims 'new brain
+    chat: YES' — that STATE is actually self-sufficient (NEXT ACTION set + this unit's numbers in
+    RESULTS). Tree/HEAD/host/gate are timing-dependent (STATE is authored pre-commit) so they are
+    NOT re-derived here; report_back computes those live at close-out."""
+    parsed = session_hygiene.parse_session(t)
+    if parsed is None:
+        fail("## SESSION missing/malformed — need 'clear code chat: YES|NO' and 'new brain chat: YES|NO'")
+    clear, brain = parsed
+    if brain == "YES" and clear == "NO":
+        fail("## SESSION invariant: 'new brain chat: YES' while 'clear code chat: NO'")
+    if brain == "YES":
+        rtext = RESULTS.read_text() if RESULTS.exists() else ""
+        if not session_hygiene.next_action_nonempty(t):
+            fail("## SESSION 'new brain chat: YES' but NEXT ACTION is empty")
+        if not session_hygiene.results_entry_nonempty(rtext):
+            fail("## SESSION 'new brain chat: YES' but the newest RESULTS.md entry is empty")
+        if not session_hygiene.last_unit_matches(t, rtext):
+            fail("## SESSION 'new brain chat: YES' but STATE 'Last unit' != newest RESULTS entry")
 
 if __name__ == "__main__": main()
