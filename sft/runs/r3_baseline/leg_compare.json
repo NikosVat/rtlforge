@@ -1,0 +1,86 @@
+{
+  "unit": "R3-2m",
+  "inputs": {
+    "grade_a": "sft/runs/r3_baseline/grade_base_4bit.json",
+    "grade_b": "sft/runs/r3_baseline/grade_base_fp16.json",
+    "grade_a_sha256": "9c3988bb02cc1b931857da5f04c4755c8bc8131f5fbbfc6c6b035dbb88904c18",
+    "grade_b_sha256": "2318cce4ce5d528a6e96dea9a96b5370a361b9b29115a905c26e3ca56d359426"
+  },
+  "leg_a_public": {
+    "pass": 46,
+    "n": 155,
+    "rate": 0.2967741935483871,
+    "wilson95": [
+      0.23047537794879652,
+      0.3729027295822062
+    ]
+  },
+  "leg_b_public": {
+    "pass": 50,
+    "n": 155,
+    "rate": 0.3225806451612903,
+    "wilson95": [
+      0.2540482784113044,
+      0.3996945138776663
+    ]
+  },
+  "b_vs_a": {
+    "cells": {
+      "n11": 39,
+      "n10": 7,
+      "n01": 11,
+      "n00": 98
+    },
+    "mcnemar_p": 0.480682373046875,
+    "note": "DIAGNOSTIC only \u2014 pre-registered P1/P2/P3/P4 thresholds untouched"
+  },
+  "r1c_reference": {
+    "pass": 59,
+    "n": 155,
+    "rate": 0.38064516129032255
+  },
+  "split_counts": {
+    "leg_a": {
+      "held": {
+        "pass": 6,
+        "n": 12
+      },
+      "probe": {
+        "pass": 8,
+        "n": 30
+      },
+      "public": {
+        "pass": 46,
+        "n": 155
+      }
+    },
+    "leg_b": {
+      "public": {
+        "pass": 50,
+        "n": 155
+      }
+    }
+  },
+  "verdict": "MIXED_UNRESOLVED",
+  "consequence": "OPEN BLOCKER stays open; no candidate generation; next diagnostic = 30-row probe under R1c's exact pinned library versions vs the current Kaggle image.",
+  "r1c_paired": {
+    "cells": {
+      "n11": 42,
+      "n10": 17,
+      "n01": 8,
+      "n00": 88
+    },
+    "mcnemar_p": 0.10775214433670044,
+    "r1c_pass": 59,
+    "n": 155,
+    "note": "B vs R1c fp16 (same 155 public tasks): concordant => stack reproduces R1c"
+  },
+  "r1c_unpaired": {
+    "wilson95_b_contains_0.381": true,
+    "wilson95_b": [
+      0.2540482784113044,
+      0.3996945138776663
+    ],
+    "r1c_rate": 0.38064516129032255
+  }
+}

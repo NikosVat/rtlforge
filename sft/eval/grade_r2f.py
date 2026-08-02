@@ -108,6 +108,15 @@ def assert_decode_parity(load_a: dict | None = None, load_b: dict | None = None)
     return out
 
 
+def _filter_leg(rows: list[dict], leg: str | None) -> list[dict]:
+    """Optional leg filter (R3-2m). leg=None returns rows UNCHANGED (identity) so the default
+    grading path is byte-for-byte what it was before this arg existed; leg='A'/'B' keeps only rows
+    whose recorded `leg` label starts with that letter (e.g. 'A_4bit_nf4', 'B_float16_unquantized')."""
+    if leg is None:
+        return rows
+    return [r for r in rows if r.get("leg", "").startswith(leg)]
+
+
 def _grade_split(rows, tasks_by_id, *, timeout_s: float) -> list[dict]:
     out = []
     for row in rows:
@@ -133,13 +142,14 @@ def _summary(results) -> dict:
     }
 
 
-def run(preds_path, out_path, *, timeout_s: float = 10.0) -> dict:
+def run(preds_path, out_path, *, timeout_s: float = 10.0, leg: str | None = None) -> dict:
     cfg_check = assert_decode_parity()
     rows = preds_schema.read(preds_path)
     try:                                   # R3-2f: a 2-row smoke probe is not a measurement
         preds_schema.assert_not_smoke(preds_path, rows)
     except ValueError as e:
         raise SystemExit(str(e)) from None
+    rows = _filter_leg(rows, leg)          # R3-2m: leg=None is identity (default unchanged)
     report = {"config_check": cfg_check, "splits": {}}
     for s in preds_schema.SPLITS:
         srows = [r for r in rows if r["split"] == s]
@@ -164,8 +174,10 @@ def main(argv=None) -> int:
     ap.add_argument("--preds", required=True)
     ap.add_argument("--out", default=str(ROOT / "sft/runs/r2f/grade_r2f.json"))
     ap.add_argument("--timeout", type=float, default=10.0)
+    ap.add_argument("--leg", choices=["A", "B"], default=None,
+                    help="R3-2m: grade only rows whose leg label starts with A or B (default: all)")
     args = ap.parse_args(argv)
-    run(args.preds, args.out, timeout_s=args.timeout)
+    run(args.preds, args.out, timeout_s=args.timeout, leg=args.leg)
     return 0
 
 

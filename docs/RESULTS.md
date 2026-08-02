@@ -1848,3 +1848,32 @@ Gate (DoD):
 - bash scripts/unit_gate.sh (hermetic r0)   -> 140 passed in ~17s
 - python scripts/check_state.py             -> STATE OK
 Leg A remains the VALID referent. NEXT unchanged: HUMAN runs LEG=B to split quant-vs-drift.
+
+## 2026-08-02 - R3-2m GRADE LEG B OFFLINE + split quant vs library drift (baseline; NO R3 number)
+
+D57 STAGE (operator replaced not appended on copy-back): worktree preds = 155 leg-B ONLY; 197 leg-A live
+at HEAD. Reconstructed 352 = HEAD(197) (+) worktree(155) via sft/data/stage_r3_baseline_352.py (idempotent;
+refuses if worktree carries any leg-A row / wrong counts / leg-B ids != public split). Provenance:
+  head_commit=209d02b  head_blob_sha256=e0fcca93...  staged_sha256=6a2d58a1...  first-197 bytes == HEAD blob.
+  meta_note: r3_baseline_meta.json was replaced by the leg-B run (n_rows[A]=null) - recorded, not failed.
+
+GRADE (rtlforge-verifier:r0 sha256:faacc268..., --network=none, grade_r2f --leg):
+  leg B -> sft/runs/r3_baseline/grade_base_fp16.json : public 50/155 = 0.323 (attempted 155, abstained 0)
+  leg A -> sft/runs/r3_baseline/_regrade_A_check.json (CONTROL) : public 46/155, held 6/12, probe 8/30
+           == grade_base_4bit.json EXACTLY -> reconstruction lossless, grader did not drift.
+  grade_base_4bit.json sha256 9c3988bb... UNCHANGED before/after (== HEAD).
+
+VERDICT (pre-committed classify(), sft/runs/r3_baseline/leg_compare.json):
+  A=46/155 (0.297)  B=50/155 (0.323)  R1c=59/155 (0.381)
+  B-vs-A 2x2: n11=39 n10=7 n01=11 n00=98 ; McNemar exact p=0.481 (DIAGNOSTIC; P1-P4 untouched)
+  Wilson95(B)=[0.254,0.400] CONTAINS 0.381 and 0.297
+  B-vs-R1c (paired, same 155 fp16 tasks): n11=42 n10=17 n01=8 n00=88 ; McNemar p=0.108
+  => MIXED_UNRESOLVED (p>=0.05 so not QUANT; Wilson contains 0.381 so not DRIFT). OPEN BLOCKER stays open;
+     no candidate generation; next diagnostic = 30-row probe under R1c's exact pinned lib versions (R3-2n).
+
+TESTS/GATE: host uv pytest 285 passed / 769 skipped; tests/test_r3_leg_compare.py 12 passed. Gate
+(scripts/unit_gate.sh, both docker steps --network=none) exit 0: pytest 12 passed + `--check` CHECK OK
+(control 46/155,6/12,8/30; verdict MIXED_UNRESOLVED re-derived from artifacts, no re-grade).
+grade_r2f gained OPTIONAL --leg {A,B} (default None -> byte-identical prior behaviour; identity test proves it).
+
+DECISIONS D57.

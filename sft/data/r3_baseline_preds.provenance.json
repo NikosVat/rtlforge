@@ -1,0 +1,15 @@
+{
+  "reason": "operator replaced instead of appended; 352 reconstructed losslessly from HEAD(leg A) \u2295 worktree(leg B) \u2014 no re-run (D57).",
+  "head_commit_sha": "209d02b7c8757d933e257fd6090b25ec9b535e0b",
+  "head_blob_sha256": "e0fcca9374771670e7189617b46ca1c6bc4bac2f9b6bb623515bf8e18fe01f66",
+  "worktree_pre_stage_sha256": "a5dda2f444dd87ff89eb36eb68b2d0692c06cb0f4b2dd7d905f013c96fdd4ce0",
+  "staged_sha256": "6a2d58a1b5ecc026e5b2c6dbb7fb61b98342711477a32e82b16d65e01b243bbc",
+  "n_rows": {
+    "A": 197,
+    "B": 155,
+    "total": 352
+  },
+  "leg_a_label": "A_4bit_nf4",
+  "leg_b_label": "B_float16_unquantized",
+  "meta_note": "meta was replaced by the leg-B run and lacks leg-A row count (n_rows[A]=null)"
+}

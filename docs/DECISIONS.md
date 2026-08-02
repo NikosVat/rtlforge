@@ -732,3 +732,17 @@ D54 2026-08-02 | THE WITHIN-DTYPE R2f COMPARISON IS UNCERTIFIED — the R2f pred
     re-baseline the arm under double_quant=True — would cost a second ~1.75h baseline run and discard
     Leg A's 197 rows for no methodological gain, since double_quant=True has no justification over
     False. Rejected: keeping the recorded load_config a hand-written dict (the loophole D54 exposed).
+
+2026-08-02 | D57 - Reconstruct the 352-row R3 baseline preds losslessly from HEAD(197 leg A) (+)
+worktree(155 leg B) rather than re-running Leg B on Kaggle. The operator REPLACED (not appended) on
+copy-back, so the worktree held only the 155 fp16 leg-B rows; the 197 4-bit leg-A rows remained
+git-certified at HEAD and were already graded to grade_base_4bit.json. | Rationale: leg A is
+byte-identical to the committed/graded snapshot and leg B is complete and verified (155 public ids ==
+leg-A public ids; load_config fp16/device_map=auto; decode greedy 1024), so the union is lossless; the
+leg-A re-grade CONTROL reproduces 46/155, 6/12, 8/30 EXACTLY, proving the reconstruction did not corrupt
+leg A and the grader did not drift. sft/data/stage_r3_baseline_352.py is idempotent and refuses on any
+surprise (leg-A row in worktree = truncated 352; wrong counts; leg-B ids != public split); provenance
+recorded in sft/data/r3_baseline_preds.provenance.json. | Rejected: re-running Leg B on Kaggle (~1.4h GPU
++ operator round-trip) for zero methodological gain since both legs are already present and verifiable.
+Rejected: grading the 155-only worktree as-is (would lose the leg-A control that proves losslessness, and
+mix legs within the public split at grade time).

@@ -1,0 +1,43 @@
+{
+  "adapter": null,
+  "base_model": "Qwen/Qwen2.5-Coder-7B-Instruct",
+  "eval_decode": {
+    "do_sample": false,
+    "gen_max_new_tokens": 1024
+  },
+  "leg_filter": "B",
+  "legs": [
+    {
+      "leg": "A_4bit_nf4",
+      "load_config": {
+        "compute_dtype": "float16",
+        "device_map": "{'': 0}",
+        "double_quant": false,
+        "dtype": "float16",
+        "load_in_4bit": true,
+        "quant_type": "nf4",
+        "revision": null
+      }
+    },
+    {
+      "leg": "B_float16_unquantized",
+      "load_config": {
+        "compute_dtype": "float16",
+        "device_map": "auto",
+        "double_quant": false,
+        "dtype": "float16",
+        "load_in_4bit": false,
+        "quant_type": null,
+        "revision": null
+      }
+    }
+  ],
+  "n_rows": {
+    "A_4bit_nf4": null,
+    "B_float16_unquantized": 155
+  },
+  "no_training": true,
+  "note": "EVAL ONLY. Decode is byte-identical to R1c; the legs differ in load config \u2014 leg B adds device_map=auto (both T4s) because unquantized fp16 does not fit one. Grading + the load-config parity assertion run offline (sft.eval.grade_r2f).",
+  "script": "kernel_r3_baseline.py",
+  "unit": "R3-2d"
+}
