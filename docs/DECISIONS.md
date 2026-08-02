@@ -746,3 +746,26 @@ recorded in sft/data/r3_baseline_preds.provenance.json. | Rejected: re-running L
 + operator round-trip) for zero methodological gain since both legs are already present and verifiable.
 Rejected: grading the 155-only worktree as-is (would lose the leg-A control that proves losslessness, and
 mix legs within the public split at grade time).
+
+2026-08-02 | D58 - R3-2n DRIFT FORENSICS verdict = NONDETERMINISM_ONLY. Regrading R1c's UNCHANGED
+stored generations (bake/runs/qwen2.5-coder-7b/generations.jsonl, sha immutable) under the CURRENT
+rtlforge-verifier:r0 reproduces 59/155 EXACTLY (0 flips) -> the VERIFIER did not drift. R1c-vs-LegB
+text identity_rate = 0.045 (7/155 byte-identical) and ALL 25 pass-flips fall on DIVERGENT text (0 on
+identical text) -> the flips are generation-driven, not grader-driven. Library versions were UNRECORDED
+on both sides (a finding), so no version difference is detectable. Pre-committed classify() therefore
+returns NONDETERMINISM_ONLY: same recorded stack + identical greedy decode config, yet fp16 generations
+differ at 95% of tasks -> sharded-fp16 (device_map=auto, 2xT4) run-to-run nondeterminism. | Rationale:
+the classifier and its consequence were committed in sft/eval/r3_drift_forensics.py BEFORE any result
+was read; P0/P1 are mutually corroborating (clean verifier + flips only on divergent text); artifacts
+sft/runs/r3_baseline/{_regrade_R1c_under_r0.json,drift_forensics.json}. CONSEQUENCE (pre-committed):
+single-run pass@1 is NOT a sufficient statistic here and every single-run pass@1 in this project carries
+an unmeasured run-to-run variance component; before R3-3, P1's McNemar must be redefined over a
+VARIANCE-AWARE protocol (n>=3 seeds or a fixed sharding config). That redefinition is a PRE-REGISTRATION
+AMENDMENT and must be written as such in DECISIONS before any R3 number exists. R1c 0.381 is NOT retired
+(the verifier reproduces it), but it is a single draw from a nondeterministic generator, as is base@4bit
+0.297. | Caveat recorded: because versions were unrecorded, "same stack" is an assumption not a proof;
+the pre-committed rule maps unrecorded->NONDETERMINISM_ONLY (P2 shows NO differing version). Any future
+run MUST record torch/transformers/accelerate/bitsandbytes/tokenizers/CUDA + model revision so this
+branch can be distinguished from GENERATION_DRIFT. | Rejected: BRANCH F (30-row pinned-stack probe) —
+not reached, R1c generations were located and immutable. Rejected: retiring R1c 0.381 as regrader-
+dependent (VERIFIER_DRIFT) — the regrade reproduced it bit-for-bit.

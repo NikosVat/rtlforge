@@ -1,0 +1,162 @@
+{
+  "branch_f": false,
+  "consequence": "single-run pass@1 is not a sufficient statistic (greedy decode is not reproducible here); before R3-3, P1's McNemar must be redefined over a variance-aware protocol (n>=3 seeds or a fixed sharding config) \u2014 a PRE-REGISTRATION AMENDMENT to be written in DECISIONS before any R3 number exists.",
+  "immutable_shas": {
+    "grade_base_4bit": "9c3988bb02cc1b931857da5f04c4755c8bc8131f5fbbfc6c6b035dbb88904c18",
+    "r1c_preds": "30d14f47cce721568377405d3810d41c1a9a9296ad6f7f1d8a2f472772642c35",
+    "r3_baseline_preds_352": "6a2d58a1b5ecc026e5b2c6dbb7fb61b98342711477a32e82b16d65e01b243bbc",
+    "r3_baseline_preds_352_provenance": "6a2d58a1b5ecc026e5b2c6dbb7fb61b98342711477a32e82b16d65e01b243bbc"
+  },
+  "p0_verifier_regrade": {
+    "flip_reasons": {},
+    "flips": [],
+    "n_flips": 0,
+    "public": {
+      "now": [
+        59,
+        155
+      ],
+      "then": [
+        59,
+        155
+      ]
+    },
+    "r1c_preds_sha256": "30d14f47cce721568377405d3810d41c1a9a9296ad6f7f1d8a2f472772642c35",
+    "reproduced": true
+  },
+  "p1_text_identity": {
+    "flip_crosstab": {
+      "flip_ids": [
+        "Prob002_m2014_q4i",
+        "Prob004_vector2",
+        "Prob010_mt2015_q4a",
+        "Prob029_m2014_q4g",
+        "Prob043_vector5",
+        "Prob044_vectorgates",
+        "Prob045_edgedetect2",
+        "Prob050_kmap1",
+        "Prob051_gates4",
+        "Prob052_gates100",
+        "Prob054_edgedetect",
+        "Prob069_truthtable1",
+        "Prob071_always_casez",
+        "Prob078_dualedge",
+        "Prob090_circuit1",
+        "Prob095_review2015_fsmshift",
+        "Prob101_circuit4",
+        "Prob102_circuit3",
+        "Prob103_circuit2",
+        "Prob105_rotate100",
+        "Prob110_fsm2",
+        "Prob118_history_shift",
+        "Prob126_circuit6",
+        "Prob130_circuit5",
+        "Prob131_mt2015_q4"
+      ],
+      "flips_on_divergent_text": 25,
+      "flips_on_identical_text": 0,
+      "n_flips": 25
+    },
+    "identical": 7,
+    "identity_rate": 0.04516129032258064,
+    "n": 155,
+    "offset_histogram": {
+      "0": 1,
+      "1-9": 3,
+      "10-49": 25,
+      "1000+": 1,
+      "200-999": 19,
+      "50-199": 99,
+      "identical": 7
+    },
+    "worst_examples": [
+      {
+        "id": "Prob070_ece241_2013_q2",
+        "legb_400": "",
+        "len_delta": -359,
+        "offset": 0,
+        "r1c_400": "module TopModule (\n    input a,\n    input b,\n    input c,\n    input d,\n    output reg out_sop,\n    output reg out_pos\n);\n\nalways @(*) begin\n    // SOP form calculation\n    out_sop = (a & ~b & ~c & ~d) | // 2\n              (~a & b & ~c & ~d) | // 7\n              (~a & ~b & ~c & d);   // 15\n\n    // POS form calculation\n    out_pos = (~out_sop);\nend\n\nendmodule"
+      },
+      {
+        "id": "Prob010_mt2015_q4a",
+        "legb_400": "module Testbench;\n\nreg x, y;\nwire z;\n\n// Instantiate the TopModule\nTopModule uut (\n    .x(x),\n    .y(y),\n    .z(z)\n);\n\ninitial begin\n    // Initialize Inputs\n    x = 0;\n    y = 0;\n\n    // Wait 100 ns for global reset to finish\n    #100;\n\n    // Add stimulus here\n    x = 0; y = 0; #10;\n    x = 0; y = 1; #10;\n    x = 1; y = 0; #10;\n    x = 1; y = 1; #10;\n\n    $finish;\nend\n\n// Monitor the output\ninit",
+        "len_delta": 367,
+        "offset": 8,
+        "r1c_400": "module TopModule (\n    input x,\n    input y,\n    output reg z\n);\n\nalways @(*) begin\n    z = (x ^ y) & x;\nend\n\nendmodule"
+      },
+      {
+        "id": "Prob044_vectorgates",
+        "legb_400": "module Testbench;\n    reg  [2:0] a;\n    reg  [2:0] b;\n    wire [2:0] out_or_bitwise;\n    wire       out_or_logical;\n    wire [5:0] out_not;\n\n    // Instantiate the TopModule\n    TopModule uut (\n        .a(a),\n        .b(b),\n        .out_or_bitwise(out_or_bitwise),\n        .out_or_logical(out_or_logical),\n        .out_not(out_not)\n    );\n\n    initial begin\n        // Initialize inputs\n        a = 3",
+        "len_delta": 511,
+        "offset": 8,
+        "r1c_400": "module TopModule (\n    input  [2:0] a,\n    input  [2:0] b,\n    output [2:0] out_or_bitwise,\n    output       out_or_logical,\n    output [5:0] out_not\n);\n\n    // Compute bitwise OR of a and b\n    assign out_or_bitwise = a | b;\n\n    // Compute logical OR of a and b\n    assign out_or_logical = a || b;\n\n    // Compute NOT of a and b\n    assign out_not[5:3] = ~b;\n    assign out_not[2:0] = ~a;\n\nendmodul"
+      },
+      {
+        "id": "Prob051_gates4",
+        "legb_400": "module Testbench;\n    reg [3:0] in;\n    wire out_and, out_or, out_xor;\n\n    // Instantiate the TopModule\n    TopModule uut (\n        .in(in),\n        .out_and(out_and),\n        .out_or(out_or),\n        .out_xor(out_xor)\n    );\n\n    initial begin\n        // Initialize Inputs\n        in = 4'b0000;\n\n        // Wait 100 ns for global reset to finish\n        #100;\n\n        // Add stimulus here\n        ",
+        "len_delta": 802,
+        "offset": 8,
+        "r1c_400": "module TopModule (\n    input [3:0] in,\n    output out_and,\n    output out_or,\n    output out_xor\n);\n\nassign out_and = in[0] & in[1] & in[2] & in[3];\nassign out_or = in[0] | in[1] | in[2] | in[3];\nassign out_xor = in[0] ^ in[1] ^ in[2] ^ in[3];\n\nendmodule"
+      },
+      {
+        "id": "Prob131_mt2015_q4",
+        "legb_400": "module TopLevel (\n    input wire x,\n    input wire y,\n    output wire z\n);\nwire a_out1, a_out2, b_out1, b_out2;\n\nA a1 (.x(x), .y(y), .z(a_out1));\nA a2 (.x(x), .y(y), .z(a_out2));\n\nB b1 (.addr({x, y}), .out(b_out1));\nB b2 (.addr({x, y}), .out(b_out2));\n\nassign z = (a_out1 | b_out1) ^ (a_out2 & b_out2);\nendmodule",
+        "len_delta": -856,
+        "offset": 10,
+        "r1c_400": "module TopModule (\n    input x,\n    input y,\n    output reg z\n);\n\n    wire a1_out, a2_out;\n    wire b1_out, b2_out;\n    wire or_out, and_out;\n\n    // Instantiate two instances of Module A\n    ModuleA a1 (.x(x), .y(y), .z(a1_out));\n    ModuleA a2 (.x(x), .y(y), .z(a2_out));\n\n    // Instantiate two instances of Module B\n    ModuleB b1 (.x(x), .y(y), .z(b1_out));\n    ModuleB b2 (.x(x), .y(y), .z(b2_o"
+      }
+    ]
+  },
+  "p2_version_diff": {
+    "any_differs": false,
+    "note": "unrecorded on either side => cannot assert a version difference (a finding)",
+    "table": {
+      "accelerate": {
+        "differs": false,
+        "legb": null,
+        "r1c": null
+      },
+      "bitsandbytes": {
+        "differs": false,
+        "legb": null,
+        "r1c": null
+      },
+      "cuda": {
+        "differs": false,
+        "legb": null,
+        "r1c": null
+      },
+      "model_revision": {
+        "differs": false,
+        "legb": null,
+        "r1c": null
+      },
+      "tokenizers": {
+        "differs": false,
+        "legb": null,
+        "r1c": null
+      },
+      "torch": {
+        "differs": false,
+        "legb": null,
+        "r1c": null
+      },
+      "transformers": {
+        "differs": false,
+        "legb": null,
+        "r1c": null
+      }
+    },
+    "unrecorded": [
+      "torch",
+      "transformers",
+      "accelerate",
+      "bitsandbytes",
+      "tokenizers",
+      "cuda",
+      "model_revision"
+    ]
+  },
+  "unit": "R3-2n",
+  "verdict": "NONDETERMINISM_ONLY"
+}

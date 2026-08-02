@@ -1877,3 +1877,32 @@ TESTS/GATE: host uv pytest 285 passed / 769 skipped; tests/test_r3_leg_compare.p
 grade_r2f gained OPTIONAL --leg {A,B} (default None -> byte-identical prior behaviour; identity test proves it).
 
 DECISIONS D57.
+
+## 2026-08-02 - R3-2n DRIFT FORENSICS: regrade R1c gens + text diff + version diff (baseline; NO R3 number)
+Offline, no GPU, no model load. Split the residual fp16 gap (R1c 59/155 vs Leg B 50/155) into cause via
+three pre-committed tests; classify() + consequence written in sft/eval/r3_drift_forensics.py BEFORE any
+result was read. R1c raw generations LOCATED at bake/runs/qwen2.5-coder-7b/generations.jsonl (155 public
++ 12 held) -> BRANCH F not reached.
+Commands + results:
+  MSYS_NO_PATHCONV=1 uv run --frozen pytest tests/test_r3_drift_forensics.py -q  -> 17 passed (classify
+    all 5 labels + BRANCH F, identity/offset crafted pairs, flip cross-tab quadrants, P0 sha-immutability
+    stubbed, referents untouched).
+  docker run --network=none rtlforge-verifier:r0 python sft/eval/r3_drift_forensics.py  (P0 regrade):
+    P0  regrade R1c UNCHANGED gens under CURRENT r0 -> public then=(59,155) now=(59,155) reproduced=True
+        flips=0  => VERIFIER did NOT drift (grader exonerated). R1c preds sha256 asserted unchanged.
+    P1  R1c-vs-LegB (both fp16, greedy) identity_rate=0.045 (7/155 byte-identical). Offset histogram +
+        5 worst examples emitted. Cross-tab of identity x the 25 pass-flips: 0 flips on identical text,
+        25 flips on DIVERGENT text  => flips are generation-driven, not grader-driven.
+    P2  library versions UNRECORDED on both sides (R1c has no manifest; r3_baseline_meta records
+        load_config but no versions) -> torch/transformers/accelerate/bitsandbytes/tokenizers/cuda/
+        model_revision all 'unrecorded'; versions_differ=False (a finding, not a failure).
+    VERDICT = NONDETERMINISM_ONLY (P0==59/155 AND identity<0.90 AND no differing version).
+  bash scripts/unit_gate.sh -> 17 passed; CHECK OK P0 [59,155] reproduced=True identity=0.045
+    versions_differ=False verdict=NONDETERMINISM_ONLY; exit 0.
+Artifacts: sft/runs/r3_baseline/_regrade_R1c_under_r0.json, sft/runs/r3_baseline/drift_forensics.json.
+Immutability (DoD #3): sha256 UNCHANGED for bake/runs/qwen2.5-coder-7b/generations.jsonl,
+sft/data/r3_baseline_preds.jsonl (== provenance staged_sha256), grade_base_4bit.json (git diff empty).
+Consequence (pre-committed): single-run pass@1 is NOT a sufficient statistic; before R3-3 the McNemar
+protocol must be redefined variance-aware (n>=3 seeds OR fixed sharding) as a PRE-REGISTRATION AMENDMENT
+in DECISIONS before any R3 number. OPEN BLOCKER (quant vs library drift) resolves as NONDETERMINISM: the
+verifier is clean and the gap is sharded-fp16 run-to-run noise. check_state.py -> STATE OK.
