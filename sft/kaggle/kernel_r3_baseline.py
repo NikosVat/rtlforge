@@ -111,8 +111,8 @@ from sft.kaggle.kernel_r2f import (  # noqa: E402
     WORKING, _dump_pip_freeze, _hw_check, _pip_install_lock, _preflight,
 )
 from sft.kaggle.kernel_r3 import (  # noqa: E402
-    BASE_MODEL, GEN_MAX_NEW_TOKENS, PROBE_CANDIDATES, PROGRESS_EVERY, R3_EVAL_DECODE,
-    _budget_or_abort, _load_base, _render,
+    BASE_MODEL, GEN_MAX_NEW_TOKENS, PROBE_CANDIDATES, PROGRESS_EVERY, R3_ARM_LOAD_CONFIG,
+    R3_EVAL_DECODE, _budget_or_abort, _load_base, _render,
 )
 from sft.preds_schema import SMOKE_FIELD  # noqa: E402
 
@@ -130,9 +130,9 @@ SMOKE_OUT_NAME = "r3_baseline_preds.SMOKE.jsonl"   # NEVER the real artifact's p
 META_NAME = "r3_baseline_meta.json"
 
 # LEG A = the arm's load config (4-bit NF4) — the REQUIRED artifact, the verdict's new referent.
-LEG_A = {"leg": "A_4bit_nf4", "load_config": {
-    "dtype": "float16", "load_in_4bit": True, "quant_type": "nf4", "double_quant": False,
-    "compute_dtype": "float16", "device_map": "{'': 0}", "revision": None}}
+# Sourced from kernel_r3.R3_ARM_LOAD_CONFIG (the single committed source, R3-2l) so the baseline
+# referent and the R3-3 arm read ONE dict by construction, never two copies that could diverge.
+LEG_A = {"leg": "A_4bit_nf4", "load_config": dict(R3_ARM_LOAD_CONFIG)}
 # LEG B = R1c's original load config (float16 unquantized) — the reproducibility check. It MUST
 # equal grade_r2f.R1C_LOAD_CONFIG exactly (that is what makes B a reproduction of R1c, not a new
 # arm): device_map="auto" so the unquantized 7B shards across BOTH T4s — it does NOT fit one, and
@@ -184,7 +184,7 @@ def _greedy(model, tok, prompt):
 def _run_leg(leg, dataset, out_path, splits, *, limit=None, budget_total=None, smoke=False):
     """Generate one leg's completions, appending+flushing each row. Returns rows produced.
     `smoke` tags every row so a probe can never be graded as a measurement (R3-2f)."""
-    model, tok = _load_base(leg["load_config"])
+    model, tok, load_cfg = _load_base(leg["load_config"])   # load_cfg = derived from the model
     done = _done_keys(out_path)
     tasks = []
     for fname, label in splits:
@@ -207,7 +207,7 @@ def _run_leg(leg, dataset, out_path, splits, *, limit=None, budget_total=None, s
                 continue
             text = _greedy(model, tok, task["prompt"])
             row = {"id": task["id"], "split": label, "completion": text,
-                   "leg": leg["leg"], "load_config": leg["load_config"]}
+                   "leg": leg["leg"], "load_config": load_cfg}   # DERIVED, not the requested dict
             if smoke:
                 row[SMOKE_FIELD] = True
             f.write(json.dumps(row) + "\n")

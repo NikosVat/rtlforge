@@ -6,6 +6,7 @@ host (no torch at module level) so these run in the offline docker gate.
 import ast
 import json
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -151,7 +152,7 @@ def test_smoke_probe_fires_and_prints_budget_line(tmp_path, monkeypatch, capsys)
     with `total` still the full-run 197 (not the 2 completions actually run), plus the end-of-leg
     [realized] and [vram] lines (R3-2j)."""
     monkeypatch.setitem(sys.modules, "torch", _FakeTorch())
-    monkeypatch.setattr(B, "_load_base", lambda cfg: (None, None))
+    monkeypatch.setattr(B, "_load_base", lambda cfg: (None, None, dict(cfg)))
     monkeypatch.setattr(B, "_greedy", lambda m, t, p: "```verilog\nmodule m; endmodule\n```")
     ds = _smoke_dataset(tmp_path)
     n = B._run_leg(B.LEG_A, ds, str(tmp_path / "out.jsonl"), (("public.jsonl", "public"),),
@@ -167,7 +168,7 @@ def test_smoke_probe_fires_and_prints_budget_line(tmp_path, monkeypatch, capsys)
 def test_run_leg_warns_when_vram_not_released(tmp_path, monkeypatch, capsys):
     """The VRAM check is a WARNING, not a hard fail (the eventual OOM message is more useful)."""
     monkeypatch.setitem(sys.modules, "torch", _FakeTorch(alloc_gib=5.0))   # > VRAM_CLEAR_GIB
-    monkeypatch.setattr(B, "_load_base", lambda cfg: (None, None))
+    monkeypatch.setattr(B, "_load_base", lambda cfg: (None, None, dict(cfg)))
     monkeypatch.setattr(B, "_greedy", lambda m, t, p: "x")
     ds = _smoke_dataset(tmp_path)
     B._run_leg(B.LEG_A, ds, str(tmp_path / "out.jsonl"), (("public.jsonl", "public"),),
@@ -180,7 +181,7 @@ def test_smoke_budget_abort_still_fires_when_projection_exceeds_budget(tmp_path,
     """The smoke lower threshold must not disarm the guard: a projection over GEN_BUDGET_HOURS
     still raises (non-zero exit). Force it by pinning elapsed large via time.monotonic."""
     monkeypatch.setitem(sys.modules, "torch", _FakeTorch())
-    monkeypatch.setattr(B, "_load_base", lambda cfg: (None, None))
+    monkeypatch.setattr(B, "_load_base", lambda cfg: (None, None, dict(cfg)))
     monkeypatch.setattr(B, "_greedy", lambda m, t, p: "x")
     ticks = iter([0.0] + [1.0e6] * 8)           # t0=0, every later read is 1e6s elapsed
     monkeypatch.setattr(B.time, "monotonic", lambda: next(ticks))
@@ -194,7 +195,7 @@ def test_leg_b_resume_skips_leg_a_rows(tmp_path, monkeypatch):
     """A Leg-B-only rerun against an artifact that already holds Leg A's rows must generate ONLY
     Leg B tasks (~155), not redo Leg A (R3-2j): _done_keys skips (leg, split, id) already on disk."""
     monkeypatch.setitem(sys.modules, "torch", _FakeTorch())
-    monkeypatch.setattr(B, "_load_base", lambda cfg: (None, None))
+    monkeypatch.setattr(B, "_load_base", lambda cfg: (None, None, dict(cfg)))
     gen_ids = []
     monkeypatch.setattr(B, "_greedy", lambda m, t, p: gen_ids.append(p) or "x")
     # dataset: 2 public + 1 held + 1 probe task (the leg-A splits)
@@ -260,3 +261,62 @@ def test_r2f_stored_predictions_are_still_committed():
     assert preds.exists(), "R2f stored predictions are the input to the within-dtype recompare"
     lines = [ln for ln in preds.read_text(encoding="utf-8").splitlines() if ln.strip()]
     assert {"held", "public", "probe"} <= {json.loads(ln)["split"] for ln in lines}
+
+
+# --- R3-2l: DERIVED (not declared) load config + single-source arm parity ------
+
+class _FakeQC:
+    """Stand-in for a loaded model's config.quantization_config (carries .to_dict())."""
+
+    def __init__(self, **d):
+        self._d = d
+
+    def to_dict(self):
+        return dict(self._d)
+
+
+class _FakeModel:
+    """Minimal loaded-HF-model stand-in: exposes .dtype and .config.quantization_config."""
+
+    def __init__(self, dtype, qc=None):
+        self.dtype = dtype
+        self.config = types.SimpleNamespace(quantization_config=qc, torch_dtype=dtype)
+
+
+def test_derive_reports_actual_not_requested_then_parity_fails():
+    # The loophole (D54): a loader REQUESTS double_quant=False but the model REALLY loaded True.
+    # derive_load_config must report the ACTUAL True, and assert_load_parity(requested, actual)
+    # must then FAIL — a self-report can no longer launder a mismatched load into a matched record.
+    requested = dict(K.R3_ARM_LOAD_CONFIG)                     # double_quant False
+    model = _FakeModel("torch.float16", _FakeQC(
+        load_in_4bit=True, bnb_4bit_quant_type="nf4",
+        bnb_4bit_use_double_quant=True, bnb_4bit_compute_dtype="float16"))
+    actual = K.derive_load_config(model, device_map=requested["device_map"],
+                                  revision=requested["revision"])
+    assert actual["double_quant"] is True                      # the model's truth, not the request
+    with pytest.raises(SystemExit, match="LOAD CONFIG DRIFT"):
+        G.assert_load_parity(requested, actual)
+
+
+def test_derive_matches_arm_config_when_model_loads_as_requested():
+    model = _FakeModel("torch.float16", _FakeQC(
+        load_in_4bit=True, bnb_4bit_quant_type="nf4",
+        bnb_4bit_use_double_quant=False, bnb_4bit_compute_dtype="float16"))
+    actual = K.derive_load_config(model, device_map="{'': 0}", revision=None)
+    assert actual == K.R3_ARM_LOAD_CONFIG                      # a faithful load derives the arm dict
+    assert G.assert_load_parity(K.R3_ARM_LOAD_CONFIG, actual)["match"] is True
+
+
+def test_arm_load_config_is_single_source_and_matches_committed_leg_a():
+    # The guard that keeps the referent aligned with the arm BY CONSTRUCTION (R3-2l):
+    #   kernel LOAD_CONFIG == R3_ARM_LOAD_CONFIG == the config recorded in the committed Leg A rows.
+    assert K.LOAD_CONFIG == K.R3_ARM_LOAD_CONFIG               # kernel reads the single source
+    assert B.LEG_A["load_config"] == K.R3_ARM_LOAD_CONFIG      # the baseline arm reads it too
+    root = Path(__file__).resolve().parent.parent
+    rows = [json.loads(ln) for ln in
+            (root / "sft/data/r3_baseline_preds.jsonl").read_text(encoding="utf-8").splitlines()
+            if ln.strip()]
+    leg_a = [r for r in rows if r["leg"] == "A_4bit_nf4"]
+    assert leg_a, "committed Leg A rows missing — the referent artifact must exist"
+    for r in leg_a:
+        assert r["load_config"] == K.R3_ARM_LOAD_CONFIG, f"Leg A row {r['id']} load_config drifted"

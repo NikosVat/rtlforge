@@ -715,3 +715,20 @@ D54 2026-08-02 | THE WITHIN-DTYPE R2f COMPARISON IS UNCERTIFIED — the R2f pred
     either refuse or, worse, certify a mismatch if a field were dropped from the guard; same fabrication
     failure mode D54 warns against). Supersedes the "regenerate R2f" remedy in D54 with the specific field
     (double_quant) and cost. The R2-CLOSE conclusion is unaffected (does not depend on a +3 noise result).
+
+2026-08-02 | D56 — THE R3-3 ARM WILL LOAD & EVAL UNDER LEG A's EXACT CONFIG, double_quant=FALSE
+    (OPTION (a)), pre-registered BEFORE Leg B and before any R3 candidate or arm number existed. |
+    Rationale: double_quant=True was an inherited R2e-era hardcode (train_qlora.py) with no
+    methodological justification; loading the R3-3 arm under double_quant=False keeps Leg A's 197
+    graded rows the VALID referent (no re-baseline needed). Implementation makes this true BY
+    CONSTRUCTION, not by promise: (1) double_quant is now a train_qlora config knob (default True,
+    so R2e/R2f reproduce unchanged); (2) kernel_r3.R3_ARM_LOAD_CONFIG is the SINGLE committed source
+    for the arm's load config — LOAD_CONFIG aliases it and R3-3, when built, reads it rather than
+    re-declaring; (3) the recorded load_config in every generation artifact is now DERIVED from the
+    LOADED MODEL (kernel_r3.derive_load_config: dtype + the bnb 4-bit block read off model.config;
+    device_map + revision pass through from the request, as they are NOT recoverable from the model
+    object) — so a loader that silently loads differently than it requests records the ACTUAL values
+    and fails assert_load_parity, closing the D54 self-report loophole. | Rejected: OPTION (b) —
+    re-baseline the arm under double_quant=True — would cost a second ~1.75h baseline run and discard
+    Leg A's 197 rows for no methodological gain, since double_quant=True has no justification over
+    False. Rejected: keeping the recorded load_config a hand-written dict (the loophole D54 exposed).

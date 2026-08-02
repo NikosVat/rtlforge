@@ -165,8 +165,16 @@ R3_EVAL_DECODE = {"do_sample": False, "gen_max_new_tokens": 1024}
 # kernel loads 4-bit NF4. That difference was invisible to grade_r2f.assert_decode_parity, which
 # compared only decode kwargs — the R3-2c/D38 confound. Every generation artifact now RECORDS this
 # block and the parity guard compares it, so a load-config difference can never again go unnoticed.
-# _load_base builds the loader FROM this dict, so the recorded config cannot drift from the load.
-LOAD_CONFIG = {
+# _load_base builds the loader FROM this dict AND records what the model ACTUALLY reported
+# (derive_load_config), so the recorded config cannot drift from the load — even by a self-report.
+#
+# R3_ARM_LOAD_CONFIG is THE single committed source for the arm's load config (Leg A). R3-3, when
+# built, loads and evals under THIS exact dict rather than re-declaring one (D56, pre-registered
+# BEFORE Leg B and before any R3 candidate/arm existed): double_quant=False is an inherited R2e-era
+# hardcode with no methodological basis, Leg A's 197 rows stay the valid referent, and re-baselining
+# under double_quant=True would cost a second ~1.75h run for no gain. LOAD_CONFIG aliases it so the
+# kernel — and any future arm — read ONE dict, never a re-declared copy that could silently diverge.
+R3_ARM_LOAD_CONFIG = {
     "dtype": "float16",
     "load_in_4bit": True,
     "quant_type": "nf4",
@@ -175,6 +183,7 @@ LOAD_CONFIG = {
     "device_map": "{'': 0}",
     "revision": None,          # HF default revision; pinned here if ever set explicitly
 }
+LOAD_CONFIG = R3_ARM_LOAD_CONFIG
 META_NAME = "r3_candidates.meta.json"   # sidecar run-config record (STEP 1 contract)
 
 BASELOSS_BEGIN = "=== BASELOSS_BEGIN ==="
@@ -204,10 +213,40 @@ def _render(tokenizer, prompt: str) -> str:
         [{"role": "user", "content": prompt}], tokenize=False, add_generation_prompt=True)
 
 
+def derive_load_config(model, *, device_map, revision) -> dict:
+    """Read the ACTUAL load config OFF a loaded HF model, so a recorded artifact reflects how the
+    model REALLY loaded — not a hand-written dict that can silently disagree with it (the D54
+    double_quant loophole: R2f RECORDED a config it did not run under). The quant-critical fields
+    (dtype + the 4-bit nf4 block) are read from the model object; two fields CANNOT be recovered
+    from it and are therefore passed through from the request:
+      - device_map: model.hf_device_map is a RESOLVED per-submodule placement, not the "auto" /
+        "{'': 0}" REQUEST form we record — deriving it would misreport 'auto' as a device dict.
+      - revision: the resolved commit hash is not stored on the model/config object.
+    Everything a self-report could lie about (double_quant, quant_type, compute_dtype, 4-bit-ness,
+    dtype) is the model's own truth; the two pass-through fields are documented as such."""
+    def _dt(x):  # torch.float16 / "torch.float16" / "float16" -> "float16"
+        return str(x).replace("torch.", "") if x is not None else None
+    qc = getattr(getattr(model, "config", None), "quantization_config", None)
+    if qc is not None and not isinstance(qc, dict):
+        qc = qc.to_dict()
+    in_4bit = bool(qc and qc.get("load_in_4bit"))
+    model_dtype = getattr(model, "dtype", None) or getattr(model.config, "torch_dtype", None)
+    return {
+        "dtype": _dt(model_dtype),
+        "load_in_4bit": in_4bit,
+        "quant_type": qc.get("bnb_4bit_quant_type") if in_4bit else None,
+        "double_quant": bool(qc.get("bnb_4bit_use_double_quant")) if in_4bit else False,
+        "compute_dtype": _dt(qc.get("bnb_4bit_compute_dtype")) if in_4bit else _dt(model_dtype),
+        "device_map": device_map,
+        "revision": revision,
+    }
+
+
 def _load_base(load_config=None):
     """Load the BASE model on the single visible T4 (no adapter), EXACTLY as `load_config`
-    describes. The loader is built FROM the recorded dict so the artifact's load_config can never
-    drift from how the model was actually loaded (the R3-2d/D38 lesson)."""
+    describes, and RETURN the config derived from the loaded model (derive_load_config) so the
+    artifact records what the model actually reported, not the request (the R3-2d/D38/D54 lesson).
+    Returns (model, tokenizer, actual_load_config)."""
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
     cfg = dict(load_config or LOAD_CONFIG)
@@ -228,8 +267,9 @@ def _load_base(load_config=None):
             bnb_4bit_compute_dtype=getattr(torch, cfg["compute_dtype"]))
     model = AutoModelForCausalLM.from_pretrained(BASE_MODEL, **kw)
     model.eval()
-    print(f"[load] {json.dumps(cfg)}", flush=True)
-    return model, tok
+    actual = derive_load_config(model, device_map=cfg["device_map"], revision=cfg["revision"])
+    print(f"[load] requested={json.dumps(cfg)} actual={json.dumps(actual)}", flush=True)
+    return model, tok, actual
 
 
 def _meta_path(candidates_path) -> str:
@@ -451,7 +491,7 @@ def main():
     print(f"[shard] SHARD={SHARD} -> {len(sub)}/{len(pool)} prompts, "
           f"{total_candidates} candidates this session", flush=True)
     os.makedirs(WORKING, exist_ok=True)
-    model, tok = _load_base()
+    model, tok, load_cfg = _load_base()   # load_cfg = what the model ACTUALLY reported (derived)
 
     if SMOKE:
         # Exercise the probe on 2 prompts (== PROBE_CANDIDATES completions) but project the FULL
@@ -459,7 +499,7 @@ def main():
         smoke_out = f"{WORKING}/r3_smoke_candidates.jsonl"   # never the real artifact's path
         produced = _generate_to_file(model, tok, sub[:2], smoke_out,
                                      total_candidates=total_candidates, smoke=True)
-        _write_meta(smoke_out, shard=SHARD)
+        _write_meta(smoke_out, shard=SHARD, load_config=load_cfg)
         assert produced, "smoke candidates empty"
         _base_loss_piggyback(model, tok, pool[:4])
         _dump_pip_freeze()
@@ -470,7 +510,7 @@ def main():
                 else "r3_candidates.jsonl")
     out_path = f"{WORKING}/{out_name}"
     produced = _generate_to_file(model, tok, sub, out_path, total_candidates=total_candidates)
-    _write_meta(out_path, shard=SHARD)   # run-config record: sampled decode + load config
+    _write_meta(out_path, shard=SHARD, load_config=load_cfg)   # sampled decode + DERIVED load config
     print(f"[candidates] wrote {produced} new rows -> {out_name} "
           f"({len(sub)} prompts x k={K}); meta -> {os.path.basename(_meta_path(out_path))}",
           flush=True)
@@ -485,7 +525,7 @@ def main():
 
     manifest = {"unit": KERNEL_UNIT, "base_model": BASE_MODEL, "k": K,
                 "sampling_decode": R3_SAMPLING_DECODE, "eval_decode_untouched": R3_EVAL_DECODE,
-                "load_config": LOAD_CONFIG,
+                "load_config": load_cfg,   # DERIVED from the loaded model, not the declared dict
                 "shard": SHARD, "output": out_name, "budget_hours": GEN_BUDGET_HOURS,
                 "n_prompts_pool": len(pool), "n_prompts_session": len(sub),
                 "n_candidates_session": produced, "no_training": True,

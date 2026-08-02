@@ -59,7 +59,7 @@
     {
       "src": "sft/train_qlora.py",
       "dst": "sft/train_qlora.py",
-      "sha256": "1111dd7ccb2d0d34b8ebfddcf3fcfa444a5f4fcbb8b11a89c4eb423b65eb50e0"
+      "sha256": "56b183c316bfb5d4cd85a06b3efc99ec27680bdbd8902b0c4877cfc8e8a8a785"
     },
     {
       "src": "sft/kaggle/__init__.py",
@@ -74,7 +74,7 @@
     {
       "src": "sft/kaggle/kernel_r3.py",
       "dst": "sft/kaggle/kernel_r3.py",
-      "sha256": "a2e293977bb67196458b7d044e78ed38c405bdd72e72713ebd0c0fa5b7f637c7"
+      "sha256": "16cfd4498584f1a35a7b8868d17d3b642f8f454a73ba440b796bd2d21ac73c40"
     },
     {
       "src": "bake/__init__.py",

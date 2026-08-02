@@ -1816,3 +1816,35 @@ Gate (DoD):
 - python scripts/check_state.py             -> STATE OK
 No files changed except the brain (STATE/RESULTS/DECISIONS). Gate result: R3-2k DONE. Next: HUMAN
 runs LEG=B to split quant-vs-drift.
+
+## 2026-08-02 — R3-2l: double_quant configurable; recorded load_config DERIVED; arm single-sourced
+
+UNIT R3-2l (SMALL). Closes the D54 self-report loophole and pre-registers D56 (option (a)) by
+construction. No R3-3 design work; no Kaggle run.
+
+1. train_qlora.py::build_model_and_tokenizer — double_quant is now `cfg.get("double_quant", True)`,
+   plumbed to bnb_4bit_use_double_quant. Default True => R2e/R2f behaviour byte-unchanged.
+2. kernel_r3.derive_load_config(model, *, device_map, revision) — reads the ACTUAL config off a
+   loaded HF model (dtype + the bnb 4-bit block from model.config.quantization_config). device_map
+   and revision are NOT recoverable from the model object (hf_device_map is a resolved per-submodule
+   placement, not the "auto"/"{'': 0}" request form; the resolved commit is not stored) so they pass
+   through from the request — documented, not faked. _load_base now returns (model, tok, actual) and
+   both kernels record `actual` (rows + meta + manifest), not the requested dict.
+3. kernel_r3.R3_ARM_LOAD_CONFIG — single committed source for Leg A's config; LOAD_CONFIG aliases it;
+   kernel_r3_baseline.LEG_A reads it (dict(R3_ARM_LOAD_CONFIG)). R3-3 reads it instead of re-declaring.
+
+Tests (new):
+- tests/test_double_quant_config.py — both double_quant values REACH BitsAndBytesConfig (stubbed
+  heavy deps, recording BnB); default absent => True. 3 tests.
+- tests/test_r3_baseline.py — derive reports ACTUAL not requested and assert_load_parity then FAILS;
+  a faithful load derives R3_ARM_LOAD_CONFIG and passes; LOAD_CONFIG == R3_ARM_LOAD_CONFIG == the
+  load_config recorded in the committed Leg A rows of sft/data/r3_baseline_preds.jsonl. 3 tests.
+
+Payload re-frozen (17 files) after editing manifest-tracked train_qlora.py / kernel_r3.py /
+kernel_r3_baseline.py — `python sft/kaggle/payload.py freeze`.
+
+Gate (DoD):
+- uv run --frozen pytest -q                 -> 273 passed, 769 skipped
+- bash scripts/unit_gate.sh (hermetic r0)   -> 140 passed in ~17s
+- python scripts/check_state.py             -> STATE OK
+Leg A remains the VALID referent. NEXT unchanged: HUMAN runs LEG=B to split quant-vs-drift.

@@ -116,11 +116,14 @@ def build_model_and_tokenizer(cfg: dict):
     """
     dtype = getattr(torch, cfg.get("torch_dtype", "float16"))
     attn = cfg.get("attn_implementation", "sdpa")
+    # double_quant is a config knob (R3-2l, D56). Default True preserves R2e/R2f reproducibility —
+    # it was a hardcode; the R3 arm sets it False (see kernel_r3.R3_ARM_LOAD_CONFIG).
+    double_quant = cfg.get("double_quant", True)
     if cfg.get("load_in_4bit"):
         bnb = BitsAndBytesConfig(
             load_in_4bit=True,
             bnb_4bit_quant_type="nf4",
-            bnb_4bit_use_double_quant=True,
+            bnb_4bit_use_double_quant=double_quant,
             bnb_4bit_compute_dtype=torch.float16,  # T4: fp16, NEVER bf16
         )
         model = AutoModelForCausalLM.from_pretrained(
