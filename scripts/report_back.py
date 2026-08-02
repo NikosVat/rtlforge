@@ -29,7 +29,11 @@ def unit_label(state_text, default):
 
 def run(cmd, timeout=600):
     try:
-        p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=timeout)
+        # text=True alone decodes with the ANSI codepage (cp1252 here), so any non-latin-1 glyph a
+        # child prints — an en dash in STATE's Phase line was enough — raised UnicodeDecodeError in
+        # the reader THREAD, leaving stdout None and crashing the report itself. Decode as UTF-8.
+        p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=timeout,
+                           encoding="utf-8", errors="replace")
         return p.returncode, p.stdout, p.stderr
     except FileNotFoundError as e:
         return 127, "", str(e)
