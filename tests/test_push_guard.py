@@ -247,6 +247,26 @@ def test_push0_stages_and_says_so(push):
     assert r.calls == [], r.calls
 
 
+# --- R3-2o: the determinism-screen knob is staged, and cannot be paired with SMOKE -------------
+
+def test_screen_n_is_rewritten_into_the_staged_kernel(push):
+    """SCREEN_N reaches Kaggle the same way SMOKE does — rewritten into the STAGED copy and echoed,
+    so the operator reads what will run instead of trusting an env var they cannot see on Kaggle."""
+    r = push(PUSH=0, SCREEN_N=30)
+    assert r.proc.returncode == 0, r.out
+    assert "SCREEN_N = 30   # SCREEN_N_LINE" in r.out, r.out
+    assert "SCREEN_N = 0   # SCREEN_N_LINE" not in r.out, r.out
+
+
+def test_smoke_with_screen_n_is_refused(push):
+    """SMOKE returns before the screen runs, so the pair would hand back a 2-row probe that looks
+    like a 30-row screen. Refuse at push time, not after an hour of T4."""
+    r = push(PUSH=0, SMOKE=1, SCREEN_N=30)
+    assert r.proc.returncode != 0, r.out
+    assert "contradictory" in r.out, r.out
+    assert r.calls == [], r.calls
+
+
 def test_dry_run_with_push1_is_refused(tmp_path):
     proc = subprocess.run(
         [BASH, SCRIPT.as_posix(), "--dry-run", "--out", (tmp_path / "p").as_posix()],

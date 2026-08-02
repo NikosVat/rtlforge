@@ -35,6 +35,7 @@ load-config parity assertion fires.
 """
 # ---- RUN MODE (line rewritten by build_and_push.sh — do not reformat) ----
 SMOKE = False   # SMOKE_FLAG_LINE
+SCREEN_N = 0   # SCREEN_N_LINE
 PINNED_MANIFEST_SHA = ""   # PINNED_MANIFEST_SHA_LINE
 import glob  # noqa: E402
 import importlib.util  # noqa: E402
@@ -121,12 +122,21 @@ SMOKE = os.environ.get("SMOKE", "1" if SMOKE else "0") not in ("", "0", "false",
 # LEG=A|B runs ONE leg against a pre-existing artifact (resume: _done_keys skips what is on disk);
 # unset runs both. A Leg-B-only rerun after leg A landed costs ~155 completions, not 352 (R3-2j).
 LEG = (os.environ.get("LEG", "") or "").strip().upper() or None
+# R3-2o DETERMINISM SCREEN. SCREEN_N>0 regenerates the FIRST N public tasks under the LEG-A load
+# config (R3_ARM_LOAD_CONFIG) into a SEPARATE artifact — the screen asks whether the 4-BIT path is
+# bit-reproducible, which R3-2n left UNMEASURED (only fp16 was shown nondeterministic). It is a
+# screen, NOT a measurement: it never shares a path with OUT_NAME. Each replicate is a SEPARATE
+# Kaggle session (fresh /kaggle/working); a second screen in the SAME session is refused below,
+# because _done_keys would skip every row and hand back the FIRST run's file unchanged — which
+# would read as a perfect 30/30 identity and select the wrong protocol.
+SCREEN_N = int(os.environ.get("SCREEN_N", "") or SCREEN_N)
 # After a leg frees its model, this much still-allocated VRAM (GiB) means the next leg's load may
 # OOM — logged as a WARNING, not a hard fail (the eventual OOM message is more useful than a retry).
 VRAM_CLEAR_GIB = 2.0
 
 OUT_NAME = "r3_baseline_preds.jsonl"
 SMOKE_OUT_NAME = "r3_baseline_preds.SMOKE.jsonl"   # NEVER the real artifact's path (R3-2f)
+SCREEN_OUT_NAME = "r3_screen_preds.jsonl"          # R3-2o screen; NEVER OUT_NAME
 META_NAME = "r3_baseline_meta.json"
 
 # LEG A = the arm's load config (4-bit NF4) — the REQUIRED artifact, the verdict's new referent.
@@ -245,7 +255,12 @@ def _run_leg(leg, dataset, out_path, splits, *, limit=None, budget_total=None, s
 
 
 def main():
-    print(f"[mode] SMOKE={SMOKE}", flush=True)   # identity already printed at module top
+    print(f"[mode] SMOKE={SMOKE} SCREEN_N={SCREEN_N}", flush=True)   # identity printed at module top
+    # SMOKE returns before the screen would run, so the pair would silently hand back a 2-row smoke
+    # probe labelled as a 30-row screen. Refuse it instead (same dialect as --dry-run + PUSH=1).
+    if SMOKE and SCREEN_N:
+        raise SystemExit("SMOKE=1 and SCREEN_N>0 are contradictory: SMOKE writes a 2-row probe and "
+                         "returns, so the screen would never run. Pick one.")
     # hash-pinned payload BEFORE any pip/network/torch; PINNED_MANIFEST_SHA (written into this
     # kernel at push time) makes a stale-dataset/kernel pairing a loud abort, not a silent run.
     DATASET, _pf = _preflight(pinned_manifest_sha=PINNED_MANIFEST_SHA)
@@ -266,6 +281,23 @@ def main():
                      budget_total=197, smoke=True)
         print(f"R3-2d SMOKE done: {n} baseline completions (leg A, 2 public prompts) "
               f"-> {SMOKE_OUT_NAME} (tagged {SMOKE_FIELD}=true; NOT gradeable)")
+        _dump_pip_freeze()
+        return
+
+    if SCREEN_N:
+        # R3-2o: the 4-bit determinism screen. Leg-A load config, public split, first SCREEN_N
+        # tasks (the same order leg A generated them in, so ids line up with the stored rows).
+        # Grading + the sha compare run OFFLINE (sft.eval.r3_p1_protocol --screen).
+        screen_path = f"{WORKING}/{SCREEN_OUT_NAME}"
+        if os.path.exists(screen_path):
+            raise SystemExit(
+                f"{SCREEN_OUT_NAME} already exists — a replicate must be a FRESH file. _done_keys "
+                "would skip every row and hand back the PREVIOUS run unchanged, which reads as a "
+                "perfect 30/30 identity and selects the wrong protocol. Delete/rename it first.")
+        n = _run_leg(LEG_A, DATASET, screen_path, (("public.jsonl", "public"),),
+                     limit=SCREEN_N, budget_total=SCREEN_N)
+        print(f"R3-2o SCREEN done: {n} leg-A completions on the first {SCREEN_N} public tasks "
+              f"-> {SCREEN_OUT_NAME} (determinism screen; NOT the 197-row measurement)")
         _dump_pip_freeze()
         return
 

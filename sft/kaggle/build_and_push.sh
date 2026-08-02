@@ -111,6 +111,17 @@ PY
 SMOKE="${SMOKE:-0}"
 [ "$SMOKE" = "1" ] && FLAG=True || FLAG=False
 sed -i -E "s/^SMOKE = (True|False).*# SMOKE_FLAG_LINE/SMOKE = ${FLAG}   # SMOKE_FLAG_LINE/" "$STAGE/$CODE_FILE"
+# R3-2o determinism screen: SCREEN_N>0 makes the kernel regenerate the first N public tasks under
+# the LEG-A load config into a SEPARATE artifact. Only kernel_r3_baseline.py carries the line, so
+# the sed is a no-op elsewhere — hence the explicit verify when a screen was actually asked for.
+SCREEN_N="${SCREEN_N:-0}"
+if [ "$SMOKE" = "1" ] && [ "$SCREEN_N" != "0" ]; then
+  echo "SMOKE=1 with SCREEN_N=${SCREEN_N} is contradictory: SMOKE returns before the screen runs" >&2
+  exit 2
+fi
+sed -i -E "s/^SCREEN_N = [0-9]+.*# SCREEN_N_LINE/SCREEN_N = ${SCREEN_N}   # SCREEN_N_LINE/" "$STAGE/$CODE_FILE"
+[ "$SCREEN_N" = "0" ] || grep -q "^SCREEN_N = ${SCREEN_N}   # SCREEN_N_LINE" "$STAGE/$CODE_FILE" \
+  || { echo "SCREEN_N=${SCREEN_N} requested but $CODE_FILE has no SCREEN_N_LINE to rewrite" >&2; exit 3; }
 # Pin the payload this kernel was built against: _preflight aborts when a DIFFERENT dataset
 # version is attached ("new dataset version, stale kernel" — the pairing that cost the R2f run).
 MAN_SHA="$(python -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$OUT/payload_manifest.json")"
@@ -120,7 +131,7 @@ sed -i -E "s|^PINNED_MANIFEST_SHA = \".*\".*# PINNED_MANIFEST_SHA_LINE|PINNED_MA
 # but that is a sed-build detail, not a guarantee — make it explicit.
 python -c "import sys;p=sys.argv[1];b=open(p,'rb').read();open(p,'wb').write(b.replace(b'\r\n',b'\n').replace(b'\r',b'\n'))" "$STAGE/$CODE_FILE"
 echo "staged $CODE_FILE -> $STAGE (kernel $KERNEL_ID)"
-grep -n "SMOKE_FLAG_LINE\|PINNED_MANIFEST_SHA_LINE" "$STAGE/$CODE_FILE"   # what will run — read this
+grep -n "SMOKE_FLAG_LINE\|SCREEN_N_LINE\|PINNED_MANIFEST_SHA_LINE" "$STAGE/$CODE_FILE"   # what will run — read this
 grep -q "^PINNED_MANIFEST_SHA = \"${MAN_SHA}\"" "$STAGE/$CODE_FILE" \
   || { echo "FAILED to pin the manifest sha in $CODE_FILE (missing PINNED_MANIFEST_SHA_LINE?)" >&2; exit 3; }
 

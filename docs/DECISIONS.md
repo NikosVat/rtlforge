@@ -769,3 +769,44 @@ run MUST record torch/transformers/accelerate/bitsandbytes/tokenizers/CUDA + mod
 branch can be distinguished from GENERATION_DRIFT. | Rejected: BRANCH F (30-row pinned-stack probe) —
 not reached, R1c generations were located and immutable. Rejected: retiring R1c 0.381 as regrader-
 dependent (VERIFIER_DRIFT) — the regrade reproduced it bit-for-bit.
+
+2026-08-03 | D59 - PRE-REGISTRATION AMENDMENT: P1 is amended to a VARIANCE-AWARE protocol, SELECTED
+by a 4-bit determinism screen rather than chosen by fiat. This discharges D58's pre-committed
+consequence. NUMBERING: the unit spec called this "D58"; D58 is already taken by the R3-2n drift
+verdict, so the amendment is recorded as D59 and SUPERSEDES D58's "n>=3 seeds" wording.
+CORRECTION OF THE LEVER: decode is GREEDY (do_sample=False), so there is NO sampling seed to set;
+the nondeterminism is sharded-fp16 RE-EXECUTION variance (reduction order across 2xT4). The lever
+is REPLICATE RE-EXECUTION or a deterministic single-device config, NOT sampling seeds.
+THE SELECTOR (FROZEN in sft/eval/r3_p1_protocol.py BEFORE any screen data exists):
+classify_determinism(identical_count, n_screen) -> DETERMINISTIC_4BIT iff identical_count ==
+n_screen, else NONDETERMINISTIC_4BIT.
+  Protocol (a) SINGLE-RUN-VALID [DETERMINISTIC_4BIT]: the 4-bit arm-vs-referent comparison is
+  bit-stable, so ONE run per arm is a sufficient statistic. P1 McNemar stands EXACTLY as
+  pre-registered. THRESHOLD UNCHANGED (p<0.05). fp16 numbers (R1c 0.381, Leg B 0.323) are
+  ADVISORY-ONLY and never enter P1-P4. base@4bit 0.297 is EXACT and FINAL. OPEN BLOCKER closes.
+  Protocol (b) REPLICATE-STABLE [NONDETERMINISTIC_4BIT]: each config is run k=3 times; a per-task
+  pass is the MAJORITY VOTE over the 3 replicates; referent and arm pass@1 are reported as mean +-
+  empirical SD; P1 McNemar is computed over the replicate-stable (majority-vote) per-task outcomes;
+  a task is a GENUINE discordant pair ONLY if it flips in the SAME DIRECTION in >=2 of 3 replicate
+  pairings. THRESHOLD UNCHANGED (p<0.05). base@4bit 0.297 is superseded by its k=3 mean +- SD.
+  R3 T4 budget ~3x.
+NEITHER branch changes any P1/P2/P3/P4 THRESHOLD (P1 p<0.05, P2 breaks<=2, P3 held drop<=1,
+P4 delta>=+0.20 all UNCHANGED); only the UNIT OF OBSERVATION and the referent FORM move.
+| Rationale: BLAST RADIUS scoped FIRST. R3 generates AND evaluates at 4-bit (D38/D56), so the
+referent base@4bit and every R3 arm are 4-bit, but nondeterminism was demonstrated ONLY on the fp16
+path (R1c vs Leg B). Whether it touches the 4-bit path is UNMEASURED, so paying a 3x T4 budget by
+fiat would be unjustified and declaring single-run validity by fiat would be unfounded - hence a
+screen selects. EVIDENCE ON RECORD: R1c 59/155 vs Leg B 50/155, two runs of the IDENTICAL fp16
+config differing by 5.8pp, a spread comparable to the entire 8.4pp "quant drop" (0.381 -> 0.297),
+text identity 0.045. That is why the drop is unattributable, and why D39's refusal to compare across
+load configs was correct for TWO reasons (quant confound AND nondeterminism confound), not one.
+VALIDITY: this is legitimate pre-registration ONLY while NO R3 number exists; it is VOID the instant
+candidates are generated - r3_p1_protocol.py --check FAILS if any R3 arm output appears on disk.
+The screen itself (30 public tasks, leg-A load config, offline sha compare) produces NO R3 number.
+30 rows suffice: fp16 diverged on ~95% of tasks, so 30 detects fp16-level nondeterminism at >99.9%.
+| Rejected: moving a threshold to absorb the variance (would change what P1 tests, not how it is
+measured). Rejected: "n>=3 seeds" as written in D58 - greedy decode exposes no seed, so the phrase
+names a lever that does not exist. Rejected: adopting k=3 unconditionally (up to 3x T4 for a
+variance that may not exist on the 4-bit path). Rejected: retiring base@4bit 0.297 pre-emptively -
+under Protocol (a) it stays exact. RETIRES BRANCH F (R1c version-pinned probe): R3-2n P2 found R1c
+library versions UNRECORDED and unrecoverable, so a version-drift probe is not constructible.

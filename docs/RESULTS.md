@@ -1929,3 +1929,42 @@ Commands + results:
 docs/STATE.md gained a ## SESSION section (after HUMAN ACTION); docs/ORCHESTRATOR.md notes the operator
 follows the two verdicts rather than asking the planning chat. No science numbers changed; base@4bit referent
 and the R3-2n NONDETERMINISM_ONLY verdict stand unchanged.
+
+## 2026-08-03 - R3-2o PRE-REGISTRATION AMENDMENT (D59) + QUEUE the 4-bit determinism screen
+Offline, NO GPU, no model load, NO R3 number, no candidates. Discharges the R3-2n pre-committed
+consequence. BLAST RADIUS SCOPED FIRST: R3 generates AND evaluates at 4-bit (D38/D56), but the
+nondeterminism was demonstrated only on the fp16 path -> whether the 4-bit arm path is
+bit-reproducible is UNMEASURED, so P1's form is SELECTED by a screen, not chosen by fiat.
+Files:
+  sft/eval/r3_p1_protocol.py - NEW. FROZEN selector classify_determinism(identical_count, n_screen)
+    -> DETERMINISTIC_4BIT (== n_screen) | NONDETERMINISTIC_4BIT (< n_screen); select() returns the
+    label AND the matching protocol object. PROTOCOL[(a) SINGLE-RUN-VALID] and [(b) REPLICATE-STABLE]
+    both state THRESHOLD UNCHANGED (p<0.05, breaks<=2, held drop<=1, delta>=+0.20). Protocol (b)'s
+    reduction rules are executable, not prose: majority_vote() (odd k) and genuine_discordant()
+    (nonzero only when the SAME direction appears in >=2 of 3 replicate pairings). screen_compare()
+    diffs the RAW completion per task against the leg-A rows. Adds NO statistics: the exact-McNemar
+    primitive stays sft.eval.r2f_stats.mcnemar_exact (stdlib math.comb) and P1 stays r3_verdict.py.
+  sft/kaggle/kernel_r3_baseline.py - SCREEN_N knob (push-rewritten line, like SMOKE). SCREEN_N>0
+    regenerates the first N public tasks under LEG_A/R3_ARM_LOAD_CONFIG into r3_screen_preds.jsonl,
+    NEVER OUT_NAME; refuses when that file already exists (else _done_keys skips every row and hands
+    back the previous run, reading as a perfect 30/30 identity and selecting the WRONG protocol).
+  sft/kaggle/build_and_push.sh - rewrites+echoes SCREEN_N_LINE; SMOKE=1 with SCREEN_N>0 exits 2
+    (SMOKE returns before the screen runs, so the pair would ship a 2-row probe as a 30-row screen).
+  sft/kaggle/payload_manifest.json - re-frozen (kernel_r3_baseline.py is a pinned payload file).
+Commands + results:
+  uv run --frozen pytest tests/test_r3_p1_protocol.py -q       -> 18 passed
+  uv run --frozen pytest -q                                    -> 334 passed / 769 skipped
+    (push-guard tests need Git Bash first on PATH; with C:\Windows\system32\bash.EXE (WSL) resolved
+     by shutil.which the whole file fails to even start the script - environmental, not a regression)
+  bash scripts/unit_gate.sh                                    -> exit 0
+    18 passed; CHECK OK - D59 frozen | selector: 0/30->NONDETERMINISTIC_4BIT |
+    29/30->NONDETERMINISTIC_4BIT | 30/30->DETERMINISTIC_4BIT | screen PENDING | no R3 number exists
+    (4 paths checked) | thresholds UNCHANGED in both branches.
+Immutability (DoD #3): sha256 UNCHANGED for bake/runs/qwen2.5-coder-7b/generations.jsonl
+(30d14f47..), sft/data/r3_baseline_preds.jsonl 352 rows (6a2d58a1.. == provenance staged_sha256),
+sft/runs/r3_baseline/grade_base_4bit.json (9c3988bb..). No preds/candidates created by this unit.
+NUMBERING NOTE: the unit spec named this decision "D58"; D58 is already the R3-2n drift verdict, so
+the amendment is D59 and explicitly supersedes D58's "n>=3 seeds" wording (greedy decode exposes no
+seed - the lever is replicate re-execution). DECISIONS D59. BRANCH F retired (R1c versions
+unrecoverable). NEXT: the operator runs the 30-row screen (STATE HUMAN ACTION); its label selects
+Protocol (a) or (b) and only then does candidate generation resume.
