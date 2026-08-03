@@ -63,7 +63,12 @@ import time  # noqa: E402
 # import-time crash are BOTH attributable to a named kernel (R3-2f).
 KERNEL_UNIT = "R3-2"
 KERNEL_IDENTITY = f"[kernel] unit={KERNEL_UNIT} script=kernel_r3.py"
-print(KERNEL_IDENTITY, flush=True)
+# R3-2q-a: guarded by __main__ so that IMPORTING this module is silent (a verifier that imported a
+# kernel used to emit a second, spurious kernel banner into the analysis log). The guard sits HERE,
+# textually ahead of the bootstrap and every sft import, so the R3-2f invariant is untouched: on a
+# real run this is still the first executable statement, and an import-time crash still names it.
+if __name__ == "__main__":
+    print(KERNEL_IDENTITY, flush=True)
 
 # ---- BOOTSTRAP: put the payload on sys.path BEFORE any sft.* import (R3-2f) ------------------
 # On Kaggle the pushed script is /kaggle/src/script.py and THE REPO DOES NOT EXIST — every sft.*
@@ -126,6 +131,9 @@ from sft.kaggle.kernel_r2f import (  # noqa: E402
     WORKING, _dump_pip_freeze, _hw_check, _pip_install_lock, _preflight,
 )
 from sft.preds_schema import SMOKE_FIELD  # noqa: E402
+from sft.r3_config import (  # noqa: E402  — THE single source (R3-2q-a); re-exported below
+    GEN_MAX_NEW_TOKENS, R3_ARM_LOAD_CONFIG, R3_EVAL_DECODE,
+)
 
 os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 SMOKE = os.environ.get("SMOKE", "1" if SMOKE else "0") not in ("", "0", "false", "False")
@@ -133,7 +141,6 @@ SMOKE = os.environ.get("SMOKE", "1" if SMOKE else "0") not in ("", "0", "false",
 BASE_MODEL = "Qwen/Qwen2.5-Coder-7B-Instruct"   # R3 inits from BASE, not the R2f adapter
 SAMPLING_SEED = 20260729
 K = 8                                            # candidates sampled per prompt
-GEN_MAX_NEW_TOKENS = 1024
 
 # Runtime-budget guard (PRE-REGISTERED in docs/DECISIONS before any real timing is observed, so
 # neither can be tuned post-hoc). GEN_BUDGET_HOURS leaves headroom inside a 12h Kaggle session.
@@ -156,9 +163,9 @@ R3_SAMPLING_DECODE = {
     "do_sample": True, "temperature": 0.8, "top_p": 0.95,
     "num_candidates": K, "base_seed": SAMPLING_SEED, "gen_max_new_tokens": GEN_MAX_NEW_TOKENS,
 }
-# Eval decode: the FROZEN R1c greedy config (do_sample=False). Recorded here for provenance;
-# this kernel never evaluates, so it is never used to decode — it documents what stays fixed.
-R3_EVAL_DECODE = {"do_sample": False, "gen_max_new_tokens": 1024}
+# Eval decode: the FROZEN R1c greedy config (do_sample=False). IMPORTED from sft.r3_config and
+# re-exported here for provenance; this kernel never evaluates, so it is never used to decode — it
+# documents what stays fixed.
 
 # LOAD CONFIG — first-class, ASSERTED (R3-2d). R1c's 0.381 baseline was measured on an
 # UNQUANTIZED float16 base (bake/models.py DTYPE, bake/gen.py vllm.LLM(dtype=float16)); this
@@ -174,15 +181,8 @@ R3_EVAL_DECODE = {"do_sample": False, "gen_max_new_tokens": 1024}
 # hardcode with no methodological basis, Leg A's 197 rows stay the valid referent, and re-baselining
 # under double_quant=True would cost a second ~1.75h run for no gain. LOAD_CONFIG aliases it so the
 # kernel — and any future arm — read ONE dict, never a re-declared copy that could silently diverge.
-R3_ARM_LOAD_CONFIG = {
-    "dtype": "float16",
-    "load_in_4bit": True,
-    "quant_type": "nf4",
-    "double_quant": False,
-    "compute_dtype": "float16",
-    "device_map": "{'': 0}",
-    "revision": None,          # HF default revision; pinned here if ever set explicitly
-}
+# R3-2q-a moved the literal to sft/r3_config.py (imported above) so the OFFLINE verifier can read
+# it without importing kernel code; the name below is a RE-EXPORT, not a second declaration.
 LOAD_CONFIG = R3_ARM_LOAD_CONFIG
 META_NAME = "r3_candidates.meta.json"   # sidecar run-config record (STEP 1 contract)
 
@@ -242,6 +242,25 @@ def derive_load_config(model, *, device_map, revision) -> dict:
     }
 
 
+ARM_QUANT_KEYS = ("dtype", "load_in_4bit", "quant_type", "double_quant", "compute_dtype")
+
+
+def assert_arm_load_config(actual: dict, *, keys=ARM_QUANT_KEYS) -> dict:
+    """The load actually performed still IS the arm's NF4 4-bit config (D39/D56).
+
+    Guards the R3-2q-a `torch_dtype` -> `dtype` kwarg migration: a rename that silently changed the
+    resolved dtype or the quantization block would re-open the load-config confound D39 closed.
+    `actual` is derive_load_config's output — the MODEL's self-report, not the request."""
+    bad = {k: (R3_ARM_LOAD_CONFIG[k], actual.get(k)) for k in keys
+           if actual.get(k) != R3_ARM_LOAD_CONFIG[k]}
+    if bad:
+        raise SystemExit(
+            f"ARM LOAD CONFIG DRIFT (key: (expected, actual)) {bad} — the model did not load under "
+            "R3_ARM_LOAD_CONFIG's NF4 4-bit / double_quant=False block. Refusing to generate: this "
+            "is exactly the cross-load-config comparison D39 forbids.")
+    return dict(actual)
+
+
 def _load_base(load_config=None):
     """Load the BASE model on the single visible T4 (no adapter), EXACTLY as `load_config`
     describes, and RETURN the config derived from the loaded model (derive_load_config) so the
@@ -258,7 +277,11 @@ def _load_base(load_config=None):
     # shard across both. "{'': 0}" is the only dict form we record; anything else ("auto"/"balanced")
     # is a transformers placement string and passes straight through.
     device_map = {"": 0} if cfg["device_map"] == "{'': 0}" else cfg["device_map"]
-    kw = {"torch_dtype": dtype, "device_map": device_map, "revision": cfg["revision"]}
+    # R3-2q-a: `dtype=` — transformers deprecated `torch_dtype=` and warned on the R3-2p screen run.
+    # The kwarg RENAME must not become a load change: assert_arm_load_config() re-asserts the NF4 /
+    # double_quant=False block against R3_ARM_LOAD_CONFIG from the model's OWN report after loading,
+    # so a silent dtype/quant shift here cannot re-open the D39 confound.
+    kw = {"dtype": dtype, "device_map": device_map, "revision": cfg["revision"]}
     if cfg["load_in_4bit"]:
         kw["quantization_config"] = BitsAndBytesConfig(
             load_in_4bit=True,

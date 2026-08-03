@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 from sft.kaggle import kernel_r3
+from tests.test_kernel_importable import identity_print_indices
 
 KAGGLE = Path(__file__).parent.parent / "sft" / "kaggle"
 
@@ -35,13 +36,12 @@ def test_r3_prints_identity_before_the_first_sft_import():
     `ModuleNotFoundError: No module named 'sft'`) is still attributable to a named kernel. The old
     string-index check could not see this: it compared positions inside main() only."""
     tree = ast.parse((KAGGLE / "kernel_r3.py").read_text(encoding="utf-8"))
-    printed = next(
-        (i for i, n in enumerate(tree.body)
-         if isinstance(n, ast.Expr) and isinstance(n.value, ast.Call)
-         and isinstance(n.value.func, ast.Name) and n.value.func.id == "print"
-         and any(isinstance(a, ast.Name) and a.id == "KERNEL_IDENTITY" for a in n.value.args)),
-        None)
-    assert printed is not None, "kernel_r3 never prints KERNEL_IDENTITY at module level"
+    # R3-2q-a put the print behind a top-level `if __name__ == "__main__":` so that IMPORTING the
+    # kernel is silent (an offline verifier that imported it emitted a spurious second banner). The
+    # guard sits at the same place in the file, so on a real run the ordering is unchanged — which
+    # is exactly what this test still checks.
+    printed = next(iter(identity_print_indices(tree)), None)
+    assert printed is not None, "kernel_r3 never prints KERNEL_IDENTITY before its sft imports"
     first_sft = next(
         (i for i, n in enumerate(tree.body)
          if isinstance(n, ast.ImportFrom) and (n.module or "").split(".")[0] == "sft"),

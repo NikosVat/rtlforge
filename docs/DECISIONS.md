@@ -842,3 +842,47 @@ Also recorded: the D-number consistency check mandated by R3-2p found the D59 en
 "D58" inside it names the R3-2n drift verdict or the superseded "n>=3 seeds" wording, and the
 entry calls itself D59 throughout. No correction line was needed; the check is now executable
 (r3_screen_ingest.dangling_d58_refs) rather than a one-off grep.
+
+2026-08-03 | D61 - the R3-2p screen's DETERMINISTIC_4BIT selection is held PROVISIONAL, NOT
+certified, and the referent is NOT marked EXACT & FINAL. WHAT HAPPENED: r3_screen_ingest.py ran on
+the operator's 30-row file, found 30/30 raw completions byte-identical to Leg A, and applied the
+FROZEN selector, which returned DETERMINISTIC_4BIT -> Protocol (a) SINGLE-RUN-VALID. WHY THAT IS NOT
+ACCEPTED AS EVIDENCE: the R3-2q-a audit (sft/eval/r3_screen_audit.py -> screen_audit.json) reads
+PENDING_RERUN, failing two of four checks.
+  (a) COPY CHECK = SCHEMA_INSUFFICIENT. All 30 raw JSON LINES are byte-identical to the Leg-A rows,
+      and the row schema carries NO per-run field (id/split/completion/leg/load_config only). A
+      genuine deterministic rerun and `cp` of the Leg-A rows therefore produce the SAME file: the
+      artifact cannot distinguish them. That is worse than a negative answer, and it is NOT softened
+      into a pass.
+  (d) PROVENANCE = MISSING_PROVENANCE. No screen_env.json exists. The R3-2o SCREEN_N early return
+      skipped the only run-config sidecar this kernel writes (screen_skiplist.json statement 6) and
+      the rows name no stack, so the screen's torch / transformers / accelerate / bitsandbytes /
+      tokenizers / CUDA / model revision are UNRECORDED.
+  (b) SUBSET and (c) GRADE PASS. The 30 ids are exactly the pre-registered selection - the head-30 of
+      the public split, in emission order - and per-task pass/fail equals Leg A's on those ids
+      (19/30 on both sides, zero disagreements), so the grader is not a third failure mode here.
+REJECTED ALTERNATIVE: reconstructing the library versions from the Leg A run, the host environment or
+the lockfile. Reconstructed provenance is INFERENCE, not measurement; writing it into screen_env.json
+would make an uncertifiable run look certified - exactly the laundering D60 forbids. The audit
+therefore never creates that file.
+BLAST RADIUS OF THE EARLY RETURN (recorded in screen_skiplist.json, frozen): NO category-(ii)
+statement was skipped - all row construction, load-config derivation and per-row flush happen inside
+_run_leg, which the screen path calls with the same LEG_A dict - so the 30/30 identity is NOT
+comparing unequally-VALIDATED artifacts. ONE category-(iii) skip is confirmed (the LEG value guard),
+plus the category-(i) meta-write loss above. Correction to the unit premise: _dump_pip_freeze() WAS
+called on the screen path; that provenance was lost to the operator's copy-back, not to the return.
+CONSEQUENCE: protocol_selected.json is NOT deleted, edited or regenerated. It stands as PROVISIONAL
+evidence behind a consumer boundary - r3_screen_audit.require_certified_selection() is the only
+sanctioned reader and hard-fails unless screen_audit.json reads INDEPENDENT_PROVENANCED. base@4bit
+0.297 stays UNDECIDED, the OPEN BLOCKER stays OPEN, R3-2p stays IN_PROGRESS, no candidate generation
+may start. THRESHOLDS UNCHANGED in both branches (D59).
+KERNEL HARDENING (effective on the NEXT push, never retroactive): the LEG invariant is hoisted above
+every branch; the screen path prints the 11-key provenance block AND writes r3_screen_env.json;
+every emitted row is stamped run_id (uuid4 per session) / run_started_utc (ISO-8601 UTC) /
+kernel_script, which is what makes independence PROVABLE next time; partial provenance is refused
+loudly rather than padded; the deprecated torch_dtype kwarg is migrated to dtype with
+kernel_r3.assert_arm_load_config() re-asserting NF4 / double_quant=False from the model's own report
+so the rename cannot silently re-open the D39 confound. sft/r3_config.py becomes the single shared
+source for the arm load config, the eval decode and the leg splits, so the hermetic verifier reads
+them WITHOUT importing kernel code (importing a kernel printed a banner, ran _bootstrap_payload(),
+set PYTORCH_CUDA_ALLOC_CONF and read SMOKE/LEG/SCREEN_N from the environment).

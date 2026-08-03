@@ -37,20 +37,31 @@ load-config parity assertion fires.
 SMOKE = False   # SMOKE_FLAG_LINE
 SCREEN_N = 0   # SCREEN_N_LINE
 PINNED_MANIFEST_SHA = ""   # PINNED_MANIFEST_SHA_LINE
+import datetime  # noqa: E402
 import glob  # noqa: E402
 import importlib.util  # noqa: E402
 import json  # noqa: E402
 import os  # noqa: E402
 import pathlib  # noqa: E402
+import re  # noqa: E402
 import sys  # noqa: E402
 import time  # noqa: E402
+import uuid  # noqa: E402
 
+KERNEL_SCRIPT = "kernel_r3_baseline.py"
 KERNEL_UNIT = "R3-2d"
 KERNEL_IDENTITY = f"[kernel] unit={KERNEL_UNIT} script=kernel_r3_baseline.py"
+# The kernel slug build_and_push.sh DERIVES from (KERNEL_UNIT, script stem) — recomputed here by the
+# same rule so a run can NAME the Kaggle page it ran on without a push-time rewrite (R3-2q-a).
+KERNEL_SLUG = re.sub(r"[^a-z0-9]+", "-",
+                     f"rtlforge-{KERNEL_UNIT}-{KERNEL_SCRIPT[len('kernel_'):-3]}".lower()).strip("-")
 # FIRST EXECUTABLE STATEMENT — ahead of the bootstrap and every sft import, so even an import-time
 # crash is attributable to a NAMED kernel (R3-2f: the R3-2d session died on `ModuleNotFoundError:
-# No module named 'sft'` with nothing in the log identifying which kernel had died).
-print(KERNEL_IDENTITY, flush=True)
+# No module named 'sft'` with nothing in the log identifying which kernel had died). R3-2q-a added
+# the __main__ guard so IMPORTING the kernel is silent (an offline verifier that imported it printed
+# a spurious second banner); the guard sits here, so on a real run nothing changed.
+if __name__ == "__main__":
+    print(KERNEL_IDENTITY, flush=True)
 
 # ---- BOOTSTRAP: put the payload on sys.path BEFORE any sft.* import (R3-2f) ------------------
 # On Kaggle the pushed script is /kaggle/src/script.py and THE REPO DOES NOT EXIST — every sft.*
@@ -112,10 +123,13 @@ from sft.kaggle.kernel_r2f import (  # noqa: E402
     WORKING, _dump_pip_freeze, _hw_check, _pip_install_lock, _preflight,
 )
 from sft.kaggle.kernel_r3 import (  # noqa: E402
-    BASE_MODEL, GEN_MAX_NEW_TOKENS, PROBE_CANDIDATES, PROGRESS_EVERY, R3_ARM_LOAD_CONFIG,
-    R3_EVAL_DECODE, _budget_or_abort, _load_base, _render,
+    BASE_MODEL, PROBE_CANDIDATES, PROGRESS_EVERY, _budget_or_abort, _load_base, _render,
+    assert_arm_load_config,
 )
 from sft.preds_schema import SMOKE_FIELD  # noqa: E402
+from sft.r3_config import (  # noqa: E402  — THE single source (R3-2q-a); re-exported below
+    GEN_MAX_NEW_TOKENS, LEG_A_SPLITS, LEG_B_SPLITS, R3_ARM_LOAD_CONFIG, R3_EVAL_DECODE,
+)
 
 os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 SMOKE = os.environ.get("SMOKE", "1" if SMOKE else "0") not in ("", "0", "false", "False")
@@ -152,10 +166,69 @@ LEG_B = {"leg": "B_float16_unquantized", "load_config": {
     "dtype": "float16", "load_in_4bit": False, "quant_type": None, "double_quant": False,
     "compute_dtype": "float16", "device_map": "auto", "revision": None}}
 
-# Split files as packaged in the payload; (filename, preds_schema split label).
-LEG_A_SPLITS = (("held_out.jsonl", "held"), ("public.jsonl", "public"),
-                ("r2f_probe.jsonl", "probe"))
-LEG_B_SPLITS = (("public.jsonl", "public"),)
+# LEG_A_SPLITS / LEG_B_SPLITS are imported from sft.r3_config (R3-2q-a) and re-exported above, so
+# the OFFLINE screen verifier can resolve "which file is the public split" without importing this
+# kernel. Leg A still covers all three splits and still runs FIRST (see main()).
+
+# ---- RUN PROVENANCE (R3-2q-a) -----------------------------------------------------------------
+# R3-2p's screen rows carried NOTHING that could distinguish one execution from another: id, split,
+# completion, leg, load_config — all reproducible by `cp`. A 30/30 byte-identity therefore could not
+# be told apart from a copied file, and the run's library versions were never recorded at all. Every
+# emitted row now carries a per-session run_id + start time + the script that wrote it, and the
+# screen path writes a versions block. That is what makes INDEPENDENCE provable next time.
+RUN_STAMP: dict = {}
+# What the model ACTUALLY reported at load, plus the revision it resolved to — captured in _run_leg
+# (the only place holding the model) so the provenance block can name a measured revision rather
+# than a reconstructed one.
+LAST_LOAD: dict = {}
+# The provenance keys a screen MUST carry. Partial provenance is refused, not padded.
+SCREEN_ENV_KEYS = ("torch", "transformers", "accelerate", "bitsandbytes", "tokenizers", "cuda",
+                   "model_revision", "kaggle_kernel_slug", "run_started_utc", "screen_n",
+                   "kernel_script")
+SCREEN_ENV_NAME = "r3_screen_env.json"
+
+
+def _run_stamp() -> dict:
+    """This session's identity: uuid4 + ISO-8601 UTC start + the script. Created once, lazily."""
+    if not RUN_STAMP:
+        RUN_STAMP.update(
+            run_id=str(uuid.uuid4()),
+            run_started_utc=datetime.datetime.now(datetime.timezone.utc)
+                                    .replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+            kernel_script=KERNEL_SCRIPT)
+    return RUN_STAMP
+
+
+def _screen_env(screen_n: int) -> dict:
+    """The 11-key provenance block for a screen run. HARD FAILS if any key cannot be RESOLVED —
+    a partial block would invite exactly the reconstruction (copying versions off another run or
+    off the host) that makes provenance inference rather than measurement."""
+    from importlib.metadata import PackageNotFoundError, version
+
+    import torch
+
+    def _pkg(name):
+        try:
+            return version(name)
+        except PackageNotFoundError:
+            return None
+
+    stamp = _run_stamp()
+    env = {"torch": _pkg("torch"), "transformers": _pkg("transformers"),
+           "accelerate": _pkg("accelerate"), "bitsandbytes": _pkg("bitsandbytes"),
+           "tokenizers": _pkg("tokenizers"), "cuda": torch.version.cuda,
+           "model_revision": LAST_LOAD.get("model_revision"),
+           "kaggle_kernel_slug": KERNEL_SLUG, "run_started_utc": stamp["run_started_utc"],
+           "screen_n": screen_n, "kernel_script": KERNEL_SCRIPT,
+           "run_id": stamp["run_id"]}          # ties the block to the rows it describes
+    missing = sorted(k for k in SCREEN_ENV_KEYS if env.get(k) in (None, ""))
+    if missing:
+        raise SystemExit(
+            f"SCREEN PROVENANCE UNRESOLVED for {missing} — refusing to emit a PARTIAL provenance "
+            "block. A screen whose stack cannot be named cannot certify a determinism verdict, and "
+            "reconstructing the values from another run is inference, not measurement. Fix the "
+            "environment (or the resolution above) and rerun the screen.")
+    return env
 
 
 def _read_jsonl(path):
@@ -195,6 +268,12 @@ def _run_leg(leg, dataset, out_path, splits, *, limit=None, budget_total=None, s
     """Generate one leg's completions, appending+flushing each row. Returns rows produced.
     `smoke` tags every row so a probe can never be graded as a measurement (R3-2f)."""
     model, tok, load_cfg = _load_base(leg["load_config"])   # load_cfg = derived from the model
+    # Capture what the model reported + the revision it resolved to, for the provenance block.
+    # _commit_hash is transformers' record of the snapshot actually loaded; None here is not padded
+    # over — _screen_env refuses to emit a partial block.
+    LAST_LOAD.update(load_config=dict(load_cfg),
+                     model_revision=getattr(getattr(model, "config", None), "_commit_hash", None))
+    stamp = _run_stamp()
     done = _done_keys(out_path)
     tasks = []
     for fname, label in splits:
@@ -217,7 +296,8 @@ def _run_leg(leg, dataset, out_path, splits, *, limit=None, budget_total=None, s
                 continue
             text = _greedy(model, tok, task["prompt"])
             row = {"id": task["id"], "split": label, "completion": text,
-                   "leg": leg["leg"], "load_config": load_cfg}   # DERIVED, not the requested dict
+                   "leg": leg["leg"], "load_config": load_cfg,   # DERIVED, not the requested dict
+                   **stamp}                                      # run_id / run_started_utc / script
             if smoke:
                 row[SMOKE_FIELD] = True
             f.write(json.dumps(row) + "\n")
@@ -261,6 +341,11 @@ def main():
     if SMOKE and SCREEN_N:
         raise SystemExit("SMOKE=1 and SCREEN_N>0 are contradictory: SMOKE writes a 2-row probe and "
                          "returns, so the screen would never run. Pick one.")
+    # R3-2q-a: HOISTED above the SMOKE/SCREEN branches. It used to sit AFTER the screen's early
+    # return, so a mis-set LEG was silently ignored on the screen path — a config invariant the
+    # baseline rows were validated against and the screen rows were not. Every path is checked now.
+    if LEG not in (None, "A", "B"):
+        raise SystemExit(f"bad LEG={LEG!r}: expected A, B, or unset (both)")
     # hash-pinned payload BEFORE any pip/network/torch; PINNED_MANIFEST_SHA (written into this
     # kernel at push time) makes a stale-dataset/kernel pairing a loud abort, not a silent run.
     DATASET, _pf = _preflight(pinned_manifest_sha=PINNED_MANIFEST_SHA)
@@ -296,13 +381,22 @@ def main():
                 "perfect 30/30 identity and selects the wrong protocol. Delete/rename it first.")
         n = _run_leg(LEG_A, DATASET, screen_path, (("public.jsonl", "public"),),
                      limit=SCREEN_N, budget_total=SCREEN_N)
+        # The kwarg rename torch_dtype -> dtype must not have moved the load (D39/D56).
+        assert_arm_load_config(LAST_LOAD["load_config"])
+        # PROVENANCE — stdout AND a file. R3-2o's early return skipped the only artifact this path
+        # wrote besides the rows, and the rows themselves named no stack, so the R3-2p screen could
+        # not be certified at all. Both channels, because a copied-back file is what the operator
+        # actually ships and the log is what survives when they forget.
+        env = _screen_env(SCREEN_N)
+        print("[screen_env] " + json.dumps(env, sort_keys=True), flush=True)
+        pathlib.Path(f"{WORKING}/{SCREEN_ENV_NAME}").write_text(
+            json.dumps(env, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         print(f"R3-2o SCREEN done: {n} leg-A completions on the first {SCREEN_N} public tasks "
-              f"-> {SCREEN_OUT_NAME} (determinism screen; NOT the 197-row measurement)")
+              f"-> {SCREEN_OUT_NAME} (determinism screen; NOT the 197-row measurement); "
+              f"provenance -> {SCREEN_ENV_NAME}")
         _dump_pip_freeze()
         return
 
-    if LEG not in (None, "A", "B"):
-        raise SystemExit(f"bad LEG={LEG!r}: expected A, B, or unset (both)")
     out_path = f"{WORKING}/{OUT_NAME}"
 
     # LEG A FIRST and COMPLETE — the required artifact must exist before Leg B risks the clock.

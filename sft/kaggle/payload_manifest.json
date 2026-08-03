@@ -57,6 +57,11 @@
       "sha256": "10125f2e0f2e97e54aaf0bf5ce12bdea9d61655e1b239be00fc7deb949dc539f"
     },
     {
+      "src": "sft/r3_config.py",
+      "dst": "sft/r3_config.py",
+      "sha256": "39a84e91f7bbb50771930ad161894750bfaa36a7f550b0d7f5ad9c1c02f3a2e3"
+    },
+    {
       "src": "sft/train_qlora.py",
       "dst": "sft/train_qlora.py",
       "sha256": "56b183c316bfb5d4cd85a06b3efc99ec27680bdbd8902b0c4877cfc8e8a8a785"
@@ -74,7 +79,7 @@
     {
       "src": "sft/kaggle/kernel_r3.py",
       "dst": "sft/kaggle/kernel_r3.py",
-      "sha256": "16cfd4498584f1a35a7b8868d17d3b642f8f454a73ba440b796bd2d21ac73c40"
+      "sha256": "c979f8449484d05c42e890714c190be2dafda8c8435cb7c8ce392a21ac4f67a5"
     },
     {
       "src": "bake/__init__.py",

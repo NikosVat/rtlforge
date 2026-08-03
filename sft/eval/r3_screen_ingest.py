@@ -39,6 +39,9 @@ sys.path.insert(0, str(ROOT))
 
 from sft.eval import r3_p1_protocol as P  # noqa: E402
 from sft.eval.grade_r2f import LOAD_KEYS, R1C_DECODE, SPLIT_FILES  # noqa: E402
+from sft.r3_config import (  # noqa: E402  — constants only; sft/kaggle/ is NOT imported (R3-2q-a)
+    GEN_MAX_NEW_TOKENS, LEG_A_SPLITS, R3_ARM_LOAD_CONFIG, R3_EVAL_DECODE,
+)
 
 # ---- inputs (the operator's copy-back) ----
 SCREEN_PREDS = ROOT / "sft/data/r3_screen_preds.jsonl"
@@ -80,11 +83,13 @@ def _fail(msg: str):
 def public_task_ids() -> list[str]:
     """The public split's task ids, RESOLVED (never hardcoded): the kernel names the split file it
     generated from, grade_r2f maps that split label to the repo path."""
-    from sft.kaggle import kernel_r3_baseline as K
-
-    labels = {label for fname, label in K.LEG_A_SPLITS if fname == "public.jsonl"}
+    # R3-2q-a: LEG_A_SPLITS now comes from sft.r3_config, NOT from sft.kaggle.kernel_r3_baseline.
+    # The hermetic verifier must not import kernel code — importing a kernel printed its banner, ran
+    # _bootstrap_payload(), set PYTORCH_CUDA_ALLOC_CONF and read SMOKE/LEG/SCREEN_N out of the
+    # environment. Same constant, same single source; no kernel executes.
+    labels = {label for fname, label in LEG_A_SPLITS if fname == "public.jsonl"}
     if len(labels) != 1:
-        _fail(f"cannot resolve the public split from kernel LEG_A_SPLITS: {K.LEG_A_SPLITS}")
+        _fail(f"cannot resolve the public split from LEG_A_SPLITS: {LEG_A_SPLITS}")
     return [t["id"] for t in P._read_jsonl(SPLIT_FILES[labels.pop()])]
 
 
@@ -95,16 +100,12 @@ def leg_a_public() -> dict[str, dict]:
 
 
 def _arm_load_config() -> dict:
-    from sft.kaggle.kernel_r3 import R3_ARM_LOAD_CONFIG
-
     return dict(R3_ARM_LOAD_CONFIG)
 
 
 def _kernel_decode() -> dict:
-    """What the kernel's greedy path ACTUALLY passes to generate() — derived from the constants
-    kernel_r3_baseline._greedy reads, not a copy of them."""
-    from sft.kaggle.kernel_r3 import GEN_MAX_NEW_TOKENS, R3_EVAL_DECODE
-
+    """What the kernel's greedy path ACTUALLY passes to generate() — the same constants
+    kernel_r3_baseline._greedy reads (sft.r3_config), not a copy of them."""
     return {"do_sample": R3_EVAL_DECODE["do_sample"], "gen_max_new_tokens": GEN_MAX_NEW_TOKENS}
 
 

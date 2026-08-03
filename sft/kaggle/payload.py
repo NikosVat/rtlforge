@@ -51,6 +51,9 @@ FILES: list[tuple[str, str]] = [
     # packaged sft/ + bake/ runtime trees (the kernel's import graph)
     ("sft/__init__.py", "sft/__init__.py"),
     ("sft/preds_schema.py", "sft/preds_schema.py"),
+    # R3-2q-a: the shared run constants (arm load config, eval decode, leg splits). Both kernels
+    # import it at module level, so it MUST ship or the Kaggle run dies on ModuleNotFoundError.
+    ("sft/r3_config.py", "sft/r3_config.py"),
     ("sft/train_qlora.py", "sft/train_qlora.py"),
     # R3-2f: the sft.kaggle modules the PUSHED entrypoint imports at module level. Kaggle uploads
     # ONE code_file (there is no bundler), so kernel_r3_baseline's `from sft.kaggle.kernel_r2f

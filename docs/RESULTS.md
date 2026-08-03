@@ -2016,3 +2016,91 @@ Immutability (DoD #3): sha256 UNCHANGED for bake/runs/qwen2.5-coder-7b/generatio
 sft/runs/r3_baseline/grade_base_4bit.json (9c3988bb..). No preds/candidates created by this unit.
 DECISIONS D60 (hard-fail-no-repair + PENDING semantics). NEXT: the operator still owes the 30-row
 screen; ingest is now a one-command step once it lands.
+
+## 2026-08-03 - R3-2q-a SCREEN AUDIT + KERNEL REPAIR: selection held PROVISIONAL (D61)
+Offline, NO GPU, no new predictions, NO R3 number, no candidates. protocol_selected.json was NOT
+deleted, edited or regenerated; the referent was NOT marked EXACT & FINAL; the OPEN BLOCKER did NOT
+close; R3-2p stays IN_PROGRESS.
+1) EARLY-RETURN BLAST RADIUS -> sft/runs/r3_baseline/screen_skiplist.json (frozen forensic record of
+   code the repair then changed). 8 statements enumerated between the R3-2o `return` and the end of
+   main(). Categories: (i) x3 = leg A generation, leg B generation, the r3_baseline_meta.json write;
+   (iii) x1 = the LEG value guard; (iv) x3 = local bindings + the final print. (ii) = NONE.
+   FLAG (iii): the LEG guard was skipped on the screen path - screen rows were emitted without a
+     config invariant the baseline rows were held to. It CANNOT have changed the screen's content
+     (the screen block never reads LEG), so the 30/30 identity is not, on this count, comparing
+     unequally-validated artifacts. Repaired: the guard is hoisted above every branch.
+   FLAG (i): r3_baseline_meta.json was skipped, so the screen run recorded no run config at all -
+     which is why verify_screen fell back to decode_source='kernel_constants'.
+   CORRECTION TO THE UNIT PREMISE: _dump_pip_freeze() was NOT skipped. The screen block called it
+     immediately before its return, so /kaggle/working/pip_freeze.txt WAS written by the R3-2p
+     session; it was never copied back. That is an operator copy-back gap, not an early-return skip.
+2) IMPORT SIDE-EFFECT CHECK. The ingest imported sft.kaggle.kernel_r3_baseline (LEG_A_SPLITS) and
+   sft.kaggle.kernel_r3 (R3_ARM_LOAD_CONFIG, GEN_MAX_NEW_TOKENS, R3_EVAL_DECODE). The two
+   KERNEL_IDENTITY prints were NOT the only import-time effects - FLAGGED, all found in both
+   kernels: (1) a module-level `_bootstrap_payload()` CALL that globs /kaggle/input and mutates
+   sys.path; (2) `os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")`,
+   which MUTATES the process environment on import; (3) env reads that alter module behaviour -
+   SMOKE, LEG, SCREEN_N (baseline) and SMOKE, SHARD (candidates); (4) the identity prints. No
+   module-level statement opens, writes or deletes a file. Repair: both prints moved under a
+   top-level `if __name__ == "__main__":` (same position, so the R3-2f "identity first" invariant
+   holds on a real run) and the ingest now imports NOTHING from sft/kaggle/ - the constants moved to
+   the new sft/r3_config.py, which both kernels re-export, so R3_ARM_LOAD_CONFIG is still ONE dict
+   (D56). Ingest semantics unchanged (its 30 tests are untouched and still pass).
+3) AUDIT -> sft/eval/r3_screen_audit.py, sft/runs/r3_baseline/screen_audit.json. OVERALL PENDING_RERUN.
+   a. COPY CHECK = SCHEMA_INSUFFICIENT. completion identical 30/30; FULL RAW LINE identical 30/30;
+      both schemas = {completion, id, leg, load_config, split}; no per-run field on either side, so
+      no key can separate a rerun from a copy. Not softened into a pass.
+   b. SUBSET CHECK = PASS. set AND emission order equal the pre-registered head-30 of the public
+      split (Prob001_zero ..), 30/30. SPEC DEVIATION RECORDED: step 3b asked to recompute the ids
+      from "the FROZEN selector in r3_p1_protocol.py" and to hard-fail a head-30 slice.
+      r3_p1_protocol.py freezes the CLASSIFIER and SCREEN_N=30 only - it has no id-selection rule -
+      and the rule that IS pre-registered (R3-2o kernel block, D59, STATE HUMAN ACTION) is exactly
+      the head-N slice. Failing it would fail a correctly-specified screen, so the check compares
+      against the pre-registered rule and records both lists.
+   c. GRADE CROSS-CHECK = PASS. screen 19/30 vs leg A 19/30 on the same ids; disagreeing ids [].
+   d. PROVENANCE = MISSING_PROVENANCE (expected, correct). screen_env.json absent; NOT created, and
+      no version transcribed from the Leg A run, the host or the lockfile.
+4) KERNEL HARDENING (next push, not retroactive). LEG guard hoisted above SMOKE/SCREEN; the screen
+   path prints `[screen_env] {...}` AND writes /kaggle/working/r3_screen_env.json (11 keys: torch,
+   transformers, accelerate, bitsandbytes, tokenizers, cuda, model_revision, kaggle_kernel_slug,
+   run_started_utc, screen_n, kernel_script - plus run_id tying the block to the rows); partial
+   provenance raises SCREEN PROVENANCE UNRESOLVED instead of emitting a hole; every row emitted by
+   _run_leg carries run_id/run_started_utc/kernel_script; _dump_pip_freeze() still runs; the screen
+   path calls assert_arm_load_config(LAST_LOAD['load_config']). torch_dtype -> dtype migrated in
+   kernel_r3._load_base. DEVIATION RECORDED: the `return` at the end of the screen block is KEPT (now
+   after the hardened tail). Deleting it literally would fall through into leg A + leg B and
+   generate 352 rows into the baseline artifact - the opposite of the instruction's intent. Nothing
+   of category (ii)/(iii) and no provenance write is skipped now; a test pins that.
+5) TESTS -> tests/test_r3_screen_audit.py, 34 new (the R3-2p 30 untouched). Consumer boundary
+   hard-fails while PENDING_RERUN; COPY_SUSPECTED / SCHEMA_INSUFFICIENT / INDEPENDENT fixtures;
+   wrong-30-ids and right-ids-wrong-order both hard-fail; absent screen_env.json -> MISSING_PROVENANCE
+   with nothing auto-created; mocked-session kernel emits all 11 keys and 3 row stamps (no GPU);
+   dtype migration preserves NF4/double_quant=False (AST-checked kwarg + 4 drift cases);
+   screen_audit.json byte-for-byte idempotent; a repo scan proves no other module reads
+   protocol_selected.json directly. 3 pre-existing AST tests updated for the __main__ guard
+   (test_kernel_identity, test_kernel_importable, test_r3_baseline) - the invariant is preserved,
+   not weakened. sft/kaggle/payload_manifest.json re-frozen (18 files; sft/r3_config.py added).
+6) FREEZE (sha256):
+   377acbf5ecf2f7963b3564ad472a61b7fea5d00b6a8b410fabaa89f2ff65904c  sft/data/r3_screen_preds.jsonl
+   88dac49d67e74269f2fd96318262386d64dd2ad27bff94a15d22dde74415e4e7  sft/runs/r3_baseline/grade_screen_4bit.json
+   2557cb73ed03e5f2dfc04a97d6e4a3b9af5152cea9c326f61ad829ea0e5dea2a  sft/runs/r3_baseline/screen_identity.json
+   a9340eeaf53d1724a8280f0709efc4d5c8e1216d5204e1fbafa06c658280c6eb  sft/runs/r3_baseline/protocol_selected.json
+   664fe3c783856030269c0790c0bc2363ffdf67bfcabf9e5612126927f366d0d8  sft/runs/r3_baseline/screen_audit.json
+   ff7ef596a3c36d26c9d9c31ca3574466d64b0ef0922c7e9f82e9a9837b313727  sft/runs/r3_baseline/screen_skiplist.json
+Commands + results:
+  uv run --frozen python sft/eval/r3_screen_audit.py --audit  -> PENDING_RERUN (a SCHEMA_INSUFFICIENT,
+    b PASS, c PASS 19/30 vs 19/30, d MISSING_PROVENANCE)
+  uv run --frozen python sft/kaggle/payload.py freeze         -> froze 18 files
+  uv run --frozen pytest tests/test_r3_screen_audit.py -q     -> 34 passed
+  uv run --frozen pytest -q                                   -> 385 passed / 770 skipped, 12 failed
+    (ALL 12 are tests/test_push_guard.py - environmental, unchanged since R3-2o: with WSL's
+     C:\Windows\system32\bash.EXE first on PATH the suite cannot start build_and_push.sh at all
+     ["No such file or directory"]. Green with Git Bash first on PATH. Not a code regression.)
+  bash scripts/unit_gate.sh                                   -> tests/test_r3_screen_ingest.py +
+    tests/test_r3_screen_audit.py in rtlforge-verifier:r0, --network=none
+Immutability (DoD): sha256 UNCHANGED for bake/runs/qwen2.5-coder-7b/generations.jsonl (30d14f47..),
+sft/data/r3_baseline_preds.jsonl 352 rows (6a2d58a1..), sft/runs/r3_baseline/grade_base_4bit.json
+(9c3988bb..). No preds/candidates created by this unit. DECISIONS D61.
+NEXT: the operator reruns the 30-row screen under the HARDENED kernel (STATE HUMAN ACTION) and copies
+back BOTH r3_screen_preds.jsonl and r3_screen_env.json. Only an INDEPENDENT_PROVENANCED audit can
+release protocol_selected.json to a consumer.

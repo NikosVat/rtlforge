@@ -15,6 +15,7 @@ from sft.eval import grade_r2f as G
 from sft.eval import r2f_recompare as RC
 from sft.kaggle import kernel_r3 as K
 from sft.kaggle import kernel_r3_baseline as B
+from tests.test_kernel_importable import identity_print_indices
 
 KAGGLE = Path(__file__).resolve().parent.parent / "sft" / "kaggle"
 
@@ -44,14 +45,13 @@ def test_identity_sentinel_is_distinct_and_first():
     assert B.KERNEL_UNIT == "R3-2d"
     assert B.KERNEL_IDENTITY == "[kernel] unit=R3-2d script=kernel_r3_baseline.py"
     assert B.KERNEL_UNIT != K.KERNEL_UNIT          # never confusable with the candidate kernel
-    # R3-2f: the identity now prints at MODULE level (ahead of the bootstrap and every sft import)
-    # so an IMPORT-time crash still names the kernel. Full ordering is asserted by AST in
-    # tests/test_kernel_importable.py; here just pin that it is a module-level statement.
+    # R3-2f: the identity prints ahead of the bootstrap and every sft import, so an IMPORT-time
+    # crash still names the kernel. R3-2q-a put it behind a top-level `if __name__ == "__main__":`
+    # (importing the kernel must be silent) at the SAME place in the file, so the run-time ordering
+    # is unchanged. Full ordering is asserted by AST in tests/test_kernel_importable.py; here just
+    # pin that it happens at the top of the module body.
     tree = ast.parse((KAGGLE / "kernel_r3_baseline.py").read_text(encoding="utf-8"))
-    assert any(isinstance(n, ast.Expr) and isinstance(n.value, ast.Call)
-               and getattr(n.value.func, "id", "") == "print"
-               and any(getattr(a, "id", "") == "KERNEL_IDENTITY" for a in n.value.args)
-               for n in tree.body), "identity sentinel must print at module level"
+    assert identity_print_indices(tree), "identity sentinel must print at the top of the module"
 
 
 # --- R3-2f STEP 3: a SMOKE probe can never be mistaken for the measurement ----

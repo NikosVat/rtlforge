@@ -1,0 +1,100 @@
+{
+  "unit": "R3-2q-a",
+  "what": "Blast radius of the SCREEN_N>0 EARLY RETURN added to sft/kaggle/kernel_r3_baseline.py in R3-2o. FROZEN FORENSIC RECORD of the code AS IT RAN for the R3-2p screen: R3-2q-a step 4 removed the skips, so this enumeration describes code that no longer exists and must NOT be regenerated.",
+  "early_return": {
+    "file": "sft/kaggle/kernel_r3_baseline.py",
+    "location": "main(), `if SCREEN_N:` block, `return` as the last statement of the block (pre-repair line 302)",
+    "reached_before_return_on_the_screen_path": [
+      "_preflight(pinned_manifest_sha=...) — hash-pinned payload check",
+      "_hw_check()",
+      "_pip_install_lock(DATASET)",
+      "assert torch.cuda.is_available()",
+      "os.makedirs(WORKING)",
+      "SCREEN_OUT_NAME pre-existence refusal (replicate-in-same-session guard)",
+      "_run_leg(LEG_A, ..., limit=SCREEN_N) — generation + per-row emission",
+      "_dump_pip_freeze() — WAS called on the screen path (see statement 7)"
+    ]
+  },
+  "skipped_statements": [
+    {
+      "n": 1,
+      "statement": "if LEG not in (None, 'A', 'B'): raise SystemExit(f'bad LEG={LEG!r}: expected A, B, or unset (both)')",
+      "category": "iii",
+      "category_label": "asserts a config invariant",
+      "flag": true,
+      "effect": "The LEG env var is validated for the baseline path and NOT for the screen path. A mis-set LEG (e.g. LEG=A4) aborts a baseline run and is silently ignored on a screen run.",
+      "can_alter_screen_rows": false,
+      "why": "The screen block never reads LEG; it pins LEG_A explicitly. So the invariant's ABSENCE cannot change which model, config, split or tasks the screen used. It is an unequal-validation finding, not a content finding.",
+      "repaired_by": "R3-2q-a hoisted this guard above the SMOKE/SCREEN branches so every path is checked."
+    },
+    {
+      "n": 2,
+      "statement": "out_path = f'{WORKING}/{OUT_NAME}'",
+      "category": "iv",
+      "category_label": "cosmetic / local binding",
+      "flag": false,
+      "effect": "Binds the BASELINE artifact path. The screen writes SCREEN_OUT_NAME and must never touch OUT_NAME."
+    },
+    {
+      "n": 3,
+      "statement": "a = b = None",
+      "category": "iv",
+      "category_label": "cosmetic / local binding",
+      "flag": false,
+      "effect": "Row-count accumulators for the meta record."
+    },
+    {
+      "n": 4,
+      "statement": "if LEG in (None, 'A'): a = _run_leg(LEG_A, DATASET, out_path, LEG_A_SPLITS, budget_total=197)  + its [leg A] print",
+      "category": "i",
+      "category_label": "writes an artifact",
+      "flag": false,
+      "effect": "Generates the 197-row Leg A baseline into r3_baseline_preds.jsonl. CORRECTLY skipped: a screen is not the measurement, and running it would overwrite/extend the immutable referent artifact."
+    },
+    {
+      "n": 5,
+      "statement": "if LEG in (None, 'B'): b = _run_leg(LEG_B, DATASET, out_path, LEG_B_SPLITS, budget_total=155)  + its [leg B] print",
+      "category": "i",
+      "category_label": "writes an artifact",
+      "flag": false,
+      "effect": "Generates the 155-row fp16 Leg B. CORRECTLY skipped for the same reason."
+    },
+    {
+      "n": 6,
+      "statement": "pathlib.Path(f'{WORKING}/{META_NAME}').write_text(json.dumps({unit, script, base_model, eval_decode, legs, leg_filter, n_rows, no_training, adapter, note}))",
+      "category": "i",
+      "category_label": "writes an artifact",
+      "flag": true,
+      "effect": "r3_baseline_meta.json is the ONLY run-config sidecar this kernel writes. Skipping it left the screen with NO meta of any kind — which is why r3_screen_ingest.verify_screen fell back to decode_source='kernel_constants' (it infers the decode from the committed constants instead of reading what the run recorded).",
+      "can_alter_screen_rows": false,
+      "why": "It writes a sidecar; it neither stamps nor validates rows. It is a PROVENANCE loss, not a validation asymmetry.",
+      "repaired_by": "R3-2q-a writes r3_screen_env.json (11 keys) on the screen path and stamps run_id / run_started_utc / kernel_script onto every emitted row."
+    },
+    {
+      "n": 7,
+      "statement": "_dump_pip_freeze()",
+      "category": "i",
+      "category_label": "writes an artifact",
+      "flag": false,
+      "effect": "NOT SKIPPED. The screen block called _dump_pip_freeze() itself, immediately before its return, so /kaggle/working/pip_freeze.txt WAS written by the R3-2p screen session. It was never copied back, so the repo holds no copy — but that is an operator copy-back gap, not an early-return skip. Recorded because the unit spec assumed otherwise."
+    },
+    {
+      "n": 8,
+      "statement": "print(f'R3-2d kernel done: {OUT_NAME} (leg A {a} rows, leg B {b} rows), no training')",
+      "category": "iv",
+      "category_label": "cosmetic",
+      "flag": false,
+      "effect": "Final baseline summary line."
+    }
+  ],
+  "verdict": {
+    "category_ii_row_stamping_or_validation_skipped": "NONE",
+    "category_iii_config_invariants_skipped": ["LEG value guard (statement 1)"],
+    "flags": [
+      "FLAG (iii): the LEG value guard was skipped on the screen path — the screen rows were emitted without a config invariant the baseline rows were held to. It CANNOT have changed the screen's content (the screen block never reads LEG), so the 30/30 identity is not, on this count, comparing unequally-validated artifacts.",
+      "FLAG (i): r3_baseline_meta.json was skipped, leaving the screen run with no recorded run config at all — the provenance hole this unit exists to close."
+    ],
+    "row_emission_path": "IDENTICAL. All row construction, load-config derivation and per-row flush happen inside _run_leg, which the screen path calls with the same LEG_A dict. No row-level stamping or validation statement lives between the early return and the end of main(), so screen rows and Leg-A rows were built by the same code under the same load config.",
+    "so_the_30_of_30_identity": "is NOT invalidated by unequal row validation. It remains uncertifiable for the OTHER reason: the rows carry no field capable of distinguishing two executions (see screen_audit.json copy_check -> SCHEMA_INSUFFICIENT) and no provenance block was recorded."
+  }
+}

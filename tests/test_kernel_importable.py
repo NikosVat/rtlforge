@@ -104,16 +104,33 @@ def test_running_without_the_repo_does_not_die_on_missing_sft(name, tmp_path):
 # tests/test_bootstrap_resolution.py (R3-2h), parametrized over every entrypoint.
 
 
+def _is_main_guard(node) -> bool:
+    """`if __name__ == "__main__":` — the guard R3-2q-a put the identity print behind so that
+    IMPORTING a kernel is silent while RUNNING one still announces itself first."""
+    t = getattr(node, "test", None)
+    return (isinstance(node, ast.If) and isinstance(t, ast.Compare)
+            and isinstance(t.left, ast.Name) and t.left.id == "__name__"
+            and any(isinstance(c, ast.Constant) and c.value == "__main__" for c in t.comparators))
+
+
+def identity_print_indices(tree) -> list[int]:
+    """Body indices of `print(KERNEL_IDENTITY)` — at top level, or inside a top-level __main__
+    guard (the guard's own index counts: that is where it executes in the file's order)."""
+    def _prints(stmt):
+        return (isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Call)
+                and isinstance(stmt.value.func, ast.Name) and stmt.value.func.id == "print"
+                and any(isinstance(a, ast.Name) and a.id == "KERNEL_IDENTITY"
+                        for a in stmt.value.args))
+    return [i for i, n in enumerate(tree.body)
+            if _prints(n) or (_is_main_guard(n) and any(_prints(s) for s in n.body))]
+
+
 @pytest.mark.parametrize("name", ["kernel_r3.py", "kernel_r3_baseline.py"])
 def test_identity_is_printed_before_the_bootstrap_and_any_sft_import(name):
     """An import-time crash must still name the kernel that crashed (STEP 2)."""
     tree = ast.parse((KAGGLE / name).read_text(encoding="utf-8"))
-    printed = [i for i, n in enumerate(tree.body)
-               if isinstance(n, ast.Expr) and isinstance(n.value, ast.Call)
-               and isinstance(n.value.func, ast.Name) and n.value.func.id == "print"
-               and any(isinstance(a, ast.Name) and a.id == "KERNEL_IDENTITY"
-                       for a in n.value.args)]
-    assert printed, f"{name} never prints KERNEL_IDENTITY at module level"
+    printed = identity_print_indices(tree)
+    assert printed, f"{name} never prints KERNEL_IDENTITY before the bootstrap"
     boot = _bootstrap_index(tree)
     first_sft = min((i for i, _ in _module_level_sft_imports(tree)), default=len(tree.body))
     assert printed[0] < boot < first_sft, (

@@ -1,0 +1,28 @@
+{
+  "blocker_state": "CLOSED",
+  "decision": "D59",
+  "fp16_status": "ADVISORY-ONLY (R1c 0.381, Leg B 0.323 never enter P1-P4)",
+  "grade_cross_check": {
+    "grader_deterministic": true,
+    "identical_tasks_checked": 30,
+    "violations": []
+  },
+  "identical_count": 30,
+  "label": "DETERMINISTIC_4BIT",
+  "n_screen": 30,
+  "next": "R3-2 candidate generation resumes",
+  "protocol": {
+    "cost": "R3 T4 budget unchanged (1x).",
+    "discordant_pair": "a task is a discordant pair iff arm != referent on the single run.",
+    "fp16_status": "R1c 0.381 and Leg B 0.323 are ADVISORY-ONLY; they never enter P1-P4.",
+    "k_replicates": 1,
+    "mcnemar": "P1 McNemar stands EXACTLY as pre-registered, over the single-run per-task outcomes.",
+    "open_blocker": "CLOSES",
+    "protocol": "(a) SINGLE-RUN-VALID",
+    "referent": "base@4bit public pass@1 = 0.297 (46/155) is EXACT and FINAL (held 0.500 6/12, probe 0.267 8/30).",
+    "threshold": "THRESHOLD UNCHANGED: P1 McNemar exact two-sided p<0.05 (and P2 breaks<=2, P3 held drop<=1, P4 delta>=+0.20 UNCHANGED). Only the unit of observation is at issue.",
+    "unit_of_observation": "ONE run per config; a per-task pass is that run's verdict. The 4-bit arm-vs-referent comparison is bit-stable, so one run is a sufficient statistic."
+  },
+  "referent_form": "base@4bit 0.297 EXACT & FINAL",
+  "thresholds_unchanged": "THRESHOLDS UNCHANGED: P1 p<0.05, P2 breaks<=2, P3 held drop<=1, P4 delta>=+0.20"
+}
