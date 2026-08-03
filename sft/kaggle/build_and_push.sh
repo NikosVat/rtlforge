@@ -63,6 +63,13 @@ CODE_FILE="$KERNEL"
 [ -f "$KDIR/$CODE_FILE" ] || { echo "KERNEL=$CODE_FILE not found in $KDIR" >&2; exit 2; }
 rm -rf "$STAGE"; mkdir -p "$STAGE"
 cp "$KDIR/$CODE_FILE" "$STAGE/$CODE_FILE"
+# R3-2q-b: normalize to LF HERE, before any marker is counted, rewritten or read back. On Windows the
+# checked-out working copy is CRLF, so a `# MARKER$` regex matches nothing under GNU grep (the CR sits
+# between the marker and end-of-line) while MSYS grep tolerates it — i.e. the marker assertions would
+# pass on the host and fail in the hermetic container, or worse, silently no-op somewhere else. The
+# artifact was already normalized at the END of staging (D49); doing it FIRST makes every rewrite and
+# every readback in between line-ending-independent.
+python -c "import sys;p=sys.argv[1];b=open(p,'rb').read();open(p,'wb').write(b.replace(b'\r\n',b'\n').replace(b'\r',b'\n'))" "$STAGE/$CODE_FILE"
 
 # --- STEP 3: metadata is DERIVED from the staged kernel, never inherited ---------------------
 # id/title carry the staged kernel's OWN unit tag, so a baseline push can no longer land on the
@@ -115,7 +122,9 @@ PY
 # must appear EXACTLY once before the rewrite, and the rewritten line must read back VERBATIM after.
 assert_one_marker() {   # assert_one_marker <MARKER>
   local n
-  n="$(grep -cE "# $1\$" "$STAGE/$CODE_FILE" || true)"
+  # [[:space:]]*$ tolerates a stray CR even though the staged file is normalized above — this guard
+  # must never be the thing that silently stops matching.
+  n="$(grep -cE "# $1[[:space:]]*\$" "$STAGE/$CODE_FILE" || true)"
   [ "$n" = "1" ] || {
     echo "[stage] $1: expected EXACTLY 1 marker line in $CODE_FILE, found $n — refusing to push a" \
          "kernel whose run mode cannot be pinned (0 = the rewrite would be a silent no-op;" \

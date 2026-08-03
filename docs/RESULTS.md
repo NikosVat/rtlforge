@@ -2166,3 +2166,18 @@ Immutability (DoD): sha256 UNCHANGED for all three registry entries (30d14f47..,
 NEXT: the operator re-pushes WITH SCREEN_N=30, confirms `[push] MODE: SCREEN_N=30 -> DETERMINISM
 SCREEN` before the upload and `[mode] ... path=screen` as line 1 of the run page, then copies back
 r3_screen_preds.jsonl + r3_screen_env.json. The audit's OVERALL remains the only gate.
+
+### R3-2q-b ADDENDUM — the gate caught a CR that the host could not
+The first `bash scripts/unit_gate.sh` run of this unit went RED (11 push-guard failures) while the
+host was GREEN. Cause: the Windows working copy is CRLF, so `SMOKE = False   # SMOKE_FLAG_LINE\r`
+does not match `grep -E "# SMOKE_FLAG_LINE$"` under GNU grep — MSYS grep on the host tolerates the
+CR, GNU grep in the hermetic container does not. R3-2q-b's own new `assert_one_marker` was therefore
+host-green / container-red: exactly the split-behaviour class this unit exists to remove, found by
+the gate one commit after being introduced.
+FIX (at the source, not at the assertion): build_and_push.sh now normalizes the STAGED kernel to LF
+immediately after `cp`, BEFORE any marker is counted, rewritten or read back — the artifact was
+already normalized at the END of staging (D49); doing it FIRST makes every rewrite and readback in
+between line-ending-independent. The count pattern additionally tolerates a stray CR
+(`# MARKER[[:space:]]*$`) so this guard can never be the thing that silently stops matching.
+  bash scripts/unit_gate.sh    -> 84 passed, 1 skipped (exit 0)
+  uv run --frozen pytest -q    -> 406 passed / 770 skipped, 0 failed
