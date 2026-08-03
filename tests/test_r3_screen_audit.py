@@ -325,6 +325,64 @@ def test_the_screen_path_no_longer_skips_the_leg_guard_or_provenance():
         assert token in screen_block, f"screen path no longer runs {token}"
 
 
+def test_screen_path_provenance_and_pip_freeze_happen_BEFORE_the_return():
+    """R3-2q-b: presence is not enough — ORDER is the property. The R3-2q-a return is kept (deleting
+    it would fall through into legs A+B), so everything that makes a screen certifiable must sit
+    ahead of it: the rows, the load-config assertion, the 11-key block, both provenance channels and
+    _dump_pip_freeze()."""
+    src = (KAGGLE / "kernel_r3_baseline.py").read_text(encoding="utf-8")
+    block = src.split("def main()", 1)[1].split("if SCREEN_N:", 1)[1].split("out_path =", 1)[0]
+    order = [block.index(t) for t in (
+        "_run_leg(",                 # rows written (each stamped run_id/started/kernel_script)
+        "assert_arm_load_config(",   # the load actually performed is still the arm's
+        "_screen_env(",              # 11 keys resolved, or a loud abort
+        "[screen_env] ",             # channel 1: stdout
+        "SCREEN_ENV_NAME",           # channel 2: the file
+        "_dump_pip_freeze()",        # the full lock, as the baseline path gets
+        "\n        return",          # ... and only then the return
+    )]
+    assert order == sorted(order), f"screen-path statements are out of order: {order}"
+
+
+def test_mode_banner_is_the_first_stdout_line_and_names_the_path():
+    """R3-2q-b: run 2 executed the baseline path and the run page never said so in one line."""
+    tree = ast.parse((KAGGLE / "kernel_r3_baseline.py").read_text(encoding="utf-8"))
+    guard = next(n for n in tree.body
+                 if isinstance(n, ast.If) and isinstance(n.test, ast.Compare)
+                 and getattr(n.test.left, "id", "") == "__name__")
+    printed = [a.id for s in guard.body if isinstance(s, ast.Expr)
+               and isinstance(s.value, ast.Call) and getattr(s.value.func, "id", "") == "print"
+               for a in s.value.args if isinstance(a, ast.Name)]
+    assert printed[:2] == ["MODE_BANNER", "KERNEL_IDENTITY"], printed
+    assert B.MODE_BANNER.startswith(
+        f"[mode] SCREEN_N={B.SCREEN_N} path={B.RUN_PATH} kernel_script=kernel_r3_baseline.py "
+        f"run_id={B.RUN_ID}")
+    assert B.RUN_PATH == "baseline"                      # SCREEN_N=0 in the committed repo copy
+    assert B._run_stamp()["run_id"] == B.RUN_ID          # banner and rows name ONE run
+
+
+def test_the_row_writer_refuses_the_baseline_artifact_on_a_screen_run(tmp_path, monkeypatch):
+    """Structural, not control-flow: _run_leg itself refuses, so a future reordering of main()
+    cannot let a screen append 30 rows to the frozen Leg A referent."""
+    monkeypatch.setattr(B, "SCREEN_N", 30)
+    (tmp_path / "public.jsonl").write_text(
+        json.dumps({"id": "p0", "prompt": "t0"}) + "\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match=f"REFUSING to write {B.OUT_NAME}"):
+        B._run_leg(B.LEG_A, str(tmp_path), str(tmp_path / B.OUT_NAME),
+                   (("public.jsonl", "public"),), limit=1, budget_total=1)
+
+
+def test_wiring_trace_records_that_the_matcher_did_not_break():
+    """The forensic finding this unit turns on — pinned so a future summary cannot soften it."""
+    rep = json.loads((ROOT / "sft/runs/r3_baseline/screen_wiring_trace.json")
+                     .read_text(encoding="utf-8"))
+    assert rep["decisive_evidence"]["staged_lines"]["38"] == "SCREEN_N = 0   # SCREEN_N_LINE"
+    assert rep["root_cause"]["verdict"].startswith("THE MATCHER DID NOT BREAK")
+    assert rep["containment"]["run_2_ingested"] is False
+    assert rep["containment"]["r3_baseline_preds_352_sha256"] == \
+        P.IMMUTABLE_SHAS["r3_baseline_preds_352"]
+
+
 def test_skiplist_records_no_row_stamping_or_validation_skip():
     rep = json.loads(A.SKIPLIST.read_text(encoding="utf-8"))
     assert rep["verdict"]["category_ii_row_stamping_or_validation_skipped"] == "NONE"

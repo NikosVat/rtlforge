@@ -55,12 +55,32 @@ KERNEL_IDENTITY = f"[kernel] unit={KERNEL_UNIT} script=kernel_r3_baseline.py"
 # same rule so a run can NAME the Kaggle page it ran on without a push-time rewrite (R3-2q-a).
 KERNEL_SLUG = re.sub(r"[^a-z0-9]+", "-",
                      f"rtlforge-{KERNEL_UNIT}-{KERNEL_SCRIPT[len('kernel_'):-3]}".lower()).strip("-")
-# FIRST EXECUTABLE STATEMENT — ahead of the bootstrap and every sft import, so even an import-time
+# ---- RUN MODE, RESOLVED (R3-2q-b) -------------------------------------------------------------
+# Hoisted above the bootstrap so the MODE BANNER can be the very first line on the run page. R3-2q-b
+# root cause: run 2 was pushed with SCREEN_N baked to 0 and ran the 352-row BASELINE path. Nothing
+# was wrong with the wiring — but nothing in the log said, in one readable line, which path was
+# about to execute. Now the first thing the page shows is the answer.
+SMOKE = os.environ.get("SMOKE", "1" if SMOKE else "0") not in ("", "0", "false", "False")
+SCREEN_N = int(os.environ.get("SCREEN_N", "") or SCREEN_N)
+# ONE run identity per session: the banner's run_id is the SAME uuid stamped onto every emitted row,
+# so a log line and a copied-back artifact can be matched to each other (R3-2q-a made the rows
+# provable; this makes the RUN they came from nameable).
+RUN_ID = str(uuid.uuid4())
+RUN_STARTED_UTC = (datetime.datetime.now(datetime.timezone.utc)
+                   .replace(microsecond=0).isoformat().replace("+00:00", "Z"))
+# `smoke` is NAMED rather than folded into `baseline`: it writes SMOKE_OUT_NAME, not OUT_NAME, and
+# calling it "baseline" on the run page is exactly the confusion the banner exists to remove.
+RUN_PATH = "smoke" if SMOKE else ("screen" if SCREEN_N else "baseline")
+MODE_BANNER = (f"[mode] SCREEN_N={SCREEN_N} path={RUN_PATH} kernel_script={KERNEL_SCRIPT} "
+               f"run_id={RUN_ID}")
+
+# FIRST EXECUTABLE STATEMENTS — ahead of the bootstrap and every sft import, so even an import-time
 # crash is attributable to a NAMED kernel (R3-2f: the R3-2d session died on `ModuleNotFoundError:
 # No module named 'sft'` with nothing in the log identifying which kernel had died). R3-2q-a added
 # the __main__ guard so IMPORTING the kernel is silent (an offline verifier that imported it printed
 # a spurious second banner); the guard sits here, so on a real run nothing changed.
 if __name__ == "__main__":
+    print(MODE_BANNER, flush=True)
     print(KERNEL_IDENTITY, flush=True)
 
 # ---- BOOTSTRAP: put the payload on sys.path BEFORE any sft.* import (R3-2f) ------------------
@@ -132,7 +152,7 @@ from sft.r3_config import (  # noqa: E402  — THE single source (R3-2q-a); re-e
 )
 
 os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
-SMOKE = os.environ.get("SMOKE", "1" if SMOKE else "0") not in ("", "0", "false", "False")
+# SMOKE and SCREEN_N are resolved ABOVE, next to the mode banner (R3-2q-b).
 # LEG=A|B runs ONE leg against a pre-existing artifact (resume: _done_keys skips what is on disk);
 # unset runs both. A Leg-B-only rerun after leg A landed costs ~155 completions, not 352 (R3-2j).
 LEG = (os.environ.get("LEG", "") or "").strip().upper() or None
@@ -143,7 +163,7 @@ LEG = (os.environ.get("LEG", "") or "").strip().upper() or None
 # Kaggle session (fresh /kaggle/working); a second screen in the SAME session is refused below,
 # because _done_keys would skip every row and hand back the FIRST run's file unchanged — which
 # would read as a perfect 30/30 identity and select the wrong protocol.
-SCREEN_N = int(os.environ.get("SCREEN_N", "") or SCREEN_N)
+# (the SCREEN_N env override itself is applied above, with the mode banner — R3-2q-b)
 # After a leg frees its model, this much still-allocated VRAM (GiB) means the next leg's load may
 # OOM — logged as a WARNING, not a hard fail (the eventual OOM message is more useful than a retry).
 VRAM_CLEAR_GIB = 2.0
@@ -189,13 +209,11 @@ SCREEN_ENV_NAME = "r3_screen_env.json"
 
 
 def _run_stamp() -> dict:
-    """This session's identity: uuid4 + ISO-8601 UTC start + the script. Created once, lazily."""
+    """This session's identity — the SAME run_id the mode banner printed (R3-2q-b), so the log line
+    on the Kaggle page and the copied-back rows name one run."""
     if not RUN_STAMP:
-        RUN_STAMP.update(
-            run_id=str(uuid.uuid4()),
-            run_started_utc=datetime.datetime.now(datetime.timezone.utc)
-                                    .replace(microsecond=0).isoformat().replace("+00:00", "Z"),
-            kernel_script=KERNEL_SCRIPT)
+        RUN_STAMP.update(run_id=RUN_ID, run_started_utc=RUN_STARTED_UTC,
+                         kernel_script=KERNEL_SCRIPT)
     return RUN_STAMP
 
 
@@ -267,6 +285,15 @@ def _greedy(model, tok, prompt):
 def _run_leg(leg, dataset, out_path, splits, *, limit=None, budget_total=None, smoke=False):
     """Generate one leg's completions, appending+flushing each row. Returns rows produced.
     `smoke` tags every row so a probe can never be graded as a measurement (R3-2f)."""
+    # STRUCTURAL GUARD (R3-2q-b) — the WRITER refuses, not just the control flow above it. A screen
+    # run that reached OUT_NAME would append 30 rows to the FROZEN Leg A referent artifact; that is
+    # the worst failure available here, so it is made impossible at the only place rows are written
+    # rather than left to an `if SCREEN_N: ... return` further up that a future edit could reorder.
+    if SCREEN_N and os.path.basename(out_path) == OUT_NAME:
+        raise SystemExit(
+            f"REFUSING to write {OUT_NAME} on a SCREEN run (SCREEN_N={SCREEN_N}). The screen writes "
+            f"{SCREEN_OUT_NAME}; {OUT_NAME} is the frozen Leg A referent and a screen must never "
+            "touch it.")
     model, tok, load_cfg = _load_base(leg["load_config"])   # load_cfg = derived from the model
     # Capture what the model reported + the revision it resolved to, for the provenance block.
     # _commit_hash is transformers' record of the snapshot actually loaded; None here is not padded
@@ -335,7 +362,7 @@ def _run_leg(leg, dataset, out_path, splits, *, limit=None, budget_total=None, s
 
 
 def main():
-    print(f"[mode] SMOKE={SMOKE} SCREEN_N={SCREEN_N}", flush=True)   # identity printed at module top
+    print(MODE_BANNER, flush=True)   # re-stated here; also the FIRST line of the run (module top)
     # SMOKE returns before the screen would run, so the pair would silently hand back a 2-row smoke
     # probe labelled as a 30-row screen. Refuse it instead (same dialect as --dry-run + PUSH=1).
     if SMOKE and SCREEN_N:

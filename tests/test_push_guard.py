@@ -25,8 +25,40 @@ SCRIPT = ROOT / "sft" / "kaggle" / "build_and_push.sh"
 KDIR = ROOT / "sft" / "kaggle"
 SENTINEL = "__USE_build_and_push.sh__"
 
-BASH = shutil.which("bash")
-pytestmark = pytest.mark.skipif(BASH is None, reason="the script under test is bash")
+def _resolve_bash():
+    """Locate a bash that can RUN a Windows-path script — explicitly, never by PATH order.
+
+    R3-2q-b: `shutil.which("bash")` on Windows normally resolves C:\\Windows\\System32\\bash.EXE,
+    the WSL launcher. WSL cannot see `C:/Users/.../build_and_push.sh` as a path, so all 12 tests in
+    this file died with `/bin/bash: ...: No such file or directory` — a cannot-START failure that
+    read as 12 red tests and buried real regressions in noise for three units. The fix is not PATH
+    order: name the interpreter (GIT_BASH), probe the known install locations, and FUNCTION-TEST
+    each candidate against this very script before trusting it. If none can run it, SKIP with a
+    reason that says what to install — never fail-by-cannot-start."""
+    seen, candidates = set(), []
+    for c in (os.environ.get("GIT_BASH"),
+              r"C:\Program Files\Git\bin\bash.exe",
+              r"C:\Program Files (x86)\Git\bin\bash.exe",
+              os.path.expandvars(r"%LOCALAPPDATA%\Programs\Git\bin\bash.exe"),
+              shutil.which("bash")):
+        if c and c not in seen and os.path.isfile(c):
+            seen.add(c)
+            candidates.append(c)
+    for c in candidates:
+        try:                    # the decisive probe: can THIS bash stat the script under test?
+            p = subprocess.run([c, "-c", f'test -f "{SCRIPT.as_posix()}"'],
+                               capture_output=True, timeout=30)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if p.returncode == 0:
+            return c
+    return None
+
+
+BASH = _resolve_bash()
+pytestmark = pytest.mark.skipif(BASH is None, reason=(
+    "no bash can execute a Windows-path script: set GIT_BASH=<path to Git bash.exe> or install "
+    "Git for Windows (WSL's C:\\Windows\\System32\\bash.EXE cannot, and is what PATH usually finds)"))
 
 FAKE_KAGGLE = r'''#!/bin/sh
 # Fake `kaggle` CLI (R3-2g tests). Records what it was asked to do, then behaves like the real
@@ -273,3 +305,82 @@ def test_dry_run_with_push1_is_refused(tmp_path):
         cwd=ROOT, env={**os.environ, "PUSH": "1"}, capture_output=True, text=True, timeout=120)
     assert proc.returncode != 0
     assert "contradictory" in proc.stdout + proc.stderr
+
+
+# --- (e) R3-2q-b: the mode a push will run is COUNTED, READ BACK and STATED --------------------
+# Root cause of run 2 (sft/runs/r3_baseline/screen_wiring_trace.json): the wiring never broke. The
+# push was made without SCREEN_N=30, `SCREEN_N="${SCREEN_N:-0}"` defaulted to 0, and the readback
+# assertion was short-circuited on exactly that value. An omitted flag and a deliberate 1.75h
+# baseline push were the same command with the same exit 0.
+
+STAGED_KERNEL = KDIR / ".push" / "kernel_r3_baseline.py"
+
+
+def _staged_lines(marker: str) -> list[str]:
+    return [ln for ln in STAGED_KERNEL.read_text(encoding="utf-8").splitlines()
+            if ln.endswith(f"# {marker}")]
+
+
+def test_screen_n_30_rewrites_exactly_one_line_and_reads_back_30(push):
+    r = push(PUSH=0, SCREEN_N=30)
+    assert r.proc.returncode == 0, r.out
+    assert _staged_lines("SCREEN_N_LINE") == ["SCREEN_N = 30   # SCREEN_N_LINE"]
+    assert "[stage] SCREEN_N = 30   # SCREEN_N_LINE" in r.out, r.out   # echoed verbatim
+    assert "MODE: SCREEN_N=30 -> DETERMINISM SCREEN" in r.out, r.out
+
+
+def test_screen_n_0_is_read_back_too_and_names_the_baseline_path(push):
+    """The path that actually shipped in run 2 was the one path never verified."""
+    r = push(PUSH=0)
+    assert r.proc.returncode == 0, r.out
+    assert _staged_lines("SCREEN_N_LINE") == ["SCREEN_N = 0   # SCREEN_N_LINE"]
+    assert "[stage] SCREEN_N = 0   # SCREEN_N_LINE" in r.out, r.out
+    assert "MODE: SCREEN_N=0 -> FULL BASELINE" in r.out, r.out
+    assert "re-run with SCREEN_N=30" in r.out, r.out
+
+
+@pytest.mark.parametrize("marker,mangle", [
+    ("SCREEN_N_LINE", lambda s: s.replace("SCREEN_N = 0   # SCREEN_N_LINE", "SCREEN_N = 0")),
+    ("SCREEN_N_LINE", lambda s: s.replace("SCREEN_N = 0   # SCREEN_N_LINE",
+                                          "SCREEN_N = 0   # SCREEN_N_LINE\n"
+                                          "SCREEN_N = 0   # SCREEN_N_LINE")),
+])
+def test_a_mismatched_marker_hard_fails_the_push(push, marker, mangle):
+    """A LOST marker (0 matches -> the rewrite is a silent no-op) and a DUPLICATED one (>1 match ->
+    all rewritten, last wins) must both refuse to push, not ship an unpinnable mode."""
+    victim = KDIR / "kernel_r3_q b_probe.py".replace(" ", "")     # lives in KDIR; removed below
+    src = (KDIR / "kernel_r3_baseline.py").read_text(encoding="utf-8")
+    mangled = mangle(src)
+    assert mangled != src, "the mangler did not change anything — the test proves nothing"
+    victim.write_text(mangled.replace('script=kernel_r3_baseline.py"',
+                                      f'script={victim.name}"'), encoding="utf-8")
+    try:
+        r = push(PUSH=1, KERNEL=victim.name, SCREEN_N=30)
+        assert r.proc.returncode != 0, r.out
+        assert f"{marker}: expected EXACTLY 1 marker line" in r.out, r.out
+        assert r.pushes == [], r.calls          # nothing was uploaded
+        assert not r.uploaded
+    finally:
+        victim.unlink(missing_ok=True)
+
+
+def test_a_screen_artifact_routes_to_the_screen_path_and_cannot_write_the_baseline(push, tmp_path):
+    """Load the STAGED artifact (SCREEN_N baked to 30) and prove two things about the file that
+    would actually run on Kaggle: it routes to the screen path, and its row writer REFUSES the
+    frozen baseline artifact even if control flow ever reached it."""
+    import importlib.util
+
+    r = push(PUSH=0, SCREEN_N=30)
+    assert r.proc.returncode == 0, r.out
+    spec = importlib.util.spec_from_file_location("staged_screen_kernel", STAGED_KERNEL)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    assert mod.SCREEN_N == 30 and mod.RUN_PATH == "screen"
+    assert mod.MODE_BANNER.startswith("[mode] SCREEN_N=30 path=screen "
+                                      "kernel_script=kernel_r3_baseline.py run_id=")
+    (tmp_path / "public.jsonl").write_text(
+        json.dumps({"id": "p0", "prompt": "t0"}) + "\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match=f"REFUSING to write {mod.OUT_NAME}"):
+        mod._run_leg(mod.LEG_A, str(tmp_path), str(tmp_path / mod.OUT_NAME),
+                     (("public.jsonl", "public"),), limit=1, budget_total=1)

@@ -2104,3 +2104,65 @@ sft/data/r3_baseline_preds.jsonl 352 rows (6a2d58a1..), sft/runs/r3_baseline/gra
 NEXT: the operator reruns the 30-row screen under the HARDENED kernel (STATE HUMAN ACTION) and copies
 back BOTH r3_screen_preds.jsonl and r3_screen_env.json. Only an INDEPENDENT_PROVENANCED audit can
 release protocol_selected.json to a consumer.
+
+## 2026-08-04 - R3-2q-b SCREEN PATH WIRING: root cause found, silent miss made impossible (D62)
+Offline, NO GPU, no new predictions, NO R3 number, no candidates. R3-2p still IN_PROGRESS; the
+selection is still PROVISIONAL; the blocker is still OPEN.
+0) CONTAINMENT (run BEFORE any edit, as the precondition required):
+   sft/data/r3_baseline_preds.jsonl   6a2d58a1.. == immutable registry -> UNCHANGED (referent safe)
+   bake/runs/qwen2.5-coder-7b/generations.jsonl 30d14f47.. UNCHANGED
+   sft/runs/r3_baseline/grade_base_4bit.json    9c3988bb.. UNCHANGED
+   sft/data/r3_screen_preds.jsonl     377acbf5.. == the R3-2q-a freeze -> UNCHANGED (run 1 evidence)
+   git status --porcelain -> clean. Run 2's Kaggle outputs were NOT ingested and produced no screen.
+1) ROOT CAUSE -> sft/runs/r3_baseline/screen_wiring_trace.json. THE MATCHER DID NOT BREAK.
+   DECISIVE EVIDENCE: sft/kaggle/.push/kernel_r3_baseline.py (gitignored, but it IS the byte-for-byte
+   file the last push uploaded - STEP 2's readback compares Kaggle against it), mtime 2026-08-04
+   01:53:26, contains:  SMOKE = False | SCREEN_N = 0   # SCREEN_N_LINE | PINNED_MANIFEST_SHA = "e2145ccd..".
+   So the pushed kernel was baked with SCREEN_N=0 and Kaggle ran the 197+155 baseline path.
+   Chain, end to end: build_and_push.sh:117 `SCREEN_N="${SCREEN_N:-0}"` (silent default) ->
+   :122 sed `s/^SCREEN_N = [0-9]+.*# SCREEN_N_LINE/.../` (matches kernel_r3_baseline.py:38, still
+   intact after R3-2q-a, which only added lines BELOW 39) -> :123 readback SHORT-CIRCUITED when
+   SCREEN_N=0 -> kernel:146 `SCREEN_N = int(os.environ.get("SCREEN_N","") or SCREEN_N)`. The kernel
+   DOES read os.environ, but Kaggle never sees the pusher's shell, so the baked line is the only
+   channel. SCREEN_N=0 routes to `if SCREEN_N:` falsy -> out_path = r3_baseline_preds.jsonl.
+   FLAGS (all recorded): sed on ZERO matches = silent no-op at exit 0; sed on MULTIPLE matches
+   rewrites all; the SMOKE rewrite had NO readback at all; the silent `${SCREEN_N:-0}` default makes
+   an omitted flag identical to a deliberate 1.75h baseline push; the old `[mode]` line named neither
+   the path nor the run and was not the first stdout line; nothing structurally stopped a screen run
+   from writing the frozen baseline artifact.
+2) FAIL-LOUD WIRING. build_and_push.sh gains assert_one_marker() + assert_readback(): each of the
+   three markers must appear EXACTLY once before its sed and must read back VERBATIM after, else
+   exit 3 with NO push; the rewritten line is echoed as `[stage] <line>`; the SCREEN_N readback is
+   UNCONDITIONAL (including 0). A `[push] MODE:` line now states smoke / screen / FULL BASELINE, and
+   the baseline case prints to stderr with "If you meant the 30-row determinism screen, ABORT and
+   re-run with SCREEN_N=30". kernel_r3_baseline.py resolves SMOKE/SCREEN_N above the bootstrap and
+   prints, as its FIRST stdout line,
+   `[mode] SCREEN_N=<n> path=<smoke|screen|baseline> kernel_script=<name> run_id=<uuid>` - run_id is
+   the SAME uuid _run_stamp() puts on every row, so a log line and a copied-back file name one run.
+   (`smoke` is named rather than folded into `baseline`: it writes SMOKE_OUT_NAME, and mislabelling
+   it is the exact confusion the banner exists to remove.) _run_leg REFUSES to write OUT_NAME when
+   SCREEN_N>0 - the guard is in the WRITER, not the control flow above it.
+3) PUSH-GUARD TESTS RUNNABLE. _resolve_bash() replaces `shutil.which("bash")`: GIT_BASH env var, then
+   the known Git-for-Windows paths, then PATH - and each candidate is FUNCTION-TESTED against the
+   script under test (`bash -c 'test -f <win path>'`) before being trusted, because WSL's
+   C:\Windows\System32\bash.EXE is on PATH, is a real file, and cannot open a Windows-path script.
+   Genuine absence now SKIPS with an actionable reason instead of failing at cannot-start.
+4) TESTS. tests/test_push_guard.py 12 -> 17 (SCREEN_N=30 rewrites exactly 1 line and reads back 30 +
+   states the screen mode; SCREEN_N=0 is read back too and names the baseline path; a LOST marker and
+   a DUPLICATED marker each hard-fail with zero uploads, parametrized; the staged SCREEN_N=30
+   artifact is imported and proven to route to path=screen and to refuse OUT_NAME).
+   tests/test_r3_screen_audit.py 34 -> 39 (screen-path statement ORDER: rows -> arm-config assert ->
+   11-key block -> stdout channel -> file channel -> _dump_pip_freeze() -> return; the mode banner is
+   the first guarded print and its run_id equals the row stamp; the writer refuses the baseline
+   artifact; the wiring trace's "THE MATCHER DID NOT BREAK" verdict and containment shas are pinned).
+   sft/kaggle/payload_manifest.json re-frozen (18 files; kernel_r3_baseline.py changed).
+Commands + results:
+  uv run --frozen pytest tests/test_push_guard.py -q      -> 17 passed  (was 12 failed / 0 run)
+  uv run --frozen python sft/kaggle/payload.py freeze     -> froze 18 files
+  uv run --frozen pytest -q                               -> 406 passed / 770 skipped, 0 FAILED
+  bash scripts/unit_gate.sh                               -> see the gate line in the auto block
+Immutability (DoD): sha256 UNCHANGED for all three registry entries (30d14f47.., 6a2d58a1..,
+9c3988bb..). No preds/candidates created by this unit. DECISIONS D62.
+NEXT: the operator re-pushes WITH SCREEN_N=30, confirms `[push] MODE: SCREEN_N=30 -> DETERMINISM
+SCREEN` before the upload and `[mode] ... path=screen` as line 1 of the run page, then copies back
+r3_screen_preds.jsonl + r3_screen_env.json. The audit's OVERALL remains the only gate.

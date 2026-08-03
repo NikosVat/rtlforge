@@ -886,3 +886,41 @@ so the rename cannot silently re-open the D39 confound. sft/r3_config.py becomes
 source for the arm load config, the eval decode and the leg splits, so the hermetic verifier reads
 them WITHOUT importing kernel code (importing a kernel printed a banner, ran _bootstrap_payload(),
 set PYTORCH_CUDA_ALLOC_CONF and read SMOKE/LEG/SCREEN_N from the environment).
+
+2026-08-04 | D62 - run 2 (the "hardened rerun") executed the FULL BASELINE path, not the screen. The
+SCREEN_N WIRING DID NOT BREAK - the unit spec's premise ("wiring broke silently") is corrected here
+by direct evidence. sft/kaggle/.push/kernel_r3_baseline.py, the byte-for-byte artifact the last push
+uploaded (mtime 2026-08-04 01:53:26), carries `SCREEN_N = 0   # SCREEN_N_LINE`. The marker line at
+kernel_r3_baseline.py:38 was never moved, reformatted, duplicated or stripped by the R3-2q-a edit
+(which touched only lines below 39); the sed at build_and_push.sh:122 still matches it; the kernel
+still reads it (:146, with an os.environ override Kaggle cannot supply, so the BAKED LINE is the
+only channel). The push was simply made WITHOUT SCREEN_N=30, `SCREEN_N="${SCREEN_N:-0}"` defaulted
+to 0, and every component then did exactly what it was built to do.
+THE ACTUAL DEFECT: `PUSH=1 bash sft/kaggle/build_and_push.sh` means BOTH "I want the 197-row
+baseline" and "I forgot the screen flag" - same spelling, same exit 0, ~1.75h of T4 either way - and
+the one readback assertion that existed (:123) was short-circuited by `[ "$SCREEN_N" = "0" ]`, so the
+only path that actually shipped was the only path never verified. Four further silent-failure modes
+were found and are recorded in sft/runs/r3_baseline/screen_wiring_trace.json: sed on ZERO matches is
+a no-op at exit 0; sed on MULTIPLE matches rewrites them all; the SMOKE rewrite was never read back
+at all; and nothing structurally stopped a SCREEN_N>0 run from writing r3_baseline_preds.jsonl.
+CONTAINMENT (verified before any edit): sft/data/r3_baseline_preds.jsonl sha256 6a2d58a1.. UNCHANGED
+- the frozen Leg A referent was NOT overwritten; sft/data/r3_screen_preds.jsonl 377acbf5.. UNCHANGED
+- run 1 is preserved as evidence; git tree clean. Run 2 produced NO screen artifact and was NOT
+ingested; nothing from it entered the repo.
+REPAIR (effective on the NEXT push): every marker rewrite is COUNTED before and READ BACK after -
+a match count != 1 or a readback miss exits 3 with no push, and the rewritten line is echoed
+verbatim; the SCREEN_N readback is now UNCONDITIONAL, including 0; the push states the mode it will
+run in one line ("MODE: SCREEN_N=0 -> FULL BASELINE ... if you meant the screen, ABORT and re-run
+with SCREEN_N=30"); the kernel's FIRST stdout line is now
+`[mode] SCREEN_N=<n> path=<smoke|screen|baseline> kernel_script=<name> run_id=<uuid>`, whose run_id
+is the SAME uuid stamped on every emitted row; and _run_leg itself REFUSES to write OUT_NAME when
+SCREEN_N>0, so a screen appending to the frozen referent is structurally impossible rather than
+merely prevented by control flow a future edit could reorder.
+ALSO: the 12 push-guard tests were never a code failure - `shutil.which("bash")` resolved WSL's
+C:\Windows\System32\bash.EXE, which cannot open a Windows-path script, so they died at CANNOT-START
+and masked real regressions for three units. They now resolve the interpreter explicitly (GIT_BASH,
+then known Git-for-Windows install paths), FUNCTION-TEST each candidate against the script under
+test, and SKIP with an actionable reason if none works - never fail-by-cannot-start.
+UNCHANGED: R3-2p stays IN_PROGRESS, the DETERMINISTIC_4BIT selection stays PROVISIONAL behind
+r3_screen_audit.require_certified_selection(), the OPEN BLOCKER stays OPEN, base@4bit 0.297 is NOT
+EXACT & FINAL, and no R3 number exists. THRESHOLDS UNCHANGED in both branches (D59).

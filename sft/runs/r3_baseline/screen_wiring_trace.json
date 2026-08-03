@@ -1,0 +1,80 @@
+{
+  "unit": "R3-2q-b",
+  "question": "Why did the hardened push (run 2) execute the BASELINE path instead of the 30-row screen?",
+  "method": "Read-only end-to-end trace of how SCREEN_N reaches kernel_r3_baseline.py at Kaggle runtime, plus direct inspection of the artifact the last push actually staged.",
+
+  "decisive_evidence": {
+    "artifact": "sft/kaggle/.push/kernel_r3_baseline.py",
+    "note": "sft/kaggle/.push/ is gitignored but survives on disk; it is the EXACT byte-for-byte file the last push uploaded (build_and_push.sh STEP 2 readback compares Kaggle's copy against it).",
+    "mtime_local": "2026-08-04 01:53:26",
+    "staged_lines": {
+      "37": "SMOKE = False   # SMOKE_FLAG_LINE",
+      "38": "SCREEN_N = 0   # SCREEN_N_LINE",
+      "39": "PINNED_MANIFEST_SHA = \"e2145ccd5343e7feb36d436053ffa87fed53701601354e5d6a6701454c6199c4\"   # PINNED_MANIFEST_SHA_LINE"
+    },
+    "staged_kernel_id": "nvatopoulos/rtlforge-r3-2d-r3-baseline",
+    "reading": "The pushed kernel was baked with SCREEN_N = 0. Kaggle therefore ran the full 197-row Leg A + 155-row Leg B baseline path. The kernel behaved exactly as the artifact instructed it to."
+  },
+
+  "chain": [
+    {
+      "step": 1,
+      "where": "sft/kaggle/build_and_push.sh:117",
+      "code": "SCREEN_N=\"${SCREEN_N:-0}\"",
+      "effect": "If the operator's shell does not export SCREEN_N it silently becomes 0 — a fully legitimate 'push the baseline kernel' request, indistinguishable from 'I forgot the screen flag'."
+    },
+    {
+      "step": 2,
+      "where": "sft/kaggle/build_and_push.sh:122",
+      "matcher": "sed -i -E \"s/^SCREEN_N = [0-9]+.*# SCREEN_N_LINE/SCREEN_N = ${SCREEN_N}   # SCREEN_N_LINE/\" \"$STAGE/$CODE_FILE\"",
+      "targets_line": "sft/kaggle/kernel_r3_baseline.py:38  ->  SCREEN_N = 0   # SCREEN_N_LINE",
+      "still_matches_after_r3_2q_a": true,
+      "why": "R3-2q-a added imports (datetime/re/uuid), KERNEL_SCRIPT/KERNEL_SLUG and the __main__ guard around the identity print — all BELOW line 39. The SMOKE_FLAG_LINE / SCREEN_N_LINE / PINNED_MANIFEST_SHA_LINE marker block at lines 37-39 was not moved, reformatted, duplicated, or stripped of its marker comment. Confirmed by grep on both the repo copy and the staged copy.",
+      "on_zero_matches": "SILENT NO-OP. GNU sed exits 0 and leaves the file byte-unchanged; nothing downstream inspects the substitution count.",
+      "on_multiple_matches": "SILENT MULTI-REWRITE. Every matching line is replaced, exit 0, no warning."
+    },
+    {
+      "step": 3,
+      "where": "sft/kaggle/build_and_push.sh:123-124",
+      "code": "[ \"$SCREEN_N\" = \"0\" ] || grep -q \"^SCREEN_N = ${SCREEN_N}   # SCREEN_N_LINE\" \"$STAGE/$CODE_FILE\" || { echo ... >&2; exit 3; }",
+      "effect": "A readback assertion DOES exist — but it is SHORT-CIRCUITED when SCREEN_N=0. On the path actually taken by run 2 no verification ran at all. The SMOKE rewrite (line 113) has NO readback assertion in any case."
+    },
+    {
+      "step": 4,
+      "where": "sft/kaggle/build_and_push.sh:134",
+      "code": "grep -n \"SMOKE_FLAG_LINE\\|SCREEN_N_LINE\\|PINNED_MANIFEST_SHA_LINE\" \"$STAGE/$CODE_FILE\"",
+      "effect": "The staged values ARE echoed for the operator to read before confirming (STATE's HUMAN ACTION step 1 says to read them). Advisory output only — nothing blocks on it."
+    },
+    {
+      "step": 5,
+      "where": "sft/kaggle/kernel_r3_baseline.py:38 and :146",
+      "code": "SCREEN_N = 0   # SCREEN_N_LINE   ...   SCREEN_N = int(os.environ.get(\"SCREEN_N\", \"\") or SCREEN_N)",
+      "reads_os_environ": true,
+      "effect": "The kernel DOES read SCREEN_N from the environment, falling back to the baked literal. On Kaggle the pusher's shell environment does not exist, so the BAKED LINE is the only channel that can carry the value. A shell-side SCREEN_N matters only insofar as build_and_push.sh bakes it in.",
+      "default": 0,
+      "screen_n_0_routes_to": "baseline path — `if SCREEN_N:` at main():372 is falsy, so execution falls through to out_path = WORKING/r3_baseline_preds.jsonl and runs Leg A (197 rows) then Leg B (155 rows)."
+    }
+  ],
+
+  "root_cause": {
+    "verdict": "THE MATCHER DID NOT BREAK. The unit's premise — 'SCREEN_N wiring broke silently after the R3-2q-a hardening edit' — is NOT what the evidence shows. The marker line is intact, the sed still matches it, the kernel still reads it, and the staged artifact proves the value baked in was 0. The push was made WITHOUT SCREEN_N=30 in the environment; every component then did exactly what it was built to do.",
+    "the_actual_defect": "The toolchain cannot distinguish 'I want the 197-row baseline' from 'I forgot the screen flag'. Both are spelled `PUSH=1 bash sft/kaggle/build_and_push.sh`, both exit 0, and both push a kernel that will spend ~1.75h regenerating an artifact that is already frozen and immutable. Requesting nothing is treated as requesting the most expensive and most destructive path.",
+    "flags": [
+      "FLAG: sed on ZERO matches is a silent no-op (build_and_push.sh:113 SMOKE, :122 SCREEN_N). Only the SCREEN_N!=0 case is asserted; the SMOKE rewrite is never verified at all.",
+      "FLAG: sed on MULTIPLE matches rewrites every occurrence with no warning — a duplicated marker line would be silently double-baked.",
+      "FLAG: `SCREEN_N=\"${SCREEN_N:-0}\"` makes the destructive default silent. An omitted flag and a deliberate baseline push are byte-identical requests.",
+      "FLAG: the run-page mode line (main():338, `[mode] SMOKE=... SCREEN_N=...`) does not name the PATH taken, the kernel_script, or a run_id, and is not the first stdout line — the identity banner is. An operator scanning the log cannot confirm in one line which path executed.",
+      "FLAG: nothing structurally prevents a SCREEN_N>0 run from writing r3_baseline_preds.jsonl. Today only control flow (`if SCREEN_N: ... return`) stands between a screen run and the frozen referent artifact; the baseline writer itself asserts nothing."
+    ]
+  },
+
+  "containment": {
+    "r3_baseline_preds_352_sha256": "6a2d58a1b5ecc026e5b2c6dbb7fb61b98342711477a32e82b16d65e01b243bbc",
+    "r3_baseline_preds_status": "UNCHANGED vs the immutable registry — the frozen Leg A referent was NOT overwritten.",
+    "r3_screen_preds_sha256": "377acbf5ecf2f7963b3564ad472a61b7fea5d00b6a8b410fabaa89f2ff65904c",
+    "r3_screen_preds_status": "UNCHANGED vs the R3-2q-a freeze — run 1 is preserved as evidence.",
+    "git_tree": "clean — no run-2 Kaggle output was copied into the repo.",
+    "run_2_ingested": false,
+    "run_2_produced_a_screen_artifact": false
+  }
+}

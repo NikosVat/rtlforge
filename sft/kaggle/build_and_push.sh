@@ -108,9 +108,38 @@ print(f"{owner}/{slug}")
 PY
 )"
 
+# --- R3-2q-b: every marker rewrite is COUNTED and READ BACK ----------------------------------
+# The failure this closes: `sed -i -E` that matches ZERO lines exits 0 and changes nothing, and one
+# that matches SEVERAL rewrites them all — both silently. Only the SCREEN_N!=0 case was ever
+# verified, so the mode a run would execute could be decided by a no-op nobody saw. Now each marker
+# must appear EXACTLY once before the rewrite, and the rewritten line must read back VERBATIM after.
+assert_one_marker() {   # assert_one_marker <MARKER>
+  local n
+  n="$(grep -cE "# $1\$" "$STAGE/$CODE_FILE" || true)"
+  [ "$n" = "1" ] || {
+    echo "[stage] $1: expected EXACTLY 1 marker line in $CODE_FILE, found $n — refusing to push a" \
+         "kernel whose run mode cannot be pinned (0 = the rewrite would be a silent no-op;" \
+         ">1 = every copy is rewritten and the last one silently wins)" >&2
+    exit 3
+  }
+}
+assert_readback() {     # assert_readback <MARKER> <exact expected line>
+  grep -qxF "$2" "$STAGE/$CODE_FILE" || {
+    echo "[stage] $1 READBACK FAILED — the staged kernel does not contain the line that was" \
+         "requested. Expected verbatim:" >&2
+    echo "    $2" >&2
+    echo "  got:" >&2
+    grep -E "# $1\$" "$STAGE/$CODE_FILE" >&2 || echo "    (no line carrying this marker)" >&2
+    exit 3
+  }
+  echo "[stage] $2"
+}
+
 SMOKE="${SMOKE:-0}"
 [ "$SMOKE" = "1" ] && FLAG=True || FLAG=False
+assert_one_marker SMOKE_FLAG_LINE
 sed -i -E "s/^SMOKE = (True|False).*# SMOKE_FLAG_LINE/SMOKE = ${FLAG}   # SMOKE_FLAG_LINE/" "$STAGE/$CODE_FILE"
+assert_readback SMOKE_FLAG_LINE "SMOKE = ${FLAG}   # SMOKE_FLAG_LINE"
 # R3-2o determinism screen: SCREEN_N>0 makes the kernel regenerate the first N public tasks under
 # the LEG-A load config into a SEPARATE artifact. Only kernel_r3_baseline.py carries the line, so
 # the sed is a no-op elsewhere — hence the explicit verify when a screen was actually asked for.
@@ -119,13 +148,29 @@ if [ "$SMOKE" = "1" ] && [ "$SCREEN_N" != "0" ]; then
   echo "SMOKE=1 with SCREEN_N=${SCREEN_N} is contradictory: SMOKE returns before the screen runs" >&2
   exit 2
 fi
+assert_one_marker SCREEN_N_LINE
 sed -i -E "s/^SCREEN_N = [0-9]+.*# SCREEN_N_LINE/SCREEN_N = ${SCREEN_N}   # SCREEN_N_LINE/" "$STAGE/$CODE_FILE"
-[ "$SCREEN_N" = "0" ] || grep -q "^SCREEN_N = ${SCREEN_N}   # SCREEN_N_LINE" "$STAGE/$CODE_FILE" \
-  || { echo "SCREEN_N=${SCREEN_N} requested but $CODE_FILE has no SCREEN_N_LINE to rewrite" >&2; exit 3; }
+# UNCONDITIONAL readback (R3-2q-b). The old assertion was short-circuited by `[ "$SCREEN_N" = "0" ]`,
+# so the one path that actually shipped — the default, SCREEN_N=0 — was the one path never checked.
+assert_readback SCREEN_N_LINE "SCREEN_N = ${SCREEN_N}   # SCREEN_N_LINE"
 # Pin the payload this kernel was built against: _preflight aborts when a DIFFERENT dataset
 # version is attached ("new dataset version, stale kernel" — the pairing that cost the R2f run).
 MAN_SHA="$(python -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$OUT/payload_manifest.json")"
+assert_one_marker PINNED_MANIFEST_SHA_LINE
 sed -i -E "s|^PINNED_MANIFEST_SHA = \".*\".*# PINNED_MANIFEST_SHA_LINE|PINNED_MANIFEST_SHA = \"${MAN_SHA}\"   # PINNED_MANIFEST_SHA_LINE|" "$STAGE/$CODE_FILE"
+assert_readback PINNED_MANIFEST_SHA_LINE "PINNED_MANIFEST_SHA = \"${MAN_SHA}\"   # PINNED_MANIFEST_SHA_LINE"
+# --- THE MODE THIS PUSH WILL RUN, stated in one line -------------------------------------------
+# R3-2q-b root cause: an omitted SCREEN_N and a deliberate baseline push were the SAME command with
+# the SAME exit 0. They are still the same command — but they no longer look the same.
+if [ "$SMOKE" = "1" ]; then
+  echo "[push] MODE: SMOKE -> 2-row probe into r3_baseline_preds.SMOKE.jsonl (NOT gradeable)."
+elif [ "$SCREEN_N" != "0" ]; then
+  echo "[push] MODE: SCREEN_N=${SCREEN_N} -> DETERMINISM SCREEN. Writes r3_screen_preds.jsonl +" \
+       "r3_screen_env.json. The frozen baseline artifact is NOT written."
+else
+  echo "[push] MODE: SCREEN_N=0 -> FULL BASELINE (leg A 197 + leg B 155 rows, ~1.75h of T4)." \
+       "If you meant the 30-row determinism screen, ABORT and re-run with SCREEN_N=30." >&2
+fi
 # Emit the staged kernel with canonical LF endings so the pushed ARTIFACT is line-ending-neutral and
 # the readback compares like with like (D49). On this MINGW `sed` the rewrites above already strip CR,
 # but that is a sed-build detail, not a guarantee — make it explicit.
