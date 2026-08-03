@@ -810,3 +810,35 @@ names a lever that does not exist. Rejected: adopting k=3 unconditionally (up to
 variance that may not exist on the 4-bit path). Rejected: retiring base@4bit 0.297 pre-emptively -
 under Protocol (a) it stays exact. RETIRES BRANCH F (R1c version-pinned probe): R3-2n P2 found R1c
 library versions UNRECORDED and unrecoverable, so a version-drift probe is not constructible.
+
+2026-08-03 | D60 - R3-2p SCREEN INGEST is HARD-FAIL, NO REPAIR, and an ABSENT screen is PENDING
+(exit 0), never a default. Two rules, both frozen in sft/eval/r3_screen_ingest.py.
+(1) NO REPAIR. verify_screen() raises on any precondition violation - wrong row count, duplicate or
+non-public task_id, no matching leg-A row, load_config not byte-equal to that task's leg-A row,
+load_in_4bit/double_quant/revision/device_map != R3_ARM_LOAD_CONFIG, decode != R1c greedy - and
+offers no coercion, no subsetting, no "closest match". A screen produced under a different load
+config measured a DIFFERENT PATH than the referent; the only valid response is a rerun. Repairing
+it in software would launder a mis-specified run into a protocol selection that then governs P1
+for the rest of the project.
+(2) ABSENT != DETERMINISTIC. With no screen file on disk, --check reports PENDING and exits 0
+(the immutable shas, the split resolution and the D59 doc guard still run), and --ingest REFUSES.
+classify_determinism is never called on absent, empty or partial input. The failure mode this
+forecloses is the same one kernel_r3_baseline already guards at generation time: a missing or
+stale screen reading as a perfect 30/30 identity and silently selecting Protocol (a) - the
+cheaper, stronger claim - by default. The expensive branch must never be the one that needs
+evidence to avoid.
+This unit selected NO protocol: the operator's screen was not copied back, so protocol_selected.json
+was NOT written and the D59 HUMAN ACTION is UNDISCHARGED. | Rationale: the selection is the whole
+point of D59 - it decides whether base@4bit 0.297 is EXACT and FINAL or is superseded by a k=3
+mean +- SD, and whether the OPEN BLOCKER closes. A selection derived from absent or invalid input
+is worse than no selection, because it is indistinguishable from a real one downstream.
+| Rejected: writing protocol_selected.json with a placeholder/null label - downstream readers
+(r3_verdict, the paper) cannot tell a placeholder from a measurement. Rejected: --check FAILING
+when the screen is absent - that would make the gate red for a state that is legitimate (the
+screen is a HUMAN ACTION with a real queue time), training the operator to ignore a red gate.
+Rejected: inferring the screen from the staged 352 leg-A rows - comparing leg A against itself is
+identity by construction, a guaranteed 30/30 that measures nothing.
+Also recorded: the D-number consistency check mandated by R3-2p found the D59 entry CLEAN - every
+"D58" inside it names the R3-2n drift verdict or the superseded "n>=3 seeds" wording, and the
+entry calls itself D59 throughout. No correction line was needed; the check is now executable
+(r3_screen_ingest.dangling_d58_refs) rather than a one-off grep.

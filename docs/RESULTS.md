@@ -1968,3 +1968,51 @@ the amendment is D59 and explicitly supersedes D58's "n>=3 seeds" wording (greed
 seed - the lever is replicate re-execution). DECISIONS D59. BRANCH F retired (R1c versions
 unrecoverable). NEXT: the operator runs the 30-row screen (STATE HUMAN ACTION); its label selects
 Protocol (a) or (b) and only then does candidate generation resume.
+
+## 2026-08-03 - R3-2p SCREEN INGEST MACHINERY BUILT; SCREEN INPUT ABSENT -> NO PROTOCOL SELECTED
+Offline, NO GPU, NO R3 number, no candidates. BLOCKED PRECONDITION, reported not worked around:
+the unit was seeded on the premise that "the operator reran base@4bit ... and copied back the
+screen preds + meta". THAT FILE DOES NOT EXIST on this machine. Verified three ways:
+  git status --porcelain               -> clean (no untracked screen file)
+  Get-ChildItem -Recurse *screen*      -> only .venv/rich/screen.py hits
+  Get-ChildItem ~/Downloads *r3*       -> nothing
+So sections A-D ran as far as the data allows: the machinery is built, tested and gated, but
+classify_determinism was NOT invoked on real data and protocol_selected.json was NOT written.
+Fabricating a screen to satisfy DoD #4 would have manufactured the one number this whole unit
+exists to measure honestly. The HUMAN ACTION in STATE is UNDISCHARGED.
+Files:
+  sft/eval/r3_screen_ingest.py - NEW. verify_screen() hard-fails (no repair path) on: != 30 rows,
+    duplicate task_ids, a task_id outside the public split (split RESOLVED via
+    kernel_r3_baseline.LEG_A_SPLITS -> grade_r2f.SPLIT_FILES, not hardcoded), a task with no
+    matching leg-A row, load_config not BYTE-EQUAL to that same task's leg-A row (canonical JSON
+    over grade_r2f.LOAD_KEYS, diff printed), load_in_4bit/double_quant/revision/device_map not
+    equal to R3_ARM_LOAD_CONFIG by name, and any decode != R1c greedy (do_sample False,
+    max_new_tokens 1024; source = row field, else meta sidecar, else the kernel constants
+    _greedy actually passes). screen_identity() = per-task sha256 of the RAW completion +
+    first-differing char offset + 200-char excerpts per side. cross_check_grades() STOPS the unit
+    on grader nondeterminism (byte-identical text grading differently). apply_selector() IMPORTS
+    the frozen classify_determinism/select - it does not re-implement them - and attaches the
+    branch's referent_form + blocker_state. dangling_d58_refs() is the doc-integrity guard.
+  tests/test_r3_screen_ingest.py - NEW, 30 tests, synthetic fixtures built FROM the real leg-A rows.
+  scripts/unit_gate.sh - overwritten to this unit's gate.
+Commands + results:
+  uv run --frozen pytest tests/test_r3_screen_ingest.py -q  -> 30 passed
+  uv run --frozen pytest -q                                 -> 364 passed / 769 skipped (green with
+    Git Bash first on PATH; with WSL C:\Windows\system32\bash.EXE the 12 push-guard tests cannot
+    start build_and_push.sh at all - environmental, unchanged from R3-2o, not a regression)
+  bash scripts/unit_gate.sh                                 -> exit 0
+    30 passed; CHECK OK - immutable shas unchanged | public split 155 tasks | D59 entry has no
+    dangling D58 self-reference | screen: PENDING - r3_screen_preds.jsonl absent, no protocol may
+    be selected, classify_determinism has no input | THRESHOLDS UNCHANGED (P1 p<0.05, P2 breaks<=2,
+    P3 held drop<=1, P4 delta>=+0.20) in both branches.
+Section C (hermetic grade of the 30 screen rows -> grade_screen_4bit.json): NOT RUN, no input.
+  The cross-check is built and unit-tested; it wires in automatically once the file exists.
+Section E (D-number consistency): CLEAN, NO CORRECTION NEEDED. All four "D58" occurrences inside
+  the D59 entry (DECISIONS.md:774,775,776,808) name the OTHER decision - the R3-2n drift verdict -
+  or the superseded "n>=3 seeds" wording; the entry calls itself D59 throughout and states
+  "recorded as D59". No dangling self-reference, so nothing was appended. Now machine-checked.
+Immutability (DoD #3): sha256 UNCHANGED for bake/runs/qwen2.5-coder-7b/generations.jsonl
+(30d14f47..), sft/data/r3_baseline_preds.jsonl 352 rows (6a2d58a1.. == provenance staged_sha256),
+sft/runs/r3_baseline/grade_base_4bit.json (9c3988bb..). No preds/candidates created by this unit.
+DECISIONS D60 (hard-fail-no-repair + PENDING semantics). NEXT: the operator still owes the 30-row
+screen; ingest is now a one-command step once it lands.
