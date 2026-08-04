@@ -1,0 +1,6 @@
+SCREEN AUDIT — PENDING_RERUN
+  a. copy      : SCHEMA_INSUFFICIENT (completion 30/30 identical, raw line 0/30 identical, per-run fields NONE)
+  b. subset    : PASS (set=True order=True, 30/30 ids)
+  c. grade     : PASS (screen 19/30 vs leg A 19/30, disagree=[])
+  d. provenance: PROVENANCED
+  PROVISIONAL — protocol_selected.json must NOT be read by any consumer; the screen must be RERUN under the hardened kernel. The referent is NOT marked EXACT & FINAL and the OPEN BLOCKER does NOT close on this evidence.

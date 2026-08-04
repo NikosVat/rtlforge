@@ -99,13 +99,22 @@ def test_completion_and_task_id_only_rows_read_schema_insufficient(tmp_path):
 
 
 def test_the_committed_screen_reads_schema_insufficient():
-    """The artifact actually on disk. 30/30 raw lines identical to Leg A, and no field that could
-    tell a rerun from `cp` — this is the finding, not a pass."""
+    """The artifact actually on disk — R3-2r, the hardened SCREEN_N=30 run.
+
+    The screen rows now DO carry run_id / run_started_utc / kernel_script, and 0/30 raw lines match
+    Leg A, so this is demonstrably not `cp`. The verdict is STILL SCHEMA_INSUFFICIENT, because
+    `distinguishing` intersects the run fields with the LEG-A key set, and the git-certified
+    referent predates the hardened kernel and can never carry a run stamp. Check (a) is therefore
+    unsatisfiable against this referent and NO rerun can change that. Pinned as the finding — the
+    audit is NOT softened here; closing it is a decision, not a test edit."""
     rep = A.copy_check()
     assert rep["verdict"] == A.SCHEMA_INSUFFICIENT
-    assert rep["completion_identical"] == rep["raw_line_identical"] == P.SCREEN_N
-    assert rep["screen_key_set"] == rep["leg_a_key_set"] == \
-        ["completion", "id", "leg", "load_config", "split"]
+    assert rep["completion_identical"] == P.SCREEN_N
+    assert rep["raw_line_identical"] == 0
+    assert rep["leg_a_key_set"] == ["completion", "id", "leg", "load_config", "split"]
+    assert set(rep["screen_key_set"]) > set(rep["leg_a_key_set"])
+    assert {"run_id", "run_started_utc", "kernel_script"} <= set(rep["screen_key_set"])
+    assert rep["distinguishing_fields_present"] == []
 
 
 # ---------------------------------------------------------------- b. SUBSET CHECK
@@ -168,11 +177,15 @@ def test_absent_screen_env_is_missing_provenance_and_creates_nothing(tmp_path):
     assert "INFERENCE, not measurement" in rep["why"]
 
 
-def test_the_committed_screen_has_no_provenance():
-    assert not A.SCREEN_ENV.exists(), (
-        "screen_env.json exists — if the operator produced it under the HARDENED kernel this test "
-        "should be updated; it must never be hand-written from the Leg A run or the lockfile")
-    assert A.provenance_check()["verdict"] == A.MISSING_PROVENANCE
+def test_the_committed_screen_is_provenanced():
+    """R3-2r: the operator's hardened run produced screen_env.json, so d. now PASSES.
+
+    Updated exactly as the R3-2q-a version of this test instructed. The block was MEASURED by the
+    kernel and placed byte-for-byte by r3_screen_place.py — never hand-written from the Leg A run,
+    the host or the lockfile."""
+    assert A.SCREEN_ENV.exists()
+    rep = A.provenance_check()
+    assert rep["verdict"] == A.PROVENANCED and rep["pass"]
 
 
 def test_a_complete_env_block_passes(tmp_path):
@@ -202,10 +215,8 @@ def test_audit_env_keys_match_the_kernels():
 def test_overall_is_pending_rerun_and_names_every_failing_check():
     rep = A.audit()
     assert rep["overall"] == A.PENDING_RERUN
-    assert f"a.copy_check={A.SCHEMA_INSUFFICIENT}" in rep["failing_checks"]
-    assert f"d.provenance={A.MISSING_PROVENANCE}" in rep["failing_checks"]
-    assert "b.subset_check=FAIL" not in rep["failing_checks"]
-    assert "c.grade_check=FAIL" not in rep["failing_checks"]
+    # R3-2r: b, c and d now pass; a. is the SOLE remaining failing check.
+    assert rep["failing_checks"] == [f"a.copy_check={A.SCHEMA_INSUFFICIENT}"]
     assert rep["selection_status"].startswith("PROVISIONAL")
 
 

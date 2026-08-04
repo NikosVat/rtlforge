@@ -2181,3 +2181,81 @@ between line-ending-independent. The count pattern additionally tolerates a stra
 (`# MARKER[[:space:]]*$`) so this guard can never be the thing that silently stops matching.
   bash scripts/unit_gate.sh    -> 84 passed, 1 skipped (exit 0)
   uv run --frozen pytest -q    -> 406 passed / 770 skipped, 0 failed
+
+## 2026-08-04 - R3-2r SCREEN INSTALLED AT CANONICAL PATHS; AUDIT STILL PENDING_RERUN, BLOCKER OPEN
+Run identity: **screen attempt 3 (first hardened kernel; first with SCREEN_N=30)**. Attempt 2 was
+the SCREEN_N=0 full-baseline misfire and is NOT compared here; nothing in this unit computes or
+reports a run2-vs-run1 verdict.
+
+STEP 0 - LOCATE (recorded, not inferred). `find . -name 'r3_screen_preds_run_v2.jsonl'` returned
+ZERO matches -> the documented STOP condition fired; no path was guessed. `find . -name
+'r3_screen_env_v2*.json'` returned EXACTLY ONE (sft/data/r3_screen_env_v2.json). The operator
+CONFIRMED in-session that the preds source is sft/data/r3_screen_preds_v2.jsonl (recorded name had
+no '_run_'). Placement proceeded only after that confirmation.
+
+NEW sft/eval/r3_screen_place.py - placement only, ZERO science judgment. Hard fails MISSING_SOURCE,
+BASELINE_ARTIFACT, RUN1_ARTIFACT, ROWCOUNT_MISMATCH, BAD_ENV_JSON, ARCHIVE_OCCUPIED; idempotent
+(ALREADY_CURRENT). Per-row stamp checks, run_id matching, provenance completeness and determinism
+are deliberately NOT implemented here - r3_screen_audit.py remains their sole owner.
+NEW tests/test_r3_screen_place.py - 13 tests, tmp_path only, red before green.
+
+Commands + results:
+  python sft/eval/r3_screen_place.py ... --expect-rows 30          -> PLACEMENT: DRY_RUN
+  python sft/eval/r3_screen_place.py ... --expect-rows 30 --apply  -> PLACEMENT: INSTALLED
+    preds src=dst=74d75024fb3dd736383a6901f2d1f94445d00b42067b21708cf7eca6790b62d3  rows=30
+    env   src=dst=beb6b526ffc3619b0f33d74a52861eee4c304df1a91fc53990517e0c778250b3
+    archived preds -> sft/runs/r3_baseline/archive/r3_screen_preds.r3-2p-run1.jsonl
+      sha256=377acbf5ecf2f7963b3564ad472a61b7fea5d00b6a8b410fabaa89f2ff65904c (run-1, byte-exact)
+  docker ... grade_r2f.py --preds sft/data/r3_screen_preds.jsonl --leg A
+    -> public: pass@1=0.633 n=30 attempted=30 abstained=0 tests_passed=19
+  docker ... r3_screen_ingest.py --ingest
+    -> SCREEN 30/30 byte-identical -> DETERMINISTIC_4BIT | protocol: (a) SINGLE-RUN-VALID
+  docker ... r3_screen_audit.py --audit    <- THE GATE, recorded VERBATIM:
+    SCREEN AUDIT - PENDING_RERUN
+      a. copy      : SCHEMA_INSUFFICIENT (completion 30/30 identical, raw line 0/30 identical,
+                     per-run fields NONE)
+      b. subset    : PASS (set=True order=True, 30/30 ids)
+      c. grade     : PASS (screen 19/30 vs leg A 19/30, disagree=[])
+      d. provenance: PROVENANCED
+      PROVISIONAL - protocol_selected.json must NOT be read by any consumer; the screen must be
+      RERUN under the hardened kernel. The referent is NOT marked EXACT & FINAL and the OPEN
+      BLOCKER does NOT close on this evidence.
+  uv run --frozen pytest -q     -> 419 passed / 770 skipped, 0 FAILED
+  bash scripts/unit_gate.sh     -> 1182 passed, 1 skipped, 1 deselected, 0 FAILED
+
+STEP 5 BRANCH: OVERALL is neither INDEPENDENT_PROVENANCED nor a divergence case, so branch 3
+applies - NO decision recorded, NO D63, blocker stays OPEN. protocol_selected.json untouched by
+hand; the audit was not softened; inputs were not deleted or regenerated; the chain stopped at the
+audit.
+
+WHAT MOVED vs R3-2q-a: b/c/d all PASS now (d was MISSING_PROVENANCE - the operator's kernel emitted
+a real 11-key screen_env.json). a. is the SOLE remaining failing check.
+WHY A RERUN CANNOT FIX a. (finding, NOT a decision): copy_check computes
+  distinguishing = set(screen_keys) & set(leg_a_keys) & set(RUN_FIELDS)
+- the run field must be present on BOTH sides. The screen rows now carry run_id /
+run_started_utc / kernel_script (run_id 919b73d2-8ece-4ae5-ba00-7fe2fa7c79f1) and 0/30 raw lines
+match Leg A, so this artifact is demonstrably not a `cp`. But sft/data/r3_baseline_preds.jsonl is
+git-certified, READ-ONLY and predates the hardened kernel, so it carries NO run stamp and the
+intersection is empty by construction. Check (a) is therefore UNSATISFIABLE against this referent
+for any screen, however well stamped. test_overall_is_certified_only_when_all_four_pass confirms
+this: it only reaches INDEPENDENT by stamping the BASELINE fixture too. Escalated, not resolved -
+changing the gate is a decision for the orchestrator, not a repair inside this unit.
+
+Immutability (DoD): sft/data/r3_baseline_preds.jsonl sha256 UNCHANGED
+00cdef9e815d5ad7dbb3981511e9670c35134211d76f97d20468e3f842cc531a; `git diff HEAD -- <referent>`
+EMPTY. No preds or candidates generated. No R3 number produced.
+
+Tests re-pinned (state assertions only; sft/eval/r3_screen_audit.py NOT modified):
+tests/test_r3_screen_audit.py - the three tests asserting the R3-2p run-1 artifact's state now
+assert the R3-2r artifact's state. The R3-2q-a version of test_the_committed_screen_has_no_provenance
+instructed this update in its own message ("if the operator produced it under the HARDENED kernel
+this test should be updated"). PENDING_RERUN and SCHEMA_INSUFFICIENT remain asserted verbatim.
+
+scripts/unit_gate.sh: now the WHOLE suite in the hermetic image. The unit spec's bare
+`python -m pytest -q` cannot pass there and never could - the R0 image is deliberately minimal, so
+tests/test_config.py (pydantic_settings), tests/test_double_quant_config.py (yaml via
+sft/train_qlora.py) and test_preflight.py::test_kernel_ruff_clean (ruff) fail on IMPORT, not logic.
+All four predate this unit. They are named and skipped in the gate file rather than tolerated.
+
+NEXT: the orchestrator decides how check (a) establishes independence against an UNSTAMPED,
+read-only referent. A rerun is NOT the action - it reproduces this verdict exactly.

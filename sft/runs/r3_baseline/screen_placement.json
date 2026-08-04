@@ -1,0 +1,37 @@
+{
+  "archives": {
+    "preds": {
+      "bytes": 39646,
+      "path": "sft/runs/r3_baseline/archive/r3_screen_preds.r3-2p-run1.jsonl",
+      "sha256": "377acbf5ecf2f7963b3564ad472a61b7fea5d00b6a8b410fabaa89f2ff65904c"
+    }
+  },
+  "destinations": {
+    "env": {
+      "bytes": 433,
+      "path": "sft/runs/r3_baseline/screen_env.json",
+      "sha256": "beb6b526ffc3619b0f33d74a52861eee4c304df1a91fc53990517e0c778250b3"
+    },
+    "preds": {
+      "bytes": 43696,
+      "path": "sft/data/r3_screen_preds.jsonl",
+      "sha256": "74d75024fb3dd736383a6901f2d1f94445d00b42067b21708cf7eca6790b62d3"
+    }
+  },
+  "expect_rows": 30,
+  "nonempty_lines": 30,
+  "sources": {
+    "env": {
+      "bytes": 433,
+      "path": "sft/data/r3_screen_env_v2.json",
+      "sha256": "beb6b526ffc3619b0f33d74a52861eee4c304df1a91fc53990517e0c778250b3"
+    },
+    "preds": {
+      "bytes": 43696,
+      "path": "sft/data/r3_screen_preds_v2.jsonl",
+      "sha256": "74d75024fb3dd736383a6901f2d1f94445d00b42067b21708cf7eca6790b62d3"
+    }
+  },
+  "unit": "R3-2r",
+  "utc": "2026-08-04T10:33:44Z"
+}

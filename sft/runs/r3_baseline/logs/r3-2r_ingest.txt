@@ -1,0 +1,6 @@
+SCREEN 30/30 byte-identical -> DETERMINISTIC_4BIT
+  protocol: (a) SINGLE-RUN-VALID
+  referent_form: base@4bit 0.297 EXACT & FINAL
+  blocker: CLOSED
+  THRESHOLDS UNCHANGED: P1 p<0.05, P2 breaks<=2, P3 held drop<=1, P4 delta>=+0.20
+  next: R3-2 candidate generation resumes
