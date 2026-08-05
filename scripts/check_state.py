@@ -57,8 +57,26 @@ def main():
     if not na or not na.group(1).strip(): fail("## NEXT ACTION empty/missing")
     gone = missing_done_artifacts(t, STATE.parent.parent)
     if gone: fail(f"DONE artifact(s) declared in STATE but missing from disk: {', '.join(gone)}")
+    check_frozen()
     check_session(t)
     print(f"STATE OK  |  phase='{phase}'  active='{a}'"); sys.exit(0)
+
+def check_frozen():
+    """FAIL if any pre-registration artifact drifted from the commit it was frozen at.
+
+    6e412c6 edited scripts/r3_p1p4.py and tests/test_r3_p1p4.py — comment-only, but the freeze is a
+    byte claim, and NOTHING noticed until R3-2u's precheck ran a manual sha compare (D67). Every
+    unit already ends by running this script, so pinning it here is what makes the drift loud on the
+    next unit rather than the next paper draft. Single source: r3_p1_protocol.FROZEN_SHAS."""
+    sys.path.insert(0, str(ROOT))
+    from sft.eval import r3_p1_protocol as P  # stdlib-only, safe on the bare host interpreter
+    moved = P.frozen_drift()
+    if moved:
+        now = P.frozen_shas()
+        fail("FROZEN FILE DRIFTED — " + "; ".join(
+            f"{n} pinned {P.FROZEN_SHAS[n][:12]}.. now {now[n][:12]}.." for n in moved)
+            + ". Restore the frozen bytes (git checkout <freeze commit> -- <path>); do NOT re-pin "
+              "the constant to make this pass.")
 
 def check_session(t):
     """FAIL if the ## SESSION section is missing/malformed or its verdicts contradict what we can

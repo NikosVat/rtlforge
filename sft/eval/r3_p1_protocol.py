@@ -60,6 +60,31 @@ IMMUTABLE_SHAS = {
 BASELINE_ROWS = 352
 LEG_A = "A_4bit_nf4"
 
+# ---- the PRE-REGISTRATION FREEZE (R3-2u) ----
+# The claim the paper actually makes is not "no R3 number exists yet" — that was only ever a proxy,
+# and the arm run was always going to end it. The claim is that the contract and the evaluator were
+# fixed BEFORE any arm row existed. These are the bytes that carry it, keyed by the commit each was
+# frozen at, so a failure names WHICH freeze moved.
+#
+# Pinned here because nothing was watching: 6e412c6 edited two of them (comment/docstring only)
+# while its message advertised an unrelated bash change, and it went unnoticed until R3-2u's
+# precheck (D67). Text-sha256 via _sha_file — universal-newline decoded, so a CRLF checkout cannot
+# false-fire it.
+FROZEN_PATHS = {
+    "scripts/r3_p1p4.py@f2bbb10": ROOT / "scripts/r3_p1p4.py",
+    "tests/test_r3_p1p4.py@f2bbb10": ROOT / "tests/test_r3_p1p4.py",
+    "docs/specs/r3_arm_artifact_spec_v1.md@4ce8163":
+        ROOT / "docs/specs/r3_arm_artifact_spec_v1.md",
+}
+FROZEN_SHAS = {
+    "scripts/r3_p1p4.py@f2bbb10":
+        "bc369748f16b4594da0b47272178b293e8933fbb336cfca477b5733f442688d6",
+    "tests/test_r3_p1p4.py@f2bbb10":
+        "09633a73bbdbef54d1567b2c6d7e271e38cb5339fecaabaed43f9b263eede48a",
+    "docs/specs/r3_arm_artifact_spec_v1.md@4ce8163":
+        "12929a7b7c0a871b6682bcd8495e81bdf343e0ac51775aaa5f703360b4c8aed1",
+}
+
 # Files that would prove an R3 number exists. If ANY appears, this amendment is VOID (it stops
 # being pre-registration and becomes post-hoc), and --check fails.
 R3_ARM_OUTPUTS = (
@@ -274,6 +299,21 @@ def assert_no_r3_number() -> list[str]:
     return [p.name for p in R3_ARM_OUTPUTS if p.exists()]
 
 
+def frozen_shas() -> dict[str, str]:
+    """Text-sha256 of each pre-registration artifact, keyed by <path>@<freeze commit>."""
+    return {name: _sha_file(p) for name, p in FROZEN_PATHS.items()}
+
+
+def frozen_drift() -> list[str]:
+    """The names whose bytes no longer match their freeze — empty when the freeze holds.
+
+    Replaces assert_no_r3_number() as the standing guard once the arm data lands: 'no R3 number
+    exists' expires by design, but 'the evaluator and the contract predate the rows' must hold
+    forever, and it is the one the paper leans on."""
+    now = frozen_shas()
+    return sorted(name for name, want in FROZEN_SHAS.items() if now.get(name) != want)
+
+
 def _check() -> int:
     # 1. immutable shas — the referent, the staged 352 rows and R1c's generations did not move
     now = immutable_shas()
@@ -287,10 +327,17 @@ def _check() -> int:
     if len(rows) != BASELINE_ROWS:
         _fail(f"baseline preds has {len(rows)} rows, expected {BASELINE_ROWS}")
 
-    # 2. the amendment is still PRE-registration
-    leaked = assert_no_r3_number()
-    if leaked:
-        _fail(f"R3 arm output(s) exist -> this amendment is VOID, not pre-registration: {leaked}")
+    # 2. the pre-registration FREEZE still holds.
+    # WAS (R3-2o..R3-2t): assert_no_r3_number() == [] — "this amendment is VOID the instant an R3
+    # number exists". That guard expired the moment the arm ran, exactly as designed, and it was
+    # never the claim worth defending: it asserted the data was absent, not that the evaluator
+    # predated it. NOW: the frozen bytes must still match their freeze commits (D67).
+    moved = frozen_drift()
+    if moved:
+        _fail("PRE-REGISTRATION FREEZE BROKEN — " + "; ".join(
+            f"{name} sha {FROZEN_SHAS[name]} -> {frozen_shas()[name]}" for name in moved)
+            + ". The evaluator/contract must be byte-identical to what was frozen BEFORE any arm "
+              "row existed; that ordering is the entire claim. Restore, do not re-pin.")
 
     # 3. the selector table re-derives, and BOTH branches leave every threshold UNCHANGED
     table = [(0, SCREEN_N), (SCREEN_N - 1, SCREEN_N), (SCREEN_N, SCREEN_N)]
@@ -308,7 +355,8 @@ def _check() -> int:
           + " | ".join(f"{i}/{n}->{lab}" for i, n, lab in derived))
     print(f"  screen: n={SCREEN_N} public tasks under R3_ARM_LOAD_CONFIG; "
           f"{'PENDING' if not SCREEN_OUT.exists() else 'RUN -> ' + SCREEN_OUT.name} | "
-          f"no R3 number exists (checked {len(R3_ARM_OUTPUTS)} paths)")
+          f"freeze holds ({len(FROZEN_SHAS)} pinned) | "
+          f"R3 arm output(s) present: {assert_no_r3_number() or 'none'}")
     print("  thresholds UNCHANGED in both branches (P1 p<0.05, P2 breaks<=2, P3 held drop<=1, "
           "P4 delta>=+0.20)")
     return 0

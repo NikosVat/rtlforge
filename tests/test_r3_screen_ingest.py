@@ -250,8 +250,11 @@ def test_immutable_shas_unchanged():
     assert P.immutable_shas() == P.IMMUTABLE_SHAS
 
 
-def test_this_unit_produced_no_r3_number():
-    assert P.assert_no_r3_number() == []
+def test_pre_registration_freeze_holds():
+    """WAS: `assert P.assert_no_r3_number() == []`. That expired when R3-2u ran the arm, by design.
+    The durable claim is that the evaluator (scripts/r3_p1p4.py @ f2bbb10) and the contract
+    (docs/specs/r3_arm_artifact_spec_v1.md @ 4ce8163) predate the rows — pinned by bytes (D67)."""
+    assert P.frozen_drift() == [], f"freeze drifted: {P.frozen_drift()}"
 
 
 def test_check_writes_nothing_and_is_green():
