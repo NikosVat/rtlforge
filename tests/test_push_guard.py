@@ -13,11 +13,11 @@ the real CLI's credential check and its refusal to push a code_file that does no
 """
 import json
 import os
-import shutil
 import subprocess
 
 import pytest
 
+from conftest import NO_BASH_REASON, resolve_bash  # the ONE explicit bash resolution (D62)
 from sft.kaggle import preflight
 
 ROOT = preflight.ROOT
@@ -25,40 +25,14 @@ SCRIPT = ROOT / "sft" / "kaggle" / "build_and_push.sh"
 KDIR = ROOT / "sft" / "kaggle"
 SENTINEL = "__USE_build_and_push.sh__"
 
-def _resolve_bash():
-    """Locate a bash that can RUN a Windows-path script — explicitly, never by PATH order.
-
-    R3-2q-b: `shutil.which("bash")` on Windows normally resolves C:\\Windows\\System32\\bash.EXE,
-    the WSL launcher. WSL cannot see `C:/Users/.../build_and_push.sh` as a path, so all 12 tests in
-    this file died with `/bin/bash: ...: No such file or directory` — a cannot-START failure that
-    read as 12 red tests and buried real regressions in noise for three units. The fix is not PATH
-    order: name the interpreter (GIT_BASH), probe the known install locations, and FUNCTION-TEST
-    each candidate against this very script before trusting it. If none can run it, SKIP with a
-    reason that says what to install — never fail-by-cannot-start."""
-    seen, candidates = set(), []
-    for c in (os.environ.get("GIT_BASH"),
-              r"C:\Program Files\Git\bin\bash.exe",
-              r"C:\Program Files (x86)\Git\bin\bash.exe",
-              os.path.expandvars(r"%LOCALAPPDATA%\Programs\Git\bin\bash.exe"),
-              shutil.which("bash")):
-        if c and c not in seen and os.path.isfile(c):
-            seen.add(c)
-            candidates.append(c)
-    for c in candidates:
-        try:                    # the decisive probe: can THIS bash stat the script under test?
-            p = subprocess.run([c, "-c", f'test -f "{SCRIPT.as_posix()}"'],
-                               capture_output=True, timeout=30)
-        except (OSError, subprocess.SubprocessError):
-            continue
-        if p.returncode == 0:
-            return c
-    return None
-
-
-BASH = _resolve_bash()
-pytestmark = pytest.mark.skipif(BASH is None, reason=(
-    "no bash can execute a Windows-path script: set GIT_BASH=<path to Git bash.exe> or install "
-    "Git for Windows (WSL's C:\\Windows\\System32\\bash.EXE cannot, and is what PATH usually finds)"))
+# R3-2q-b root cause, now shared: `shutil.which("bash")` on Windows resolves
+# C:\Windows\System32\bash.EXE, the WSL launcher, which cannot see `C:/Users/.../build_and_push.sh`
+# as a path — all 12 tests here died with `/bin/bash: ...: No such file or directory`, a
+# cannot-START failure that read as 12 red tests and buried real regressions for three units.
+# R3-2t moved the resolver to conftest so the payload suites use the SAME one instead of a third
+# copy of the idiom.
+BASH = resolve_bash(SCRIPT)
+pytestmark = pytest.mark.skipif(BASH is None, reason=NO_BASH_REASON)
 
 FAKE_KAGGLE = r'''#!/bin/sh
 # Fake `kaggle` CLI (R3-2g tests). Records what it was asked to do, then behaves like the real
@@ -384,3 +358,36 @@ def test_a_screen_artifact_routes_to_the_screen_path_and_cannot_write_the_baseli
     with pytest.raises(SystemExit, match=f"REFUSING to write {mod.OUT_NAME}"):
         mod._run_leg(mod.LEG_A, str(tmp_path), str(tmp_path / mod.OUT_NAME),
                      (("public.jsonl", "public"),), limit=1, budget_total=1)
+
+
+def test_an_arm_artifact_routes_to_the_arm_path_and_cannot_write_the_baseline(push, tmp_path):
+    """R3-2t, the same proof for the ARM. The flag must be BAKED (a Kaggle session inherits no
+    operator environment), the staged file must route to the arm path, and its row writer must
+    refuse the frozen Leg-A referent even if control flow ever reached it."""
+    import importlib.util
+
+    r = push(PUSH=0, ARM=1)
+    assert r.proc.returncode == 0, r.out
+    assert "[stage] ARM = True   # ARM_FLAG_LINE" in r.out, r.out
+    spec = importlib.util.spec_from_file_location("staged_arm_kernel", STAGED_KERNEL)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    assert mod.ARM is True and mod.SCREEN_N == 0 and mod.RUN_PATH == "arm"
+    assert mod.MODE_BANNER.startswith("[mode] SCREEN_N=0 path=arm "
+                                      "kernel_script=kernel_r3_baseline.py run_id=")
+    assert mod.LEG_ARM["leg"] == "R3_ARM_4bit_nf4"
+    assert mod.LEG_ARM["load_config"] == mod.LEG_A["load_config"]   # ONE dict, not a second copy
+    with pytest.raises(SystemExit, match=f"REFUSING to write {mod.OUT_NAME}"):
+        mod._run_leg(mod.LEG_ARM, str(tmp_path), str(tmp_path / mod.OUT_NAME),
+                     (("public.jsonl", "public"),), limit=1, budget_total=1)
+
+
+@pytest.mark.parametrize("clash", [{"SMOKE": 1}, {"SCREEN_N": 30}])
+def test_arm_refuses_to_stage_alongside_another_path(push, clash):
+    """Each path returns early, so a pair would hand back the FIRST path's artifact under the
+    SECOND path's name. Refused at push time, before anything is uploaded."""
+    r = push(PUSH=1, ARM=1, **clash)
+    assert r.proc.returncode != 0, r.out
+    assert "is contradictory" in r.out, r.out
+    assert r.pushes == [] and not r.uploaded

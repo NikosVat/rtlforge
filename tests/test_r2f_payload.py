@@ -7,24 +7,31 @@ delegates to when bash is unavailable), and kernel_r2f._preflight is driven agai
 good and deliberately-broken payloads. Also in the docker unit gate (scripts/unit_gate.sh).
 """
 import json
-import os
 import shutil
 import subprocess
 
 import pytest
 
+from conftest import resolve_bash  # the ONE explicit bash resolution (D62)
 from sft.kaggle import kernel_r2f, payload
 
 ROOT = payload.ROOT
 SCRIPT = ROOT / "sft" / "kaggle" / "build_and_push.sh"
 
 
+# R3-2t: NOT `shutil.which("bash")`. The old guard read "on a Windows host bash resolves to the WSL
+# stub, so fall back" — true of PATH's bash, but Git Bash CAN run this script, so the fallback was
+# hiding the real script on Windows rather than protecting it. Use the ONE explicit resolver (D62):
+# named interpreter, known installs, then a function-test against this very script.
+BASH = resolve_bash(SCRIPT)
+
+
 def _build(dst):
-    """Assemble the payload the operator's way. On POSIX (incl. the docker gate) run
-    the REAL build script end to end; on a Windows host `bash` resolves to the WSL
-    stub, so fall back to the assembly function the script delegates to (same code)."""
-    if os.name == "posix" and shutil.which("bash"):
-        subprocess.run(["bash", str(SCRIPT), "--dry-run", "--out", str(dst)],
+    """Assemble the payload the operator's way: run the REAL build script end to end wherever a
+    bash that can execute it exists (the docker gate and a Git-Bash Windows host both qualify).
+    Only with NO usable bash does it fall back to the assembly function the script delegates to."""
+    if BASH:
+        subprocess.run([BASH, str(SCRIPT), "--dry-run", "--out", str(dst)],
                        check=True, cwd=str(ROOT))
     else:
         payload.build(dst)

@@ -362,3 +362,45 @@ n=270 mean_token_loss=<y>`. A truncated paste (missing `=== BASELOSS_END ===`) o
 exits non-zero with `PARSE FAILED: …` — re-copy the full block from the log.
 
 Only after BOTH succeed, run the step-6 build_pairs command.
+
+---
+
+## R3-2t — THE ARM RUN (armed, not run)
+
+**One command.** Nothing else is pushed, nothing else runs:
+
+```bash
+ARM=1 PUSH=1 bash sft/kaggle/build_and_push.sh
+```
+
+`ARM=1` is BAKED into the staged kernel (`ARM_FLAG_LINE`), not passed as an environment variable —
+a Kaggle session inherits nothing from your shell. The staging log must show
+`[stage] ARM = True   # ARM_FLAG_LINE`; if it does not, the push aborts rather than running the
+baseline path under an arm label. `ARM=1` with `SMOKE=1` or `SCREEN_N>0` is refused at staging.
+
+The run generates the SAME 197 leg-A tasks, in the SAME emission order (held 12 -> public 155 ->
+probe 30), under the SAME `R3_ARM_LOAD_CONFIG` and the SAME frozen R1c greedy decode. Contract:
+`docs/specs/r3_arm_artifact_spec_v1.md`.
+
+**Copy back all four — the last three are the independence evidence, not paperwork:**
+
+| from `/kaggle/working/` | to |
+|---|---|
+| `r3_arm_preds.jsonl` | `sft/data/r3_arm_preds.jsonl` |
+| `r3_arm_env.json`    | `sft/runs/r3_baseline/arm_env.json` |
+| `r3_arm_banner.txt`  | `sft/runs/r3_baseline/arm_banner.txt` |
+| `pip_freeze.txt`     | `sft/runs/r3_baseline/arm_pip_freeze.txt` |
+
+The R3-2p screen wrote `pip_freeze.txt` and it was never copied back, so the repo holds no copy of
+it. For the arm that copy-back is part of the contract: independence is NOT claimed from the
+in-file stamps alone (spec §8).
+
+Then grade OFFLINE to `sft/runs/r3_baseline/grade_arm_4bit.json` and run the frozen evaluator:
+
+```bash
+uv run --frozen python scripts/r3_p1p4.py --arm-preds sft/data/r3_arm_preds.jsonl --arm-grade sft/runs/r3_baseline/grade_arm_4bit.json --out sft/runs/r3/r3_p1p4.json
+```
+
+It refuses a non-conforming artifact as `SCHEMA_INSUFFICIENT` (no partial grade, no repair), refuses
+unless the base referent still reads 46/155, 6/12, 8/30, and reads the protocol only through
+`r3_screen_audit.require_certified_selection()`.

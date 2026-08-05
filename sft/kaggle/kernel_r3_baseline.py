@@ -36,6 +36,7 @@ load-config parity assertion fires.
 # ---- RUN MODE (line rewritten by build_and_push.sh — do not reformat) ----
 SMOKE = False   # SMOKE_FLAG_LINE
 SCREEN_N = 0   # SCREEN_N_LINE
+ARM = False   # ARM_FLAG_LINE
 PINNED_MANIFEST_SHA = ""   # PINNED_MANIFEST_SHA_LINE
 import datetime  # noqa: E402
 import glob  # noqa: E402
@@ -62,6 +63,11 @@ KERNEL_SLUG = re.sub(r"[^a-z0-9]+", "-",
 # about to execute. Now the first thing the page shows is the answer.
 SMOKE = os.environ.get("SMOKE", "1" if SMOKE else "0") not in ("", "0", "false", "False")
 SCREEN_N = int(os.environ.get("SCREEN_N", "") or SCREEN_N)
+# R3-2t: the ARM run — the SAME 197 Leg-A tasks under the SAME frozen greedy decode and the SAME
+# R3_ARM_LOAD_CONFIG, written to its OWN artifact. BAKED by build_and_push.sh (ARM_FLAG_LINE) and
+# env-overridable locally, exactly like SMOKE: a Kaggle session inherits no operator environment,
+# so an env-only flag would silently never arrive — the R3-2q-b root cause, in reverse.
+ARM = os.environ.get("ARM", "1" if ARM else "0") not in ("", "0", "false", "False")
 # ONE run identity per session: the banner's run_id is the SAME uuid stamped onto every emitted row,
 # so a log line and a copied-back artifact can be matched to each other (R3-2q-a made the rows
 # provable; this makes the RUN they came from nameable).
@@ -70,7 +76,10 @@ RUN_STARTED_UTC = (datetime.datetime.now(datetime.timezone.utc)
                    .replace(microsecond=0).isoformat().replace("+00:00", "Z"))
 # `smoke` is NAMED rather than folded into `baseline`: it writes SMOKE_OUT_NAME, not OUT_NAME, and
 # calling it "baseline" on the run page is exactly the confusion the banner exists to remove.
-RUN_PATH = "smoke" if SMOKE else ("screen" if SCREEN_N else "baseline")
+RUN_PATH = "smoke" if SMOKE else ("screen" if SCREEN_N else ("arm" if ARM else "baseline"))
+# R3-2t: the arm is named by path= (RUN_PATH above), NOT by a new ARM= field. The banner's shape is
+# pinned by tests/test_r3_screen_audit.py and tests/test_push_guard.py; path= is already the
+# discriminator, so adding a field would churn a pinned contract to say something it already says.
 MODE_BANNER = (f"[mode] SCREEN_N={SCREEN_N} path={RUN_PATH} kernel_script={KERNEL_SCRIPT} "
                f"run_id={RUN_ID}")
 
@@ -148,7 +157,7 @@ from sft.kaggle.kernel_r3 import (  # noqa: E402
 )
 from sft.preds_schema import SMOKE_FIELD  # noqa: E402
 from sft.r3_config import (  # noqa: E402  — THE single source (R3-2q-a); re-exported below
-    GEN_MAX_NEW_TOKENS, LEG_A_SPLITS, LEG_B_SPLITS, R3_ARM_LOAD_CONFIG, R3_EVAL_DECODE,
+    GEN_MAX_NEW_TOKENS, LEG_A_SPLITS, LEG_B_SPLITS, R3_ARM_LEG, R3_ARM_LOAD_CONFIG, R3_EVAL_DECODE,
 )
 
 os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
@@ -171,6 +180,9 @@ VRAM_CLEAR_GIB = 2.0
 OUT_NAME = "r3_baseline_preds.jsonl"
 SMOKE_OUT_NAME = "r3_baseline_preds.SMOKE.jsonl"   # NEVER the real artifact's path (R3-2f)
 SCREEN_OUT_NAME = "r3_screen_preds.jsonl"          # R3-2o screen; NEVER OUT_NAME
+ARM_OUT_NAME = "r3_arm_preds.jsonl"                # R3-2t arm;    NEVER OUT_NAME
+ARM_ENV_NAME = "r3_arm_env.json"
+ARM_BANNER_NAME = "r3_arm_banner.txt"              # the mode banner as a FILE, not only a log line
 META_NAME = "r3_baseline_meta.json"
 
 # LEG A = the arm's load config (4-bit NF4) — the REQUIRED artifact, the verdict's new referent.
@@ -185,6 +197,10 @@ LEG_A = {"leg": "A_4bit_nf4", "load_config": dict(R3_ARM_LOAD_CONFIG)}
 LEG_B = {"leg": "B_float16_unquantized", "load_config": {
     "dtype": "float16", "load_in_4bit": False, "quant_type": None, "double_quant": False,
     "compute_dtype": "float16", "device_map": "auto", "revision": None}}
+# LEG ARM (R3-2t) = the R3 arm. SAME load config dict as Leg A (the single committed source), SAME
+# frozen greedy decode, SAME 197 tasks in the SAME order — only the leg LABEL and the output path
+# differ. Deliberate: anything else that moved would be a second confound on top of the arm (D39).
+LEG_ARM = {"leg": R3_ARM_LEG, "load_config": dict(R3_ARM_LOAD_CONFIG)}
 
 # LEG_A_SPLITS / LEG_B_SPLITS are imported from sft.r3_config (R3-2q-a) and re-exported above, so
 # the OFFLINE screen verifier can resolve "which file is the public split" without importing this
@@ -294,6 +310,12 @@ def _run_leg(leg, dataset, out_path, splits, *, limit=None, budget_total=None, s
             f"REFUSING to write {OUT_NAME} on a SCREEN run (SCREEN_N={SCREEN_N}). The screen writes "
             f"{SCREEN_OUT_NAME}; {OUT_NAME} is the frozen Leg A referent and a screen must never "
             "touch it.")
+    # Same guard for the ARM (R3-2t): appending 197 arm rows to the frozen referent would destroy
+    # the baseline the arm is measured against — the worst outcome available on this path.
+    if ARM and os.path.basename(out_path) == OUT_NAME:
+        raise SystemExit(
+            f"REFUSING to write {OUT_NAME} on an ARM run (ARM=1). The arm writes {ARM_OUT_NAME}; "
+            f"{OUT_NAME} is the frozen Leg A referent and the arm must never touch it.")
     model, tok, load_cfg = _load_base(leg["load_config"])   # load_cfg = derived from the model
     # Capture what the model reported + the revision it resolved to, for the provenance block.
     # _commit_hash is transformers' record of the snapshot actually loaded; None here is not padded
@@ -368,6 +390,11 @@ def main():
     if SMOKE and SCREEN_N:
         raise SystemExit("SMOKE=1 and SCREEN_N>0 are contradictory: SMOKE writes a 2-row probe and "
                          "returns, so the screen would never run. Pick one.")
+    # R3-2t: same dialect for the arm. Each of these returns early, so any pair would silently hand
+    # back the FIRST path's artifact under the SECOND path's name — refuse instead.
+    if ARM and (SMOKE or SCREEN_N):
+        raise SystemExit(f"ARM=1 is contradictory with SMOKE={int(SMOKE)} / SCREEN_N={SCREEN_N}: "
+                         "each writes its own artifact and returns. Pick exactly one path.")
     # R3-2q-a: HOISTED above the SMOKE/SCREEN branches. It used to sit AFTER the screen's early
     # return, so a mis-set LEG was silently ignored on the screen path — a config invariant the
     # baseline rows were validated against and the screen rows were not. Every path is checked now.
@@ -421,6 +448,35 @@ def main():
         print(f"R3-2o SCREEN done: {n} leg-A completions on the first {SCREEN_N} public tasks "
               f"-> {SCREEN_OUT_NAME} (determinism screen; NOT the 197-row measurement); "
               f"provenance -> {SCREEN_ENV_NAME}")
+        _dump_pip_freeze()
+        return
+
+    if ARM:
+        # R3-2t THE ARM. The SAME frozen generation path as Leg A — _run_leg over LEG_A_SPLITS —
+        # so the arm reproduces Leg A's id set AND emission order (held 12 -> public 155 ->
+        # probe 30) by construction rather than by a re-derived list. Rows carry the per-run stamp
+        # _run_leg already applies. Contract: docs/specs/r3_arm_artifact_spec_v1.md.
+        arm_path = f"{WORKING}/{ARM_OUT_NAME}"
+        if os.path.exists(arm_path):
+            raise SystemExit(
+                f"{ARM_OUT_NAME} already exists — an arm run must be a FRESH file. _done_keys would "
+                "skip every row and hand back the PREVIOUS run unchanged, which would be graded as "
+                "a new measurement. Delete/rename it first.")
+        n_tasks = sum(len(_read_jsonl(f"{DATASET}/{fname}")) for fname, _ in LEG_A_SPLITS)
+        n = _run_leg(LEG_ARM, DATASET, arm_path, LEG_A_SPLITS, budget_total=n_tasks)
+        # The load actually performed still IS the arm's NF4 block (D39/D56) — model self-report.
+        assert_arm_load_config(LAST_LOAD["load_config"])
+        # PROVENANCE, all three out-of-file legs the contract requires (§3, §8): the 11 measured
+        # env keys + run_id, the mode banner, and this session's pip freeze. Both channels — the
+        # log is what survives when the operator forgets to copy back, the file is what they ship.
+        env = _screen_env(n_tasks)
+        print("[arm_env] " + json.dumps(env, sort_keys=True), flush=True)
+        pathlib.Path(f"{WORKING}/{ARM_ENV_NAME}").write_text(
+            json.dumps(env, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        pathlib.Path(f"{WORKING}/{ARM_BANNER_NAME}").write_text(MODE_BANNER + "\n",
+                                                                encoding="utf-8")
+        print(f"R3-2t ARM done: {n} completions over {n_tasks} leg-A tasks -> {ARM_OUT_NAME}; "
+              f"provenance -> {ARM_ENV_NAME}, banner -> {ARM_BANNER_NAME}")
         _dump_pip_freeze()
         return
 

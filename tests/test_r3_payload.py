@@ -5,24 +5,32 @@ a matching sha256 + a pool_rows scalar, and that the REUSED kernel_r2f._prefligh
 good payload containing it and hard-fails a byte-flip. No GPU, no Kaggle. Docker unit gate.
 """
 import json
-import os
 import shutil
 import subprocess
 
 import pytest
 
+from conftest import resolve_bash  # the ONE explicit bash resolution (D62)
 from sft.kaggle import kernel_r2f, payload
 
 ROOT = payload.ROOT
 SCRIPT = ROOT / "sft" / "kaggle" / "build_and_push.sh"
 
 
+# R3-2t: NOT `shutil.which("bash")`. On Windows PATH finds C:\Windows\System32\bash.EXE (the WSL
+# launcher), which cannot open a Windows-path script — the D62 failure mode. Reuse the ONE explicit
+# resolver (named interpreter, known installs, then a function-test against this very script)
+# instead of adding another copy of the idiom. It also retires the `os.name == "posix"` guard that
+# used to make this branch dead on Windows: the real script is now exercised there too.
+BASH = resolve_bash(SCRIPT)
+
+
 def _build(dst):
-    if os.name == "posix" and shutil.which("bash"):
-        subprocess.run(["bash", str(SCRIPT), "--dry-run", "--out", str(dst)],
+    if BASH:
+        subprocess.run([BASH, str(SCRIPT), "--dry-run", "--out", str(dst)],
                        check=True, cwd=str(ROOT))
     else:
-        payload.build(dst)
+        payload.build(dst)          # sanctioned fallback when no usable bash exists
     return dst
 
 

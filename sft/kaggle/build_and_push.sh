@@ -162,6 +162,17 @@ sed -i -E "s/^SCREEN_N = [0-9]+.*# SCREEN_N_LINE/SCREEN_N = ${SCREEN_N}   # SCRE
 # UNCONDITIONAL readback (R3-2q-b). The old assertion was short-circuited by `[ "$SCREEN_N" = "0" ]`,
 # so the one path that actually shipped — the default, SCREEN_N=0 — was the one path never checked.
 assert_readback SCREEN_N_LINE "SCREEN_N = ${SCREEN_N}   # SCREEN_N_LINE"
+# R3-2t ARM: regenerate the SAME 197 leg-A tasks under the SAME load config into r3_arm_preds.jsonl.
+# BAKED, not env-passed — a Kaggle session inherits nothing from this shell (the R3-2q-b lesson).
+ARM="${ARM:-0}"
+[ "$ARM" = "1" ] && ARMFLAG=True || ARMFLAG=False
+if [ "$ARMFLAG" = "True" ] && { [ "$SMOKE" = "1" ] || [ "$SCREEN_N" != "0" ]; }; then
+  echo "ARM=1 with SMOKE=${SMOKE} / SCREEN_N=${SCREEN_N} is contradictory: each returns early" >&2
+  exit 2
+fi
+assert_one_marker ARM_FLAG_LINE
+sed -i -E "s/^ARM = (True|False).*# ARM_FLAG_LINE/ARM = ${ARMFLAG}   # ARM_FLAG_LINE/" "$STAGE/$CODE_FILE"
+assert_readback ARM_FLAG_LINE "ARM = ${ARMFLAG}   # ARM_FLAG_LINE"
 # Pin the payload this kernel was built against: _preflight aborts when a DIFFERENT dataset
 # version is attached ("new dataset version, stale kernel" — the pairing that cost the R2f run).
 MAN_SHA="$(python -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$OUT/payload_manifest.json")"
