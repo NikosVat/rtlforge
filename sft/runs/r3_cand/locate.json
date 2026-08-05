@@ -1,0 +1,25 @@
+{
+  "arm_contract_commit": "4ce8163",
+  "arm_contract_path": "docs/specs/r3_arm_artifact_spec_v1.md",
+  "build_pairs_entry_guard": "sft/pref/validate_candidates.py::structural (called at build_pairs.py:216)",
+  "build_pairs_input_keys": [
+    "prompt_id",
+    "candidate_idx",
+    "seed",
+    "completion",
+    "source"
+  ],
+  "build_pairs_input_keys_note": "prompt_id/candidate_idx/seed/completion are validate_candidates.REQUIRED (hard-fail types). `source` is NOT in REQUIRED but build_pairs._pairs_for_prompt reads hi['source'] unguarded (build_pairs.py:141) and _apply_seq_cap partitions on it, so a row without it KeyErrors. `family` is read via .get(...,'unknown'). `signals` is optional: rows lacking it are graded through the hermetic R0 verifier by _ensure_signals.",
+  "build_pairs_input_keys_optional": [
+    "family",
+    "signals"
+  ],
+  "build_pairs_module": "sft/pref/build_pairs.py::build",
+  "build_pairs_seed_constraint": "validate_candidates enforces seed in [SAMPLING_SEED, SAMPLING_SEED+K) = [20260729, 20260737) at the STRUCTURAL level (the build_pairs entry guard), and seed == SAMPLING_SEED+candidate_idx under --strict. Constants imported from sft/kaggle/kernel_r3.py.",
+  "cand_contract_path": "docs/specs/r3_cand_contract.md",
+  "leg_a_splits_module": "sft/r3_config.py::LEG_A_SPLITS",
+  "load_config_module": "sft/r3_config.py::R3_ARM_LOAD_CONFIG",
+  "pool_n": 350,
+  "pool_path": "sft/data/r3_prompt_pool.jsonl",
+  "pool_sha256": "0f6f7de84e3134b715f71735a79fa6202788ec3e3421df720177158bcd06163d"
+}

@@ -2561,3 +2561,129 @@ Commands:
 - bash scripts/unit_gate.sh (UNCHANGED)                    -> 1305 passed, 2 skipped, 6 deselected
 - git diff --stat HEAD -- scripts/r3_p1p4.py              -> EMPTY (frozen evaluator untouched by unit)
 - PRE-EXISTING (not this unit): sft/data/r2f_reverify_audit.json left modified/uncommitted by R3-2u.
+
+## 2026-08-06 — R3-2v: PRE-REGISTER THE CANDIDATE CONTRACT, PROVE R3-3 CONSUMES IT, ARM THE KERNEL
+Offline only. No GPU, no P1-P4 file touched, no R3 number produced, no candidate row created.
+The unit that fixes what R3-2u exposed: R3-2's arm is CANDIDATE GENERATION, not a P1-P4 arm (D70/D71).
+
+STEP 0 — DIRTY-PATH FLAG RESOLVED. `git status --porcelain sft/data/r2f_reverify_audit.json` showed
+it modified, so STATE's flag was right and report_back's `tree: clean` was stale. The diff was
+timing-only — wall_clock_s / total_wall_clock_s / compile_ms / sim_ms / synth_ms, 0 non-timing lines
+(verified by filtering the -U0 diff). Reverted with `git checkout --`; tree clean. R2f stays UNRUN.
+ROOT CAUSE, found when the flag REAPPEARED after this unit's first gate run: the hermetic gate mounts
+the repo READ-WRITE and tests/test_r2f_seqgen.py::test_full_pool_reverifies_and_emit_audit rewrites
+sft/data/r2f_reverify_audit.json with freshly measured timings on every EDA-capable run. R3-2u saw
+the symptom and reverted it; nothing had traced it. The write is now OPT-IN (R2F_EMIT_AUDIT=1) — the
+audit is a RECORD, not a gate input, and the test's two real asserts (3 subprocs/item, full pool
+re-verifies clean) still run every time. Confirmed: a full gate run now leaves the path CLEAN.
+
+STEP 1 — LOCATE (read-only) -> sft/runs/r3_cand/locate.json:
+  LEG_A_SPLITS + R3_ARM_LOAD_CONFIG  : sft/r3_config.py (the D56 single source)
+  pool                               : sft/data/r3_prompt_pool.jsonl, 350 rows, sha 0f6f7de8..
+  build_pairs                        : sft/pref/build_pairs.py::build; entry guard is
+                                       validate_candidates.structural, called at build_pairs.py:216
+  build_pairs_input_keys             : prompt_id, candidate_idx, seed, completion, source
+                                       (+ optional family, signals)
+  arm contract (4ce8163)             : docs/specs/r3_arm_artifact_spec_v1.md
+NOTE `source` is NOT in validate_candidates.REQUIRED but build_pairs._pairs_for_prompt reads
+hi["source"] UNGUARDED (build_pairs.py:141) — a row without it KeyErrors. Recorded, not patched.
+
+STEP 2 — CONTAMINATION AUDIT (blocking). scripts/r3_cand_overlap.py -> sft/data/r3_cand_overlap.json
+  pool_ids_n 350  eval_ids_n 197  intersection_n 0  intersection_examples []
+  eval ids READ from sft/data/r3_baseline_preds.jsonl rows where leg==A_4bit_nf4 (never a hardcoded
+  list); a leg-A count != 197 is refused rather than silently clean. eval_ids_sha256 e4a6d5b6..
+
+STEP 3 — GPU BUDGET (blocking). scripts/r3_cand_budget.py -> sft/runs/r3_cand/budget.json
+  MEASURED INPUT: the arm's OWN wall clock DOES NOT EXIST — arm_env.json holds the 12 provenance
+  keys and no timing, arm_banner.txt is one line. Used the RESULTS R3-2d leg-A [realized] figure
+  for the SAME path/load/decode: 6270.6s / 197 = 31.8305 s/completion. Source named in the artifact.
+  full pool 350 x 8 x 1.15 = 28.4706h  >>  ceiling 6.75h (9.0h x 0.75)  -> CAPPED
+  POOL_CAP = floor(6.75*3600 / (1.15*8*31.8305)) = 82   -> 656 completions, planned 6.6702h
+  headroom 2.3298h; headroom_h_after_r2f (~1.4h) = 0.9298h — R2f MAY co-schedule, NOT scheduled here
+  CONSERVATIVE SEQUENTIAL cost assumed even though the kernel could batch (batching_assumed=false).
+  Selection: first 82 of a SELECTION_SEED=20260806 shuffle over the SORTED pool ids (D40) ->
+  sft/data/r3_cand_selected_ids.json, sha-pinned in STEP 8. Sorted first so file order cannot matter.
+
+STEP 4 — CANDIDATE CONTRACT pre-registered: docs/specs/r3_cand_contract.md (sibling of the arm spec).
+  Section 0 carries the NON-CLAIM verbatim: "This artifact is NOT evaluated by P1-P4, is NOT compared
+  to the referent, and produces no R3 number. It is an input to R3-3."
+  THE CONTRACT BENT TO build_pairs, twice, both recorded in the contract:
+   (a) problem_id/sample_idx -> prompt_id/candidate_idx (validate_candidates.REQUIRED hard-fails
+       on any other names);
+   (b) seed = SAMPLING_SEED + sample_idx, NOT a per-(problem, sample) derivation — the guard pins
+       seed to the pre-registered SAMPLED BAND [20260729, 20260737) and requires the exact
+       derivation under --strict. Generation is still deterministically seeded per (problem, sample)
+       and POSITION-INDEPENDENT; a per-problem term would leave the band and hard-fail the consumer.
+  Decode do_sample=True/temp 0.8/top_p 0.95/k=8/1024, seed by code. Load R3_ARM_LOAD_CONFIG.
+  DETERMINISM EXPLICITLY NOT REQUIRED AND NOT GATED. Pip freeze CONTRACTUAL.
+  ENGAGEMENT (D72): >=90% of problems need >=2 distinct completions among 8; distinct-ratio REPORTED.
+
+STEP 5 — SAMPLED KERNEL. sft/kaggle/cand_rows.py (pure Python, no torch/transformers) holds row
+assembly + the engagement check, so writer and reader share ONE implementation and every test runs
+in the R0 image with no host_only marker. sft/kaggle/kernel_r3_cand.py (KERNEL_UNIT R3-2v) writes
+all four artifacts. Its payload-pin block is BYTE-EQUAL to kernel_r3_baseline.py's (and to
+kernel_r3.py's) — asserted by test; no new or changed version literal.
+  build_and_push.sh: CAND=1 defaults KERNEL to kernel_r3_cand.py, refuses SMOKE/SCREEN_N/ARM
+  combinations, and asserts+rewrites+reads back CAND_FLAG_LINE. The CAND=0 path is unchanged: the
+  cand kernel carries neither SCREEN_N_LINE nor ARM_FLAG_LINE, so asserting them would abort a
+  CORRECT push. Verified live (no push):
+    CAND=1 -> [stage] CAND = True   # CAND_FLAG_LINE, MODE: CAND, slug rtlforge-r3-2v-r3-cand
+    ARM=1  -> [stage] ARM = True   # ARM_FLAG_LINE + SCREEN_N = 0   # SCREEN_N_LINE, UNCHANGED
+  payload.py FILES += cand_rows.py and r3_cand_selected_ids.json; payload.py freeze -> 20 files
+  (kernel_r3_cand imports cand_rows at module level and reads the selection from DATASET; an
+  unshipped import is the ModuleNotFoundError that killed the R3-2d session).
+
+STEP 6 — INGEST. scripts/r3_cand_ingest.py, hard-fail/no-repair, 9 named checks, receipt at
+sft/runs/r3_cand/ingest_receipt.json (deterministic; two ingests byte-identical).
+  python scripts/r3_cand_ingest.py --selftest -> rc 0
+    conforming: OK  rows=24 problems=3 distinct_ratio=1.0
+    row_count / sample_idx / id_set / eval_disjoint / run_id / banner / env / pip_freeze /
+    engagement — ALL NINE fail loud and name themselves in the message.
+  Gates ONLY on check 9; distinct-ratio and per-problem counts are REPORTED (a test asserts a 0.25
+  distinct-ratio still passes, so no post-hoc threshold can appear there later).
+  Check 6 requires NO staging-log token, per the R3-2u correction: CAND_FLAG_LINE lives in
+  build_and_push.sh output, never copied back. Implemented as banner-missing-path=cand +
+  banner-with-foreign-run_id. A test pins the ABSENCE of CAND_FLAG_LINE as acceptable.
+
+STEP 7 — CONSUMPTION PROOF (the point of the unit). tests/test_r3_cand_consumption.py builds a
+conforming artifact from 4 REAL `original` problems of the pinned selection x k=8 — rows produced by
+cand_rows.cand_row, not hand-written — and runs the REAL sft.pref.build_pairs.build() in a tmpdir.
+  structural guard: OK, 32 candidates / 4 prompts
+  REAL R0 VERIFIER variant (skipped on host, RUNS in the gate): non-empty pair set, chosen/rejected
+  populated, chosen composite > rejected on every pair, >=1 pair crossing a rung boundary
+  MONKEYPATCHED variant (runs everywhere): all 32 candidates reached the verify path
+  build_pairs was NOT modified. The contract bent instead (STEP 4).
+
+STEP 8 — FREEZE BY BYTES. scripts/r3_cand_protocol.py, its OWN registry, 5 entries keyed path@R3-2v:
+  contract 3bc0cdad..  ingest 98666096..  cand_rows 60fe405e..  kernel_r3_cand 0ed8ae0f..
+  selected_ids 0d58020c..   (text-sha256, universal-newline decoded)
+  check_state.py now verifies BOTH registries with separate messages. r3_p1_protocol.py NOT edited.
+  NEGATIVE CONTROL: mirror the tree to tmp, flip one byte of cand_rows.py -> check_state exits 1
+  with "R3 CAND FREEZE DRIFTED ... sft/kaggle/cand_rows.py@R3-2v ... do NOT re-pin". There is no
+  --write/--repin flag; re-pinning is a commit-plus-DECISIONS act, not a command.
+
+STEP 9 — TESTS. 7 new files, 70 tests, all hermetic, NO host_only marker needed (the torch-free
+restructuring into cand_rows.py made it unnecessary): test_r3_cand_overlap (5), _budget (9),
+_contract (10), _ingest (17 incl. one parametrized case per named check), _kernel (14),
+_consumption (4), _freeze (6).
+
+STEP 10 — NOTHING PROTECTED MOVED. sha256 vs HEAD 93cfb47, all 8 IDENTICAL:
+  scripts/r3_p1p4.py f0e40a5f..  sft/eval/r3_p1_protocol.py de133d70..  tests/test_r3_p1p4.py 422cc8da..
+  scripts/unit_gate.sh 433a81c6..  sft/kaggle/kernel_r3_baseline.py 72159df9..
+  sft/data/r3_arm_preds.jsonl ccc4e525..  grade_base_4bit.json 9c3988bb..  grade_arm_4bit.json 9c3988bb..
+  git diff HEAD over those paths is EMPTY. unit_gate.sh byte-unchanged and NOT narrowed.
+
+Commands:
+- python scripts/r3_cand_overlap.py --write   -> pool=350 eval=197 intersection=0
+- python scripts/r3_cand_budget.py --write    -> POOL_CAP=82, planned 6.6702h, headroom 2.3298h
+- python scripts/r3_cand_ingest.py --selftest -> rc 0, all 9 named checks fail loud
+- test ! -f sft/data/r3_cand_preds.jsonl      -> NO_GPU_DATA_OK (this unit produced NO candidates)
+- uv run --frozen pytest -q -k r3_cand        -> 69 passed, 1 skipped (real-verifier variant, host)
+- uv run --frozen pytest -q                   -> 611 passed, 772 skipped, 0 failed
+- python scripts/check_state.py               -> STATE OK (both freeze registries)
+- bash scripts/unit_gate.sh                   -> 1375 passed, 2 skipped, 6 deselected (188.8s)
+  the 2 in-container skips are PRE-EXISTING and unrelated: test_r3_p1p4.py:229 (scipy absent) and
+  test_r3_screen_ingest.py:270 (screen already ingested, absent-input path N/A).
+
+NO R3 NUMBER. Referent untouched: grade_base_4bit.json 9c3988bb.., public 46/155 EXACT & FINAL.
+No preds/candidates created by this unit. DECISIONS D70, D71, D72, D73.

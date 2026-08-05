@@ -68,7 +68,12 @@ def check_frozen():
     6e412c6 edited scripts/r3_p1p4.py and tests/test_r3_p1p4.py — comment-only, but the freeze is a
     byte claim, and NOTHING noticed until R3-2u's precheck ran a manual sha compare (D67). Every
     unit already ends by running this script, so pinning it here is what makes the drift loud on the
-    next unit rather than the next paper draft. Single source: r3_p1_protocol.FROZEN_SHAS."""
+    next unit rather than the next paper draft.
+
+    TWO registries, checked independently so a failure names WHICH pre-registration moved:
+      r3_p1_protocol.FROZEN_SHAS    the P1-P4 freeze (evaluator + its tests + the arm contract)
+      r3_cand_protocol.FROZEN_SHAS  the R3-2v CANDIDATE freeze (contract, ingest, cand_rows, the
+                                    sampled kernel, the sha-pinned selection)"""
     sys.path.insert(0, str(ROOT))
     from sft.eval import r3_p1_protocol as P  # stdlib-only, safe on the bare host interpreter
     moved = P.frozen_drift()
@@ -78,6 +83,15 @@ def check_frozen():
             f"{n} pinned {P.FROZEN_SHAS[n][:12]}.. now {now[n][:12]}.." for n in moved)
             + ". Restore the frozen bytes (git checkout <freeze commit> -- <path>); do NOT re-pin "
               "the constant to make this pass.")
+    import r3_cand_protocol as C  # stdlib-only; scripts/ was put on sys.path at module import
+    moved = C.frozen_drift()
+    if moved:
+        now = C.frozen_shas()
+        fail("R3 CAND FREEZE DRIFTED — " + "; ".join(
+            f"{n} pinned {C.FROZEN_SHAS[n][:12]}.. now "
+            f"{(now[n][:12] + '..') if n in now else 'MISSING'}" for n in moved)
+            + ". Restore the frozen bytes, or re-pin in the SAME commit with a DECISIONS line; do "
+              "NOT re-pin the constant to make this pass.")
 
 def check_session(t):
     """FAIL if the ## SESSION section is missing/malformed or its verdicts contradict what we can

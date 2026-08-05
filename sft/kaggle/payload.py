@@ -42,6 +42,10 @@ FILES: list[tuple[str, str]] = [
     # R3 candidate-sampling prompt pool (STEP 1) — kernel_r3 samples these AND uses their
     # references for the base-loss piggyback. Added to THE manifest (not a fork).
     ("sft/data/r3_prompt_pool.jsonl", "r3_prompt_pool.jsonl"),
+    # R3-2v: the sha-pinned candidate SELECTION (scripts/r3_cand_budget.py). kernel_r3_cand reads
+    # it from the payload — the pool cap is decided offline, before a session is spent, so the
+    # kernel must never re-derive which problems to sample.
+    ("sft/data/r3_cand_selected_ids.json", "r3_cand_selected_ids.json"),
     # configs (hyperparameters + smoke)
     ("sft/configs/qlora_t4.yaml", "sft/configs/qlora_t4.yaml"),
     ("sft/configs/qlora_smoke.yaml", "sft/configs/qlora_smoke.yaml"),
@@ -61,6 +65,8 @@ FILES: list[tuple[str, str]] = [
     ("sft/kaggle/__init__.py", "sft/kaggle/__init__.py"),
     ("sft/kaggle/kernel_r2f.py", "sft/kaggle/kernel_r2f.py"),
     ("sft/kaggle/kernel_r3.py", "sft/kaggle/kernel_r3.py"),
+    # R3-2v: kernel_r3_cand imports cand_rows at module level for the row shape + engagement check.
+    ("sft/kaggle/cand_rows.py", "sft/kaggle/cand_rows.py"),
     ("bake/__init__.py", "bake/__init__.py"),
     ("bake/prompts.py", "bake/prompts.py"),
 ]

@@ -1,8 +1,2 @@
-unit: R3-2t-a
-humanaction.steps: 3 (push -> copy back -> verify), each with cmd:/expect:/if-not
-humanaction.lines: 18 (guard cap <= 30)
-humanaction.artifacts_named: 4 — r3_arm_preds.jsonl, r3_arm_env.json, r3_arm_banner.txt, arm_pip_freeze.txt
-guard.failmodes_tested: 7 — absent, prose, no-cmd, no-expect, no-DONE-WHEN, >30 lines, none+steps
-sft.untouched: yes (r2f_reverify_audit.json modified BEFORE this unit by R3-2u, not by me)
-evaluator.untouched: yes — scripts/r3_p1p4.py EMPTY diff vs HEAD, FROZEN_SHAS guard green
-todo.undocumented: none — every step from R3_RUN.md + build_and_push.sh, no TODO, no FLAG
+unit: R3-2v
+none

@@ -1,0 +1,11 @@
+{
+  "eval_ids_n": 197,
+  "eval_ids_sha256": "e4a6d5b6160aefeb3ecfed930b5c98e3dc5d0fff7564e94c732f99f1344bd828",
+  "eval_ids_source": "sft/data/r3_baseline_preds.jsonl rows where leg==A_4bit_nf4",
+  "intersection_examples": [],
+  "intersection_n": 0,
+  "note": "ID-level audit. sft/pref/pool.overlap_guard already covers 8-gram + exact-duplicate CONTENT overlap; this is the training-on-eval check that one does not make.",
+  "pool_ids_n": 350,
+  "pool_path": "sft/data/r3_prompt_pool.jsonl",
+  "pool_sha256": "0f6f7de84e3134b715f71735a79fa6202788ec3e3421df720177158bcd06163d"
+}

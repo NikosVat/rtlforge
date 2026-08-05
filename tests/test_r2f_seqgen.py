@@ -6,6 +6,7 @@ scratch, mutation non-vacuity, real-run determinism) need iverilog/vvp/yosys and
 so SKIP on hosts without them — they run inside rtlforge-verifier:r0.
 """
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -371,8 +372,15 @@ def test_full_pool_reverifies_and_emit_audit(pool):
         "tools": {"iverilog": _ver(["iverilog", "-V"]),
                   "yosys": _ver(["yosys", "-V"])},
     }
-    (ROOT / "sft" / "data" / "r2f_reverify_audit.json").write_text(
-        json.dumps(audit, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    # R3-2v: OPT-IN. The hermetic gate mounts the repo READ-WRITE, so re-emitting this on every run
+    # left the working tree dirty with timing-only drift (wall_clock_s / compile_ms / sim_ms /
+    # synth_ms) and cost two units a false "uncommitted change" flag — R3-2u reported it, R3-2v
+    # traced it here. The audit is a RECORD, not a gate input: the two asserts below are the gate
+    # and they still run every time. Refresh the file deliberately, never as a side effect:
+    #     R2F_EMIT_AUDIT=1 pytest tests/test_r2f_seqgen.py -k reverifies_and_emit_audit
+    if os.environ.get("R2F_EMIT_AUDIT") == "1":
+        (ROOT / "sft" / "data" / "r2f_reverify_audit.json").write_text(
+            json.dumps(audit, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
 
     assert len(sample_calls) == 3 * len(sample), (
         f"expected 3 real subprocs/item, got {len(sample_calls)} — gate may be vacuous")

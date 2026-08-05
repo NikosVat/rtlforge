@@ -95,11 +95,16 @@ def test_none_plus_steps_is_contradictory(capsys):
 
 
 def test_guide_names_all_four_artifacts_and_flag():
-    """The rendered guide must enumerate every arm artifact and the ARM_FLAG_LINE abort token."""
+    """The rendered guide must enumerate every artifact of the run it describes, plus the flag-line
+    abort token for that run's push.
+
+    R3-2v: the guide now describes the CANDIDATE push. The retired base-arm push (r3_arm_*,
+    ARM_FLAG_LINE) is history — R3-2u ran it, and a guide that still named it would send the
+    operator at a session that must not be repeated (D71)."""
     state = (ROOT / "docs" / "STATE.md").read_text()
     sec = state[state.index("## HUMAN ACTION"):]
-    for tok in ("r3_arm_preds.jsonl", "r3_arm_env.json", "r3_arm_banner.txt",
-                "arm_pip_freeze.txt", "ARM_FLAG_LINE"):
+    for tok in ("r3_cand_preds.jsonl", "cand_env.json", "cand_banner.txt",
+                "cand_pip_freeze.txt", "CAND_FLAG_LINE"):
         assert tok in sec, f"HUMAN ACTION guide must name {tok}"
 
 

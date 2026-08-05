@@ -26,7 +26,15 @@ DRY=0
 # The kernel to push. NOT read from the committed kernel-metadata.json — that file is the
 # raw-push sentinel now, and inheriting an id/code_file across kernels is exactly how a baseline
 # push landed on the R2f kernel id.
-KERNEL="${KERNEL:-kernel_r3_baseline.py}"
+# R3-2v: CAND=1 stages the SAMPLED candidate kernel. It has no screen path and no arm path, so it
+# carries neither SCREEN_N_LINE nor ARM_FLAG_LINE — the marker set is chosen by CAND below, and the
+# CAND=0 path is left byte-for-byte as it was.
+CAND="${CAND:-0}"
+if [ "$CAND" = "1" ]; then
+  KERNEL="${KERNEL:-kernel_r3_cand.py}"
+else
+  KERNEL="${KERNEL:-kernel_r3_baseline.py}"
+fi
 KAGGLE_OWNER="${KAGGLE_OWNER:-nvatopoulos}"
 # Bounded readback poll: Kaggle can lag a few seconds behind a push. Never pass on timeout.
 READBACK_TRIES="${READBACK_TRIES:-5}"
@@ -157,11 +165,6 @@ if [ "$SMOKE" = "1" ] && [ "$SCREEN_N" != "0" ]; then
   echo "SMOKE=1 with SCREEN_N=${SCREEN_N} is contradictory: SMOKE returns before the screen runs" >&2
   exit 2
 fi
-assert_one_marker SCREEN_N_LINE
-sed -i -E "s/^SCREEN_N = [0-9]+.*# SCREEN_N_LINE/SCREEN_N = ${SCREEN_N}   # SCREEN_N_LINE/" "$STAGE/$CODE_FILE"
-# UNCONDITIONAL readback (R3-2q-b). The old assertion was short-circuited by `[ "$SCREEN_N" = "0" ]`,
-# so the one path that actually shipped — the default, SCREEN_N=0 — was the one path never checked.
-assert_readback SCREEN_N_LINE "SCREEN_N = ${SCREEN_N}   # SCREEN_N_LINE"
 # R3-2t ARM: regenerate the SAME 197 leg-A tasks under the SAME load config into r3_arm_preds.jsonl.
 # BAKED, not env-passed — a Kaggle session inherits nothing from this shell (the R3-2q-b lesson).
 ARM="${ARM:-0}"
@@ -170,9 +173,30 @@ if [ "$ARMFLAG" = "True" ] && { [ "$SMOKE" = "1" ] || [ "$SCREEN_N" != "0" ]; };
   echo "ARM=1 with SMOKE=${SMOKE} / SCREEN_N=${SCREEN_N} is contradictory: each returns early" >&2
   exit 2
 fi
-assert_one_marker ARM_FLAG_LINE
-sed -i -E "s/^ARM = (True|False).*# ARM_FLAG_LINE/ARM = ${ARMFLAG}   # ARM_FLAG_LINE/" "$STAGE/$CODE_FILE"
-assert_readback ARM_FLAG_LINE "ARM = ${ARMFLAG}   # ARM_FLAG_LINE"
+# R3-2v: same dialect for the CANDIDATE run. Each path writes its own artifact and returns, so any
+# pair would silently hand back the FIRST path's file under the SECOND path's name.
+if [ "$CAND" = "1" ] && { [ "$SMOKE" = "1" ] || [ "$SCREEN_N" != "0" ] || [ "$ARM" = "1" ]; }; then
+  echo "CAND=1 with SMOKE=${SMOKE} / SCREEN_N=${SCREEN_N} / ARM=${ARM} is contradictory: each" \
+       "writes its own artifact and returns. Pick exactly one path." >&2
+  exit 2
+fi
+if [ "$CAND" = "1" ]; then
+  # kernel_r3_cand.py carries CAND_FLAG_LINE and NEITHER of the two below. Asserting a marker that
+  # must not exist would abort a CORRECT push, which is the mirror of the failure assert_one_marker
+  # was written for — so the cand path asserts its OWN marker, just as loudly (exit 3 when absent).
+  assert_one_marker CAND_FLAG_LINE
+  sed -i -E "s/^CAND = (True|False).*# CAND_FLAG_LINE/CAND = True   # CAND_FLAG_LINE/" "$STAGE/$CODE_FILE"
+  assert_readback CAND_FLAG_LINE "CAND = True   # CAND_FLAG_LINE"
+else
+  assert_one_marker SCREEN_N_LINE
+  sed -i -E "s/^SCREEN_N = [0-9]+.*# SCREEN_N_LINE/SCREEN_N = ${SCREEN_N}   # SCREEN_N_LINE/" "$STAGE/$CODE_FILE"
+  # UNCONDITIONAL readback (R3-2q-b). The old assertion was short-circuited by `[ "$SCREEN_N" = "0" ]`,
+  # so the one path that actually shipped — the default, SCREEN_N=0 — was the one path never checked.
+  assert_readback SCREEN_N_LINE "SCREEN_N = ${SCREEN_N}   # SCREEN_N_LINE"
+  assert_one_marker ARM_FLAG_LINE
+  sed -i -E "s/^ARM = (True|False).*# ARM_FLAG_LINE/ARM = ${ARMFLAG}   # ARM_FLAG_LINE/" "$STAGE/$CODE_FILE"
+  assert_readback ARM_FLAG_LINE "ARM = ${ARMFLAG}   # ARM_FLAG_LINE"
+fi
 # Pin the payload this kernel was built against: _preflight aborts when a DIFFERENT dataset
 # version is attached ("new dataset version, stale kernel" — the pairing that cost the R2f run).
 MAN_SHA="$(python -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$OUT/payload_manifest.json")"
@@ -182,7 +206,11 @@ assert_readback PINNED_MANIFEST_SHA_LINE "PINNED_MANIFEST_SHA = \"${MAN_SHA}\"  
 # --- THE MODE THIS PUSH WILL RUN, stated in one line -------------------------------------------
 # R3-2q-b root cause: an omitted SCREEN_N and a deliberate baseline push were the SAME command with
 # the SAME exit 0. They are still the same command — but they no longer look the same.
-if [ "$SMOKE" = "1" ]; then
+if [ "$CAND" = "1" ]; then
+  echo "[push] MODE: CAND -> SAMPLED candidate generation (k=8 over the sha-pinned selection)." \
+       "Writes r3_cand_preds.jsonl + r3_cand_env.json + r3_cand_banner.txt + pip_freeze.txt." \
+       "NOT evaluated by P1-P4, produces no R3 number (docs/specs/r3_cand_contract.md)."
+elif [ "$SMOKE" = "1" ]; then
   echo "[push] MODE: SMOKE -> 2-row probe into r3_baseline_preds.SMOKE.jsonl (NOT gradeable)."
 elif [ "$SCREEN_N" != "0" ]; then
   echo "[push] MODE: SCREEN_N=${SCREEN_N} -> DETERMINISM SCREEN. Writes r3_screen_preds.jsonl +" \
@@ -196,7 +224,7 @@ fi
 # but that is a sed-build detail, not a guarantee — make it explicit.
 python -c "import sys;p=sys.argv[1];b=open(p,'rb').read();open(p,'wb').write(b.replace(b'\r\n',b'\n').replace(b'\r',b'\n'))" "$STAGE/$CODE_FILE"
 echo "staged $CODE_FILE -> $STAGE (kernel $KERNEL_ID)"
-grep -n "SMOKE_FLAG_LINE\|SCREEN_N_LINE\|PINNED_MANIFEST_SHA_LINE" "$STAGE/$CODE_FILE"   # what will run — read this
+grep -n "SMOKE_FLAG_LINE\|SCREEN_N_LINE\|ARM_FLAG_LINE\|CAND_FLAG_LINE\|PINNED_MANIFEST_SHA_LINE" "$STAGE/$CODE_FILE"   # what will run — read this
 grep -q "^PINNED_MANIFEST_SHA = \"${MAN_SHA}\"" "$STAGE/$CODE_FILE" \
   || { echo "FAILED to pin the manifest sha in $CODE_FILE (missing PINNED_MANIFEST_SHA_LINE?)" >&2; exit 3; }
 
