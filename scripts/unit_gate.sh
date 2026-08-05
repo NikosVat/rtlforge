@@ -1,19 +1,15 @@
 #!/usr/bin/env bash
-# R3-2r decisive gate: the WHOLE suite, offline, in the hermetic R0 verifier image.
-# Placement (tests/test_r3_screen_place.py) is the new surface, but the point of running everything
-# is that installing a run at the canonical paths must not have broken any other reader of them.
+# R3-2s decisive gate: the WHOLE suite, offline, in the hermetic R0 verifier image.
 #
-# The unit spec names a bare `python -m pytest -q`. That cannot pass here and never could: the R0
-# image is deliberately MINIMAL (iverilog/vvp/yosys + pytest, no training or lint deps), so three
-# modules fail on IMPORT, not on logic — test_config.py needs pydantic_settings,
-# test_double_quant_config.py needs yaml via sft/train_qlora.py, and test_preflight's ruff case
-# needs ruff. All four failures predate this unit and are environmental. They are named and skipped
-# here rather than silently tolerated; everything else in the suite runs.
+# NO PATH-LEVEL SKIP LIST. R3-2r's gate carried --ignore/--deselect flags, so the set of things the
+# gate did not run lived in THIS FILE and could be widened silently to turn a red gate green. It is
+# now one MARKER. Five sites carry host_only (a module-level pytestmark where the module fails at
+# COLLECTION and a per-test marker would never be read), each naming the import the minimal R0 image
+# lacks — pydantic_settings, yaml via sft/train_qlora, ruff. All are GREEN on the host. What the gate
+# skips is therefore enumerable from the repo, not from a chat message:
+#     grep -rn "host_only" tests/
 set -euo pipefail
 # Windows Git Bash: docker needs a native path and MSYS must not rewrite '/w' (see prior gates).
 WD="$(pwd -W 2>/dev/null || pwd)"
 MSYS_NO_PATHCONV=1 docker run --rm --network=none -v "${WD}":/w -w /w rtlforge-verifier:r0 \
-  python -m pytest -q \
-    --ignore=tests/test_config.py \
-    --ignore=tests/test_double_quant_config.py \
-    --deselect tests/test_preflight.py::test_kernel_ruff_clean
+  python -m pytest -q -m "not host_only"

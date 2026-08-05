@@ -25,10 +25,15 @@ KAGGLE = ROOT / "sft" / "kaggle"
 
 
 # ---------------------------------------------------------------- fixtures
+# R3-2s: SYNTHETIC. The rows are shaped like the Leg-A referent but their content is invented, and
+# the ids are the PRE-REGISTERED selection re-derived from the split file (an INPUT to the screen,
+# not the screen). Nothing here reads the file under audit: asserting the audit's own verdicts
+# against the artifact it judges is circular, and the copy-check labels are covered by the
+# adversarial fixtures in tests/test_r3_screen_copycheck_v2.py.
 def _leg_a_rows(n=P.SCREEN_N):
-    base = {r["id"]: r for r in P._read_jsonl(P.BASELINE_PREDS)
-            if r.get("leg") == P.LEG_A and r["split"] == "public"}
-    return [base[i] for i in A.expected_screen_ids(n)]
+    return [{"id": i, "split": "public", "completion": f"module {i}; endmodule",
+             "leg": P.LEG_A, "load_config": {"load_in_4bit": True}}
+            for i in A.expected_screen_ids(n)]
 
 
 def _write(path, rows):
@@ -40,6 +45,14 @@ def _stamped(rows, run_id, started="2026-01-01T00:00:00Z"):
     """Rows as the HARDENED kernel emits them: every row carries the session's run stamp."""
     return [{**r, "run_id": run_id, "run_started_utc": started,
              "kernel_script": "kernel_r3_baseline.py"} for r in rows]
+
+
+def _env_file(tmp_path, run_id, **over):
+    env = {k: "x" for k in A.ENV_KEYS}
+    env.update(run_id=run_id, screen_n=P.SCREEN_N, kernel_script="kernel_r3_baseline.py", **over)
+    p = tmp_path / "screen_env.json"
+    p.write_text(json.dumps(env), encoding="utf-8")
+    return p
 
 
 class _FakeTorch:
@@ -59,67 +72,18 @@ class _FakeTorch:
             return 0
 
 
-# ---------------------------------------------------------------- a. COPY CHECK verdicts
-def test_copied_baseline_rows_read_copy_suspected(tmp_path):
-    """Rows that carry a per-run field AND share it with Leg A cannot be two executions."""
-    rows = _stamped(_leg_a_rows(), "11111111-1111-4111-8111-111111111111")
-    base = _write(tmp_path / "base.jsonl", rows)
-    screen = _write(tmp_path / "screen.jsonl", [dict(r) for r in rows])   # a literal copy
-    rep = A.copy_check(screen, base)
-    assert rep["verdict"] == A.COPY_SUSPECTED
-    assert rep["raw_line_identical"] == rep["n_screen"] == P.SCREEN_N
-    assert "run_id" in rep["distinguishing_fields_present"]
-
-
-def test_distinct_run_stamps_read_independent(tmp_path):
-    """Byte-identical COMPLETIONS with DIFFERENT run stamps is what a deterministic rerun looks
-    like — the only evidence that separates a rerun from a copy."""
-    rows = _leg_a_rows()
-    base = _write(tmp_path / "base.jsonl", _stamped(rows, "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa"))
-    screen = _write(tmp_path / "screen.jsonl",
-                    _stamped(rows, "bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb",
-                             started="2026-01-02T03:04:05Z"))
-    rep = A.copy_check(screen, base)
-    assert rep["verdict"] == A.INDEPENDENT
-    assert rep["completion_identical"] == P.SCREEN_N       # determinism is still visible
-    assert rep["field_diffs"]["run_id"]["n_differ"] == P.SCREEN_N
-
-
-def test_completion_and_task_id_only_rows_read_schema_insufficient(tmp_path):
-    """The verdict that must NOT be softened into a pass: with no per-run field the artifact cannot
-    answer the question at all."""
-    rows = [{"id": r["id"], "completion": r["completion"], "split": "public", "leg": P.LEG_A}
-            for r in _leg_a_rows()]
-    base = _write(tmp_path / "base.jsonl", rows)
-    screen = _write(tmp_path / "screen.jsonl", [dict(r) for r in rows])
-    rep = A.copy_check(screen, base)
-    assert rep["verdict"] == A.SCHEMA_INSUFFICIENT
-    assert rep["distinguishing_fields_present"] == []
-    assert "cannot answer the independence question" in rep["why"]
-
-
-def test_the_committed_screen_reads_schema_insufficient():
-    """The artifact actually on disk — R3-2r, the hardened SCREEN_N=30 run.
-
-    The screen rows now DO carry run_id / run_started_utc / kernel_script, and 0/30 raw lines match
-    Leg A, so this is demonstrably not `cp`. The verdict is STILL SCHEMA_INSUFFICIENT, because
-    `distinguishing` intersects the run fields with the LEG-A key set, and the git-certified
-    referent predates the hardened kernel and can never carry a run stamp. Check (a) is therefore
-    unsatisfiable against this referent and NO rerun can change that. Pinned as the finding — the
-    audit is NOT softened here; closing it is a decision, not a test edit."""
-    rep = A.copy_check()
-    assert rep["verdict"] == A.SCHEMA_INSUFFICIENT
-    assert rep["completion_identical"] == P.SCREEN_N
-    assert rep["raw_line_identical"] == 0
-    assert rep["leg_a_key_set"] == ["completion", "id", "leg", "load_config", "split"]
-    assert set(rep["screen_key_set"]) > set(rep["leg_a_key_set"])
-    assert {"run_id", "run_started_utc", "kernel_script"} <= set(rep["screen_key_set"])
-    assert rep["distinguishing_fields_present"] == []
+# ---------------------------------------------------------------- a. COPY CHECK
+# R3-2s: the copy-check labels moved WHOLESALE to tests/test_r3_screen_copycheck_v2.py, which runs
+# on synthetic rows only, plus the negative control on the archived run 1
+# (tests/test_r3_screen_run1_control.py). What stays here is the audit's WIRING: that check a. is
+# read as the release condition and that its verdict propagates to OVERALL.
 
 
 # ---------------------------------------------------------------- b. SUBSET CHECK
-def test_subset_check_passes_on_the_committed_screen():
-    rep = A.subset_check()
+def test_subset_check_passes_on_the_pre_registered_selection(tmp_path):
+    """The pre-registered ids, in emission order, in a SYNTHETIC file — the property under test is
+    the comparator, not whatever happens to sit at the canonical path."""
+    rep = A.subset_check(_write(tmp_path / "screen.jsonl", _leg_a_rows()))
     assert rep["pass"] and rep["same_set"] and rep["same_order"]
     assert rep["screen_ids"] == rep["expected_ids"] == A.expected_screen_ids()
     assert len(rep["screen_ids"]) == P.SCREEN_N
@@ -144,12 +108,6 @@ def test_right_ids_in_the_wrong_order_still_fails(tmp_path):
 
 
 # ---------------------------------------------------------------- c. GRADE CROSS-CHECK
-def test_grade_cross_check_agrees_on_the_committed_artifacts():
-    rep = A.grade_check(A.expected_screen_ids())
-    assert rep["pass"] and rep["disagreeing_ids"] == []
-    assert rep["screen_pass_count"] == rep["leg_a_pass_count"] and rep["n_ids"] == P.SCREEN_N
-
-
 def _grade_file(tmp_path, name, passes):
     p = tmp_path / name
     p.write_text(json.dumps({"splits": {"public": {
@@ -167,6 +125,15 @@ def test_grade_cross_check_reports_disagreeing_ids(tmp_path):
     assert not rep["pass"] and rep["disagreeing_ids"] == [ids[2]]
 
 
+def test_grade_cross_check_passes_when_the_two_graders_agree(tmp_path):
+    ids = A.expected_screen_ids(5)
+    same = {i: i.endswith("0") for i in ids}
+    rep = A.grade_check(ids, _grade_file(tmp_path, "screen.json", same),
+                        _grade_file(tmp_path, "lega.json", dict(same)))
+    assert rep["pass"] and rep["disagreeing_ids"] == []
+    assert rep["screen_pass_count"] == rep["leg_a_pass_count"] and rep["n_ids"] == 5
+
+
 # ---------------------------------------------------------------- d. PROVENANCE
 def test_absent_screen_env_is_missing_provenance_and_creates_nothing(tmp_path):
     env = tmp_path / "screen_env.json"
@@ -175,17 +142,6 @@ def test_absent_screen_env_is_missing_provenance_and_creates_nothing(tmp_path):
     assert not env.exists(), "provenance must NEVER be auto-created — that would be inference"
     assert rep["missing_keys"] == list(A.ENV_KEYS)
     assert "INFERENCE, not measurement" in rep["why"]
-
-
-def test_the_committed_screen_is_provenanced():
-    """R3-2r: the operator's hardened run produced screen_env.json, so d. now PASSES.
-
-    Updated exactly as the R3-2q-a version of this test instructed. The block was MEASURED by the
-    kernel and placed byte-for-byte by r3_screen_place.py — never hand-written from the Leg A run,
-    the host or the lockfile."""
-    assert A.SCREEN_ENV.exists()
-    rep = A.provenance_check()
-    assert rep["verdict"] == A.PROVENANCED and rep["pass"]
 
 
 def test_a_complete_env_block_passes(tmp_path):
@@ -212,41 +168,64 @@ def test_audit_env_keys_match_the_kernels():
 
 
 # ---------------------------------------------------------------- e. OVERALL + idempotence
-def test_overall_is_pending_rerun_and_names_every_failing_check():
-    rep = A.audit()
-    assert rep["overall"] == A.PENDING_RERUN
-    # R3-2r: b, c and d now pass; a. is the SOLE remaining failing check.
-    assert rep["failing_checks"] == [f"a.copy_check={A.SCHEMA_INSUFFICIENT}"]
-    assert rep["selection_status"].startswith("PROVISIONAL")
+RUN_ID = "bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb"
+
+
+def _all_four_pass(tmp_path, **over):
+    """A SYNTHETIC world in which all four checks pass, so OVERALL can be exercised without the
+    artifact under audit. Every path is under tmp_path."""
+    rows = _leg_a_rows()
+    ids = [r["id"] for r in rows]
+    grade = _grade_file(tmp_path, "grade.json", {i: i.endswith("0") for i in ids})
+    kw = {"screen_path": _write(tmp_path / "screen.jsonl", _stamped(rows, RUN_ID)),
+          "baseline_path": _write(tmp_path / "base.jsonl", rows),
+          "screen_grade": grade, "leg_a_grade": grade,
+          "env_path": _env_file(tmp_path, RUN_ID)}
+    return {**kw, **over}
 
 
 def test_overall_is_certified_only_when_all_four_pass(tmp_path):
-    rows = _leg_a_rows()
-    base = _write(tmp_path / "base.jsonl", _stamped(rows, "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa"))
-    screen = _write(tmp_path / "screen.jsonl",
-                    _stamped(rows, "bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb"))
-    env = {k: "x" for k in A.ENV_KEYS}
-    env.update(screen_n=P.SCREEN_N, kernel_script="kernel_r3_baseline.py")
-    envp = tmp_path / "screen_env.json"
-    envp.write_text(json.dumps(env), encoding="utf-8")
-    rep = A.audit(screen_path=screen, baseline_path=base, env_path=envp)
+    rep = A.audit(**_all_four_pass(tmp_path))
     assert rep["overall"] == A.INDEPENDENT_PROVENANCED and rep["failing_checks"] == []
+    assert rep["a_copy_check"]["verdict"] == A.DISTINGUISHABLE
+    assert rep["determinism_verdict"] == A.DETERMINISTIC_4BIT
+    assert rep["copy_check_spec"] == A.COPY_CHECK_SPEC == "v2"
 
 
-def test_audit_report_is_byte_for_byte_idempotent():
-    """An audit that drifts between runs cannot certify anything."""
-    assert A.AUDIT_OUT.exists(), "run: python sft/eval/r3_screen_audit.py --audit"
-    before = A.AUDIT_OUT.read_bytes()
-    assert A._render(A.audit()).encode("utf-8") == before
-    assert A._render(A.audit()) == A._render(A.audit())
-    assert A.main(["--check"]) == 0
-    assert A.AUDIT_OUT.read_bytes() == before
+def test_overall_is_pending_rerun_and_names_every_failing_check(tmp_path):
+    """One broken check is enough, and OVERALL must NAME it — R3-2r's a.-only failure is the shape
+    this reproduces, on synthetic rows instead of on the file being judged."""
+    kw = _all_four_pass(tmp_path)
+    unstamped = [{k: v for k, v in json.loads(ln).items() if k not in A.RUN_FIELDS}
+                 for ln in Path(kw["screen_path"]).read_text(encoding="utf-8").splitlines()]
+    _write(kw["screen_path"], unstamped)
+    rep = A.audit(**kw)
+    assert rep["overall"] == A.PENDING_RERUN
+    assert rep["failing_checks"] == [f"a.copy_check={A.SCHEMA_INSUFFICIENT}"]
+    assert rep["determinism_verdict"] == "UNDECIDED"
+    assert rep["selection_status"].startswith("PROVISIONAL")
+
+
+def test_audit_report_is_byte_for_byte_idempotent(tmp_path):
+    """An audit that drifts between runs cannot certify anything. Asserted on the report FUNCTION
+    over fixed inputs — pinning it to the committed screen_audit.json would make this suite an
+    assertion about the artifact under audit rather than about the audit."""
+    kw = _all_four_pass(tmp_path)
+    first = A._render(A.audit(**kw))
+    assert first == A._render(A.audit(**kw)) == A._render(A.audit(**kw))
+    out = tmp_path / "screen_audit.json"
+    out.write_text(first, encoding="utf-8", newline="\n")
+    assert out.read_text(encoding="utf-8") == A._render(A.audit(**kw))
 
 
 # ---------------------------------------------------------------- the consumer boundary
-def test_reading_the_selection_hard_fails_while_the_audit_is_pending():
+def test_reading_the_selection_hard_fails_while_the_audit_is_pending(tmp_path):
+    pending = tmp_path / "screen_audit.json"
+    pending.write_text(json.dumps({"overall": A.PENDING_RERUN,
+                                   "failing_checks": [f"a.copy_check={A.SCHEMA_INSUFFICIENT}"]}),
+                       encoding="utf-8")
     with pytest.raises(SystemExit, match="PROVISIONAL and must not be consumed"):
-        A.require_certified_selection()
+        A.require_certified_selection(audit_path=pending)
 
 
 def test_reading_the_selection_hard_fails_when_no_audit_exists(tmp_path):

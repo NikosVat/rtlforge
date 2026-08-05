@@ -6,18 +6,25 @@ asked: IS THE SCREEN A SECOND EXECUTION AT ALL, and can the run that produced it
 
 Four independent checks, none of which can repair anything:
 
-  a. COPY CHECK   the screen rows vs the SAME task_ids' Leg-A rows, at the RAW LINE level. A screen
-                  produced by `cp` and a screen produced by a perfectly deterministic rerun are
-                  INDISTINGUISHABLE unless the rows carry a field that differs between executions.
-                  SCHEMA_INSUFFICIENT is therefore a real verdict, not a soft pass — it says the
-                  artifact CANNOT answer the question, which is strictly worse than answering "no".
+  a. COPY CHECK   SPEC v2 (D63). A screen produced by `cp` and a screen produced by a perfectly
+                  deterministic rerun are INDISTINGUISHABLE unless the rows carry a per-run stamp.
+                  v2 reads the stamp on the SCREEN side and ties it to the independently emitted
+                  screen_env.json; Leg A is the REFERENCE the rows must not look like, never a
+                  co-signer (v1 required the stamp on BOTH sides, which the frozen pre-hardening
+                  referent can never satisfy — a vacuous check, not a strict one). Six failure
+                  modes, FIRST FAILURE WINS: SCHEMA_INSUFFICIENT (a row is unstamped) ->
+                  STAMP_INCOHERENT (more than one run_id) -> STAMP_ENV_MISMATCH (rows and
+                  provenance name different runs) -> COPY_SUSPECTED (a Leg-A row carries the
+                  screen's run_id) -> COPY_INDISTINGUISHABLE (a raw line is a verbatim copy) ->
+                  KEYSET_DRIFT (de-stamped schema != referent's) -> else DISTINGUISHABLE. The
+                  determinism signal is computed ONLY on release and ONLY on the completion field.
   b. SUBSET CHECK the 30 ids must be the pre-registered selection, as a SET and in EMISSION ORDER.
   c. GRADE CHECK  per-task pass/fail must equal Leg A's on the same 30 ids.
   d. PROVENANCE   screen_env.json must exist and resolve all 11 keys. ABSENT -> MISSING_PROVENANCE.
                   This module NEVER creates it, and never transcribes versions from the Leg A run,
                   the host, or the lockfile: reconstructed provenance is not measured provenance.
 
-OVERALL is INDEPENDENT_PROVENANCED only if a == INDEPENDENT and b, c, d all pass. Anything else is
+OVERALL is INDEPENDENT_PROVENANCED only if a == DISTINGUISHABLE and b, c, d all pass. Anything else is
 PENDING_RERUN naming each failing check. require_certified_selection() is the consumer boundary:
 protocol_selected.json may not be READ by anything until OVERALL says INDEPENDENT_PROVENANCED.
 
@@ -50,16 +57,28 @@ AUDIT_OUT = ROOT / "sft/runs/r3_baseline/screen_audit.json"
 # Verdicts (frozen strings — consumers match on these, so they must not drift).
 COPY_SUSPECTED = "COPY_SUSPECTED"
 SCHEMA_INSUFFICIENT = "SCHEMA_INSUFFICIENT"
-INDEPENDENT = "INDEPENDENT"
+STAMP_INCOHERENT = "STAMP_INCOHERENT"
+STAMP_ENV_MISMATCH = "STAMP_ENV_MISMATCH"
+COPY_INDISTINGUISHABLE = "COPY_INDISTINGUISHABLE"
+KEYSET_DRIFT = "KEYSET_DRIFT"
+DISTINGUISHABLE = "DISTINGUISHABLE"
 MISSING_PROVENANCE = "MISSING_PROVENANCE"
 PROVENANCED = "PROVENANCED"
 INDEPENDENT_PROVENANCED = "INDEPENDENT_PROVENANCED"
 PENDING_RERUN = "PENDING_RERUN"
+DETERMINISTIC_4BIT = "DETERMINISTIC_4BIT"
+
+# D63 — the spec this module implements. Emitted in stdout, in every artifact written here, and
+# stamped into protocol_selected.json ON RELEASE, so a verdict is forever attributable to the
+# comparator that produced it and a later spec cannot silently re-label this artifact.
+COPY_CHECK_SPEC = "v2"
 
 # A field is capable of distinguishing two executions only if it is per-RUN, not per-TASK. Content
 # fields (completion, load_config) are identical BY DESIGN when the path is deterministic, so they
-# can never separate a rerun from a copy — only these can.
-RUN_FIELDS = ("run_id", "run_uuid", "run_started_utc", "started_utc", "session_id", "timestamp")
+# can never separate a rerun from a copy — only these can. v2 reads them on the SCREEN SIDE ONLY:
+# v1 also required them on the Leg A side, which is unsatisfiable by construction because the frozen
+# git-certified referent predates the stamping kernel and can never carry them (D63).
+RUN_FIELDS = ("run_id", "run_started_utc", "kernel_script")
 # The provenance keys a screen must carry, mirrored from kernel_r3_baseline.SCREEN_ENV_KEYS. Named
 # here rather than imported because importing the kernel is exactly what R3-2q-a stopped doing;
 # test_r3_screen_audit asserts the two lists agree, so they cannot silently diverge.
@@ -76,62 +95,107 @@ def _raw_lines(path) -> list[str]:
 
 
 # ---------------------------------------------------------------- a. COPY CHECK
-def copy_check(screen_path=SCREEN_PREDS, baseline_path=BASELINE_PREDS) -> dict:
-    """Is the screen a SECOND EXECUTION, or could it be a copy of the Leg-A rows?
+def copy_check(screen_path=SCREEN_PREDS, baseline_path=BASELINE_PREDS,
+               env_path=SCREEN_ENV) -> dict:
+    """Is the screen a SECOND EXECUTION, or could it be a copy of the Leg-A rows? — SPEC v2 (D63).
 
-    Compares, for the screen's task_ids: the completion field, the FULL RAW LINE bytes, the JSON key
-    set of each schema, and every non-completion / non-task_id key's values."""
+    Six failure modes, evaluated IN ORDER, FIRST FAILURE WINS; anything that survives all six is
+    DISTINGUISHABLE. The stamps are read on the SCREEN side and checked against the independently
+    emitted screen_env.json; Leg A is a REFERENCE (what the rows must NOT look like), never a
+    co-signer of the stamp — see D63 for why the v1 both-sides rule was vacuous."""
     screen_raw = _raw_lines(screen_path)
     if not screen_raw:
         _fail(f"{Path(screen_path).name} has no rows — nothing to audit")
     screen = [json.loads(ln) for ln in screen_raw]
 
-    base_raw, base_row = {}, {}
+    base_raw, base_row, base_all = {}, {}, []
     for ln in _raw_lines(baseline_path):
         r = json.loads(ln)
+        base_all.append(r)
         if r.get("leg") == P.LEG_A and r.get("split") == "public":
             base_raw[r["id"]], base_row[r["id"]] = ln, r
     missing = sorted({r["id"] for r in screen} - set(base_row))
     if missing:
         _fail(f"screen task_ids with no Leg-A public row: {missing} — the comparison cannot run")
 
-    completion_identical = sum(
-        1 for r in screen if r["completion"] == base_row[r["id"]]["completion"])
-    raw_identical = sum(1 for ln, r in zip(screen_raw, screen) if ln == base_raw[r["id"]])
-
+    n = len(screen)
     screen_keys = sorted({k for r in screen for k in r})
     base_keys = sorted({k for r in screen for k in base_row[r["id"]]})
-    # Per-key: on how many of the compared rows do the two sides differ? (id and completion are
-    # reported separately above; everything else is enumerated here.)
-    field_diffs = {}
-    for k in sorted((set(screen_keys) | set(base_keys)) - {"completion", "id"}):
-        field_diffs[k] = {"n_rows": len(screen),
-                          "n_differ": sum(1 for r in screen
-                                          if r.get(k) != base_row[r["id"]].get(k))}
+    raw_identical = sum(1 for ln, r in zip(screen_raw, screen) if ln == base_raw[r["id"]])
+    # key=str: run_ids is reported even when check 1 is about to fail on an UNSTAMPED row, and a
+    # None cannot be ordered against a str.
+    run_ids = sorted({r.get("run_id") for r in screen}, key=str)
 
-    distinguishing = sorted(set(screen_keys) & set(base_keys) & set(RUN_FIELDS))
-    if not distinguishing:
-        verdict = SCHEMA_INSUFFICIENT
-        why = (f"the rows carry NO per-run field (none of {list(RUN_FIELDS)}), so a genuine "
-               "deterministic rerun and a byte-copy of the Leg-A rows produce exactly the same "
-               f"file. Byte-identity of {raw_identical}/{len(screen)} raw lines is consistent with "
-               "BOTH. The artifact cannot answer the independence question; it must be regenerated "
-               "by a kernel that stamps run_id / run_started_utc / kernel_script on every row.")
-    elif (completion_identical == len(screen)
-          and all(field_diffs[k]["n_differ"] == 0 for k in distinguishing)):
-        verdict = COPY_SUSPECTED
-        why = (f"every field is identical on all {len(screen)} rows INCLUDING the per-run field(s) "
-               f"{distinguishing} — two executions cannot share a run stamp, so this file is a copy "
-               "of the Leg-A rows, not a rerun.")
-    else:
-        verdict = INDEPENDENT
-        why = (f"the per-run field(s) {distinguishing} differ between the screen and the Leg-A "
-               "rows, so the screen is a SECOND execution.")
+    def _out(verdict, why, **extra):
+        # The determinism signal is computed ONLY on release, and ONLY on the completion field:
+        # the stamps guarantee raw lines differ, so raw-line identity can no longer carry
+        # determinism information and reporting it as such would be a false signal (D63).
+        completion_identical = (
+            sum(1 for r in screen if r["completion"] == base_row[r["id"]]["completion"])
+            if verdict == DISTINGUISHABLE else None)
+        return {"copy_check_spec": COPY_CHECK_SPEC, "verdict": verdict, "why": why, "n_screen": n,
+                "completion_identical": completion_identical, "raw_line_identical": raw_identical,
+                "screen_key_set": screen_keys, "leg_a_key_set": base_keys,
+                "screen_run_ids": run_ids, "run_fields": list(RUN_FIELDS), **extra}
 
-    return {"verdict": verdict, "why": why, "n_screen": len(screen),
-            "completion_identical": completion_identical, "raw_line_identical": raw_identical,
-            "screen_key_set": screen_keys, "leg_a_key_set": base_keys,
-            "distinguishing_fields_present": distinguishing, "field_diffs": field_diffs}
+    # 1. SCHEMA_INSUFFICIENT — the artifact cannot answer the question at all.
+    unstamped = sorted({k for r in screen for k in RUN_FIELDS
+                        if r.get(k) in (None, "")})
+    if unstamped:
+        return _out(SCHEMA_INSUFFICIENT,
+                    f"screen rows are missing or empty on the per-run field(s) {unstamped}. "
+                    "Without a run stamp on EVERY row a genuine deterministic rerun and a byte-copy "
+                    "of the Leg-A rows are the same file. Regenerate under a kernel that stamps "
+                    f"{list(RUN_FIELDS)} on every row.", missing_run_fields=unstamped)
+
+    # 2. STAMP_INCOHERENT — one file, one execution, therefore one run_id.
+    if len(run_ids) != 1:
+        return _out(STAMP_INCOHERENT,
+                    f"the screen carries {len(run_ids)} distinct run_ids {run_ids} — one file is "
+                    "one execution, so rows from more than one run have been merged.")
+    run_id = run_ids[0]
+
+    # 3. STAMP_ENV_MISMATCH — the stamp must match the provenance block the SAME session emitted.
+    env_path = Path(env_path)
+    env_run_id = (json.loads(env_path.read_text(encoding="utf-8")).get("run_id")
+                  if env_path.exists() else None)
+    if run_id != env_run_id:
+        return _out(STAMP_ENV_MISMATCH,
+                    f"screen rows carry run_id={run_id!r} but {env_path.name} records "
+                    f"run_id={env_run_id!r} — the rows and the provenance block name different "
+                    "executions, so the rows are not the run that was provenanced.",
+                    env_run_id=env_run_id)
+
+    # 4. COPY_SUSPECTED — the screen's run stamp appearing on the referent means one was made
+    #    from the other.
+    tainted = sorted({r.get("id") for r in base_all if r.get("run_id") == run_id})
+    if tainted:
+        return _out(COPY_SUSPECTED,
+                    f"{len(tainted)} Leg-A row(s) carry the screen's run_id {run_id!r} — two "
+                    "executions cannot share a run stamp, so these rows were copied from one "
+                    "stamped source rather than generated twice.", leg_a_rows_with_screen_run_id=tainted)
+
+    # 5. COPY_INDISTINGUISHABLE — a raw line identical to Leg A's cannot have come out of the
+    #    stamping kernel at all; it was copied verbatim.
+    if raw_identical:
+        return _out(COPY_INDISTINGUISHABLE,
+                    f"{raw_identical}/{n} screen raw lines are byte-identical to the Leg-A line for "
+                    "the same task. A row emitted by the stamping kernel always differs from the "
+                    "unstamped referent, so a byte-identical line is a verbatim copy.")
+
+    # 6. KEYSET_DRIFT — the screen must be the referent's schema PLUS the stamps, nothing else.
+    destamped = sorted(set(screen_keys) - set(RUN_FIELDS))
+    if destamped != base_keys:
+        return _out(KEYSET_DRIFT,
+                    f"screen keys minus the run stamps are {destamped}, but the Leg-A rows carry "
+                    f"{base_keys} — the two files are not the same schema, so per-task comparison "
+                    "is not comparing like with like.", screen_keys_destamped=destamped)
+
+    return _out(DISTINGUISHABLE,
+                f"every screen row carries the run stamp {list(RUN_FIELDS)}; the run_id {run_id!r} "
+                f"is constant across all {n} rows, matches {env_path.name}, appears on NO Leg-A "
+                "row, no raw line is a verbatim copy, and the de-stamped schema equals the "
+                "referent's. The screen is a SECOND execution.", run_id=run_id)
 
 
 # ---------------------------------------------------------------- b. SUBSET CHECK
@@ -225,13 +289,13 @@ def audit(*, screen_path=SCREEN_PREDS, baseline_path=BASELINE_PREDS, screen_grad
     """The four checks + the overall verdict. Pure: writes nothing."""
     if not Path(screen_path).exists():
         _fail(f"{Path(screen_path).name} not found — there is no screen to audit")
-    copy = copy_check(screen_path, baseline_path)
+    copy = copy_check(screen_path, baseline_path, env_path)
     subset = subset_check(screen_path, n)
     grade = grade_check(subset["screen_ids"], screen_grade, leg_a_grade)
     prov = provenance_check(env_path, n)
 
     failing = []
-    if copy["verdict"] != INDEPENDENT:
+    if copy["verdict"] != DISTINGUISHABLE:
         failing.append(f"a.copy_check={copy['verdict']}")
     if not subset["pass"]:
         failing.append("b.subset_check=FAIL")
@@ -240,7 +304,13 @@ def audit(*, screen_path=SCREEN_PREDS, baseline_path=BASELINE_PREDS, screen_grad
     if not prov["pass"]:
         failing.append(f"d.provenance={prov['verdict']}")
     overall = INDEPENDENT_PROVENANCED if not failing else PENDING_RERUN
-    return {"unit": "R3-2q-a", "overall": overall, "failing_checks": failing,
+    # The determinism LABEL needs the release AND a clean completion sweep; a released screen with
+    # any divergence is a real (non-deterministic) result, not a failed audit.
+    determinism = (DETERMINISTIC_4BIT
+                   if overall == INDEPENDENT_PROVENANCED and copy["completion_identical"] == n
+                   else "UNDECIDED")
+    return {"unit": "R3-2s", "copy_check_spec": COPY_CHECK_SPEC, "overall": overall,
+            "determinism_verdict": determinism, "failing_checks": failing,
             "a_copy_check": copy, "b_subset_check": subset, "c_grade_check": grade,
             "d_provenance": prov,
             "selection_status": (
@@ -281,10 +351,10 @@ def _render(rep: dict) -> str:
 
 def _print(rep: dict) -> None:
     a, b, c = rep["a_copy_check"], rep["b_subset_check"], rep["c_grade_check"]
-    print(f"SCREEN AUDIT — {rep['overall']}")
-    print(f"  a. copy      : {a['verdict']} (completion {a['completion_identical']}/{a['n_screen']} "
-          f"identical, raw line {a['raw_line_identical']}/{a['n_screen']} identical, per-run fields "
-          f"{a['distinguishing_fields_present'] or 'NONE'})")
+    print(f"SCREEN AUDIT — {rep['overall']}  (copy_check_spec: {rep['copy_check_spec']})")
+    det = (f"completion {a['completion_identical']}/{a['n_screen']} identical"
+           if a["completion_identical"] is not None else "completion signal NOT COMPUTED")
+    print(f"  a. copy      : {a['verdict']} ({det}, run_ids {a['screen_run_ids']})")
     print(f"  b. subset    : {'PASS' if b['pass'] else 'FAIL'} (set={b['same_set']} "
           f"order={b['same_order']}, {b['n_got']}/{b['n_expected']} ids)")
     print(f"  c. grade     : {'PASS' if c['pass'] else 'FAIL'} "
@@ -292,6 +362,7 @@ def _print(rep: dict) -> None:
              f"{c['n_ids']}, disagree={c['disagreeing_ids']})" if "n_ids" in c
              else f"({c.get('reason')})"))
     print(f"  d. provenance: {rep['d_provenance']['verdict']}")
+    print(f"  determinism  : {rep['determinism_verdict']}")
     print(f"  {rep['selection_status']}")
 
 
@@ -306,6 +377,23 @@ def enforce_subset(rep: dict) -> None:
               "tasks than the ones pre-registered. RERUN; do not repair.")
 
 
+def stamp_selection(rep: dict, selected_path=SELECTED) -> bool:
+    """ON RELEASE ONLY: record in protocol_selected.json WHICH comparator certified it (D63).
+
+    Not a repair and not a decision — the file's content is left exactly as the ingest wrote it; the
+    single added key is attribution, so a later spec cannot silently inherit this verdict."""
+    selected_path = Path(selected_path)
+    if rep["overall"] != INDEPENDENT_PROVENANCED or not selected_path.exists():
+        return False
+    sel = json.loads(selected_path.read_text(encoding="utf-8"))
+    if sel.get("copy_check_spec") == COPY_CHECK_SPEC:
+        return False
+    sel["copy_check_spec"] = COPY_CHECK_SPEC
+    selected_path.write_text(json.dumps(sel, indent=2, sort_keys=True) + "\n",
+                             encoding="utf-8", newline="\n")
+    return True
+
+
 def _audit_cli(write: bool = True) -> int:
     rep = audit()
     if write:
@@ -313,6 +401,8 @@ def _audit_cli(write: bool = True) -> int:
         # newline="\n": "byte-for-byte idempotent" must hold on Windows too, where the default text
         # mode would translate every \n to \r\n and make the bytes platform-dependent.
         AUDIT_OUT.write_text(_render(rep), encoding="utf-8", newline="\n")
+        if stamp_selection(rep):
+            print(f"  [release] protocol_selected.json stamped copy_check_spec={COPY_CHECK_SPEC}")
     _print(rep)
     enforce_subset(rep)
     return 0

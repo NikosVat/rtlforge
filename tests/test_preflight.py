@@ -5,6 +5,8 @@ import json
 import subprocess
 import sys
 
+import pytest
+
 from sft import grade_preds, preds_schema
 from sft.kaggle import preflight
 
@@ -47,6 +49,7 @@ def test_placeholder_slug_strict_fails_default_passes(monkeypatch):
     assert preflight.run(strict=True) != 0
 
 
+@pytest.mark.host_only   # shells out to `python -m ruff`; ruff is not in the R0 image
 def test_kernel_ruff_clean():
     r = subprocess.run([sys.executable, "-m", "ruff", "check", "sft/kaggle/kernel.py"],
                        cwd=preflight.ROOT, capture_output=True, text=True)

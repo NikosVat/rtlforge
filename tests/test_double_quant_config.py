@@ -9,6 +9,8 @@ the default (knob absent) stays True so R2e/R2f reproducibility is untouched.
 import sys
 import types
 
+import pytest
+
 
 def _install_stubs(captured):
     """Minimal stand-ins for train_qlora's heavy deps. Returns {name: module} for sys.modules."""
@@ -66,16 +68,19 @@ def _build(cfg, monkeypatch):
     return captured[0]
 
 
+@pytest.mark.host_only   # sft.train_qlora imports yaml; not in the R0 image
 def test_double_quant_true_reaches_bnb(monkeypatch):
     kw = _build({**_CFG, "double_quant": True}, monkeypatch)
     assert kw["bnb_4bit_use_double_quant"] is True
 
 
+@pytest.mark.host_only   # sft.train_qlora imports yaml; not in the R0 image
 def test_double_quant_false_reaches_bnb(monkeypatch):
     kw = _build({**_CFG, "double_quant": False}, monkeypatch)
     assert kw["bnb_4bit_use_double_quant"] is False
 
 
+@pytest.mark.host_only   # sft.train_qlora imports yaml; not in the R0 image
 def test_default_is_true_preserving_r2e_r2f(monkeypatch):
     kw = _build(dict(_CFG), monkeypatch)   # knob absent
     assert kw["bnb_4bit_use_double_quant"] is True

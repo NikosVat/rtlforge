@@ -31,6 +31,12 @@ pythonpath = ["."]
 # tests/train needs the heavy ML stack (trl/torch); it runs only via the R2e unit
 # gate (.venv-train), never in the base 3.14 host suite.
 addopts = "--ignore=tests/train"
+# R3-2s: the ONE sanctioned way to exclude a test from the hermetic R0 gate. The gate deselects by
+# MARKER (-m "not host_only"), never by path, so what the gate skips is enumerable from the repo
+# rather than from a skip list in a shell script nobody re-reads.
+markers = [
+  "host_only: needs a dep the minimal R0 verifier image does not ship (pydantic_settings; yaml, via sft/train_qlora; ruff). Environmental, never a logic failure — MUST be green on host.",
+]
 
 [tool.ruff]
 line-length = 100
