@@ -26,6 +26,11 @@
 7. When a unit's Definition of Done has a key gate command (e.g. an offline
    `docker run ... pytest`), overwrite `scripts/unit_gate.sh` with that single command so
    report_back.py verifies it automatically. Keep it to the one decisive gate.
+8. Overwrite `docs/inquiries.txt` (like STATE.md). Line 1 is always `unit: <unit id>`, matching
+   STATE's `Last unit:` code. If the unit prompt carries an `INQUIRIES:` block, answer each key
+   asked on ONE line as `key: value`, value <=116 chars, zero narrative, only the keys asked and
+   no others. Otherwise the body is the single line `none`. report_back.py prints it and FLAGS
+   ABSENT / STALE / MALFORMED / OVERLONG; it never writes the file.
 
 ## Invariants (never violate)
 - Never skip a gate. Evaluate before optimizing — no change without a baseline to beat.

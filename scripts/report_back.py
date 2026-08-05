@@ -63,6 +63,49 @@ def last_line(text, default=""):
     return lines[-1] if lines else default
 
 
+# ---------------------------------------------------------------- BRAIN INQUIRIES (R3-2t)
+INQUIRIES = ROOT / "docs" / "inquiries.txt"
+INQ_BODY = re.compile(r"^[a-z][a-z0-9_.]{0,39}: \S.{0,116}$")
+INQ_MAX = 12
+
+
+def read_inquiries(path=INQUIRIES, unit_id=None):
+    """The unit's answers back to the brain chat. Returns (body_lines, flag).
+
+    READ ONLY — this function never writes, creates or repairs the file; a malformed channel is
+    reported, never fixed, or the answers would be the reporter's rather than the unit's.
+
+    Contract: line 1 is exactly `unit: <unit id>` and must name the SAME unit STATE.md does, so
+    last unit's answers can never be re-printed as this unit's. The body is either the single
+    literal line `none` or 1..INQ_MAX lines matching INQ_BODY. body_lines is empty whenever there
+    is nothing to print — including every flagged case, because printing an answer block that
+    failed its own checks is worse than printing none.
+
+    Line numbers in a MALFORMED flag are FILE line numbers (1-based), so they point at the offender.
+    """
+    path = Path(path)
+    if not path.exists():
+        return [], "inquiries: ABSENT"
+    lines = path.read_text(encoding="utf-8").splitlines()
+    m = re.match(r"^unit: (\S.*)$", lines[0]) if lines else None
+    if not m:
+        return [], "inquiries: MALFORMED (line 1)"
+    named = m.group(1).strip()
+    if unit_id and named != unit_id:
+        return [], f"inquiries: STALE (file={named} state={unit_id})"
+    body = lines[1:]
+    if body == ["none"]:
+        return [], None
+    if not body:
+        return [], "inquiries: MALFORMED (line 2)"
+    if len(body) > INQ_MAX:
+        return [], "inquiries: OVERLONG"
+    for n, ln in enumerate(body, start=2):
+        if not INQ_BODY.match(ln):
+            return [], f"inquiries: MALFORMED (line {n})"
+    return body, None
+
+
 def main():
     # Windows consoles default to cp1252; the FLAG glyph would crash there.
     try:
@@ -126,6 +169,13 @@ def main():
     else:
         gate = "(none)"
 
+    # 4b. BRAIN INQUIRIES — the unit's answers back to the planning chat. Read-only; a bad channel
+    # is a FLAG, never a repair, and it counts toward the existing non-zero exit.
+    unit_tok = session_hygiene.last_unit_token(state_text)
+    inq_body, inq_flag = read_inquiries(INQUIRIES, unit_tok)
+    if inq_flag:
+        flags.append(inq_flag)
+
     flags_str = "none" if not flags else "; ".join(f"⚠ {f}" for f in flags)
 
     # 5. SESSION HYGIENE — is it safe to clear the code chat / open a fresh brain chat? ----
@@ -133,7 +183,6 @@ def main():
         results_text = (ROOT / "docs" / "RESULTS.md").read_text(encoding="utf-8")
     except OSError:
         results_text = ""
-    unit_tok = session_hygiene.last_unit_token(state_text)
     sess = session_hygiene.compute(
         state_ok=(state == "STATE OK"),
         host_green=("HOST tests failed" not in flags),
@@ -147,6 +196,12 @@ def main():
     )
     (cv, cr), (bv, br) = sess["clear"], sess["brain"]
 
+    # No blank line between the two blocks: the inquiries are part of the same close-out report.
+    if inq_body:
+        print("=== BRAIN INQUIRIES ===")
+        for ln in inq_body:
+            print(ln)
+        print("=======================")
     print("=== REPORT BACK (auto) ===")
     print(f"unit:   {unit}")
     print(f"commit: {short}  tree: {tree}")
