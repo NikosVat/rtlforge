@@ -27,6 +27,23 @@ def unit_label(state_text, default):
     return m.group(1).strip() if m else default
 
 
+def _bash():
+    """A bash that can RUN a Windows-path script and reach the SAME docker the shell uses.
+
+    Mirrors tests/test_push_guard._resolve_bash (D62). Bare "bash" on Windows is WSL's
+    C:\\Windows\\System32\\bash.EXE: it cannot open a Windows-path script, and its docker socket is
+    not Docker Desktop's, so a green gate comes back as "failed to connect to the docker API".
+    Name the interpreter, probe the known installs, fall back to PATH only last."""
+    import os
+    for c in (os.environ.get("GIT_BASH"),
+              r"C:\Program Files\Git\bin\bash.exe",
+              r"C:\Program Files (x86)\Git\bin\bash.exe",
+              os.path.expandvars(r"%LOCALAPPDATA%\Programs\Git\bin\bash.exe")):
+        if c and os.path.isfile(c):
+            return c
+    return shutil.which("bash") or "bash"
+
+
 def run(cmd, timeout=600):
     try:
         # text=True alone decodes with the ANSI codepage (cp1252 here), so any non-latin-1 glyph a
@@ -98,7 +115,11 @@ def main():
     if gate_sh.exists():
         # cwd=ROOT; pass a POSIX relative path so Git-Bash on Windows doesn't
         # eat the backslashes of a native str(Path).
-        rc, out, err = run(["bash", "scripts/unit_gate.sh"])
+        # R3-2s: NOT bare "bash". On Windows PATH finds C:\Windows\System32\bash.EXE (the WSL
+        # launcher), which talks to WSL's own docker socket and reported a GREEN gate as
+        # "failed to connect to the docker API at unix:///var/run/docker.sock". Same root cause
+        # D62 found in the push-guard tests: name the interpreter, never trust PATH order.
+        rc, out, err = run([_bash(), "scripts/unit_gate.sh"])
         gate = last_line(out) or last_line(err) or "(no output)"
         if rc != 0:
             flags.append("UNIT GATE failed")
