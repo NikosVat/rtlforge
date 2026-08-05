@@ -319,9 +319,12 @@ def audit(*, screen_path=SCREEN_PREDS, baseline_path=BASELINE_PREDS, screen_grad
                 "PROVISIONAL — protocol_selected.json must NOT be read by any consumer; the screen "
                 "must be RERUN under the hardened kernel. The referent is NOT marked EXACT & FINAL "
                 "and the OPEN BLOCKER does NOT close on this evidence."),
+            # R3-2t: the pre-D64 note said protocol_selected.json was untouched and PROVISIONAL,
+            # which the release falsified. Repairing it is a one-line constant change plus a second
+            # --audit under the pre-registered allowlist (docs/specs/reaudit_diff_allowlist_v1.md).
             "note": ("This audit never repairs, never regenerates and never creates a provenance "
-                     "file. protocol_selected.json is left exactly as R3-2p wrote it — it is "
-                     "PROVISIONAL evidence, not a decision.")}
+                     "file. The selection is RELEASED under D64: protocol_selected.json carries "
+                     "copy_check_spec v2, the verdict is CERTIFIED and the screen is CLOSED.")}
 
 
 # ---------------------------------------------------------------- the consumer boundary

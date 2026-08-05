@@ -137,7 +137,7 @@
   },
   "determinism_verdict": "DETERMINISTIC_4BIT",
   "failing_checks": [],
-  "note": "This audit never repairs, never regenerates and never creates a provenance file. protocol_selected.json is left exactly as R3-2p wrote it \u2014 it is PROVISIONAL evidence, not a decision.",
+  "note": "This audit never repairs, never regenerates and never creates a provenance file. The selection is RELEASED under D64: protocol_selected.json carries copy_check_spec v2, the verdict is CERTIFIED and the screen is CLOSED.",
   "overall": "INDEPENDENT_PROVENANCED",
   "selection_status": "CERTIFIED \u2014 protocol_selected.json may be read",
   "unit": "R3-2s"
