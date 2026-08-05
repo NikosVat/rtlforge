@@ -36,6 +36,11 @@ R3_ARM_LOAD_CONFIG = {
     "revision": None,          # HF default revision; pinned here if ever set explicitly
 }
 
+# The ARM's leg label, parallel to r3_p1_protocol.LEG_A = "A_4bit_nf4". Declared HERE, the single
+# committed source (R3-2t step 3 spec), so the kernel that STAMPS it and the ingest that CHECKS it
+# read one name and cannot drift into two.
+R3_ARM_LEG = "R3_ARM_4bit_nf4"
+
 # Split files as packaged in the payload; (filename, preds_schema split label). Leg A covers all
 # three splits and runs FIRST (the required artifact must land before Leg B risks the clock).
 LEG_A_SPLITS = (("held_out.jsonl", "held"), ("public.jsonl", "public"),

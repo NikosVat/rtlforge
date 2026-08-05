@@ -59,7 +59,7 @@
     {
       "src": "sft/r3_config.py",
       "dst": "sft/r3_config.py",
-      "sha256": "39a84e91f7bbb50771930ad161894750bfaa36a7f550b0d7f5ad9c1c02f3a2e3"
+      "sha256": "e0a8292af120b9273cf9e9ff870006ec8332efef72b6c7f90d599d77f71739f6"
     },
     {
       "src": "sft/train_qlora.py",
