@@ -1101,3 +1101,14 @@ P1-P4 with different inputs to get a meaningful number (the unit forbids it, and
 different ARM, not different evaluator inputs). Rejected: treating the 197/197 identity as a copy
 suspicion (the anti-copy check passed, the run stamps and all three out-of-file legs are present, and
 under a CERTIFIED DETERMINISTIC_4BIT path identity is the PREDICTED result of re-running the base).
+
+D69 2026-08-06 | The ## HUMAN ACTION section is a GUARDED artifact: check_state.check_human_action
+    fails STATE unless it is `HUMAN ACTION: none` or a conforming operator guide (>= 2 numbered steps,
+    each with cmd:/expect:, a DONE WHEN: line, <= 30 lines). | Rationale: ORCHESTRATOR.md requires a
+    do-this-now checklist and the screen's pip_freeze.txt was lost to a prose one-liner nobody could
+    act from; a guard makes that decay fail on the next unit, not the next paper draft. The check is
+    stdlib-only with no host_only marker so it runs inside the hermetic gate. | Rejected: leaving it
+    prose (the exact failure that already cost one artifact); adding a "banner missing ARM_FLAG_LINE"
+    style token check (the token lives in the STAGING log, not a copied-back artifact — see R3-2u);
+    requiring `if not:` in the guard (kept in the rendered guide for readability, not enforced, to
+    keep the machine-checkable surface minimal).

@@ -2529,3 +2529,35 @@ Commands:
 - bash scripts/unit_gate.sh (UNCHANGED)                    -> 1294 passed, 2 skipped, 6 deselected
 - python scripts/check_state.py                            -> STATE OK
 - grade_base_4bit.json sha256 9c3988bb.. UNCHANGED; git status clean for that path.
+
+## 2026-08-06 — R3-2t-a: RENDER THE HUMAN ACTION GUIDE + GUARD IT (docs + guard only; no GPU, no arm work)
+
+Replaced the one-line prose `## HUMAN ACTION` in docs/STATE.md with a COMPACT operator checklist for
+the base@4bit arm run, derived only from what is in the repo (sft/kaggle/R3_RUN.md "THE ARM RUN",
+build_and_push.sh's ARM_FLAG_LINE staging assert). 3 numbered steps (push -> copy back -> verify),
+each with cmd:/expect:/if-not; 18 lines. It names the abort condition (`[stage] ARM = True   #
+ARM_FLAG_LINE` or the push aborts, never force past it), enumerates ALL FOUR artifacts src->dest,
+marks arm_pip_freeze.txt CONTRACTUAL (its absence invalidates the arm — the screen's pip freeze was
+written but never copied back), warns the Kaggle session must stay OPEN until all four are pulled, and
+ends with a real verify (197 rows in r3_arm_preds.jsonl + four files non-empty). It restates NO P1-P4
+threshold or base number — those stay owned by NEXT ACTION. No undocumented step -> no TODO, no FLAG.
+
+Guard: scripts/check_state.check_human_action (stdlib re only, no host_only marker) fails STATE with a
+NAMED reason + offending step number unless HUMAN ACTION is `HUMAN ACTION: none` OR a conforming guide
+(>= 2 numbered steps, every step with cmd: and expect:, a DONE WHEN: line, <= 30 lines); absent
+section also fails. tests/test_state_human_action.py pins the real STATE as passing and 7 failure
+modes as non-zero exits (absent, prose one-liner, missing cmd:, missing expect:, no DONE WHEN, >30
+lines, none+steps contradictory), plus `none` alone passing and the four-artifacts+ARM_FLAG_LINE
+naming assertion.
+
+Untouched (verified): scripts/r3_p1p4.py has an EMPTY diff vs HEAD and check_state's byte-freeze guard
+(FROZEN_SHAS) stays green; the arm contract spec, grade_base_4bit.json, scripts/unit_gate.sh and every
+sft/ artifact were not edited by this unit.
+
+Commands:
+- python scripts/check_state.py                            -> STATE OK (guard active)
+- uv run --frozen python -m pytest -q                      -> 542 passed, 771 skipped
+- uv run --frozen python -m pytest tests/test_state_human_action.py -q -> 11 passed
+- bash scripts/unit_gate.sh (UNCHANGED)                    -> 1305 passed, 2 skipped, 6 deselected
+- git diff --stat HEAD -- scripts/r3_p1p4.py              -> EMPTY (frozen evaluator untouched by unit)
+- PRE-EXISTING (not this unit): sft/data/r2f_reverify_audit.json left modified/uncommitted by R3-2u.

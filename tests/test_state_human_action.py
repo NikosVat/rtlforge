@@ -1,0 +1,111 @@
+"""Guard regression for the ## HUMAN ACTION operator guide (R3-2t-a).
+
+ORCHESTRATOR.md requires a COMPACT do-this-now checklist, not a prose sentence — the screen's
+pip_freeze.txt was lost to exactly that gap. check_state.check_human_action fails STATE with a
+NAMED reason unless the section is either 'HUMAN ACTION: none' or a conforming guide (>= 2
+numbered steps, each with cmd:/expect:, a DONE WHEN: line, <= 30 lines). These tests pin the real
+STATE as passing and every failure mode as a non-zero exit carrying the naming message."""
+import importlib.util
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+_spec = importlib.util.spec_from_file_location("check_state", ROOT / "scripts" / "check_state.py")
+cs = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(cs)
+
+# A minimal conforming guide — the base every mutation below starts from.
+GOOD = """## HUMAN ACTION — do the thing (one session)
+1. First step.
+   cmd:      echo one
+   expect:   ONE
+2. Second step.
+   cmd:      echo two
+   expect:   TWO
+DONE WHEN: both echoed.
+## SESSION
+"""
+
+# The pre-fix prose one-liner, kept as a fixture: it must be rejected.
+PROSE = ("## HUMAN ACTION — CONFIRM THE ARM DEFINITION before spending another T4 session. If the "
+         "intent was always to generate candidates, R3-2t armed the wrong kernel.\n## SESSION\n")
+
+
+def _expect_fail(text):
+    """check_human_action must sys.exit(1)."""
+    with pytest.raises(SystemExit) as e:
+        cs.check_human_action(text)
+    assert e.value.code == 1
+
+
+def test_real_state_passes():
+    cs.check_human_action((ROOT / "docs" / "STATE.md").read_text())  # no raise
+
+
+def test_good_fixture_passes():
+    cs.check_human_action(GOOD)  # no raise
+
+
+def test_none_alone_passes():
+    cs.check_human_action("HUMAN ACTION: none\n")  # no raise
+
+
+def test_section_absent_fails(capsys):
+    _expect_fail("## SESSION\nclear code chat: YES\n")
+    assert "absent" in capsys.readouterr().out
+
+
+def test_prose_oneliner_fails(capsys):
+    _expect_fail(PROSE)
+    assert "numbered step" in capsys.readouterr().out
+
+
+def test_step_missing_cmd_fails(capsys):
+    bad = GOOD.replace("   cmd:      echo one\n", "")
+    _expect_fail(bad)
+    out = capsys.readouterr().out
+    assert "cmd:" in out and "step 1" in out
+
+
+def test_step_missing_expect_fails(capsys):
+    bad = GOOD.replace("   expect:   TWO\n", "")
+    _expect_fail(bad)
+    out = capsys.readouterr().out
+    assert "expect:" in out and "step 2" in out
+
+
+def test_no_done_when_fails(capsys):
+    bad = GOOD.replace("DONE WHEN: both echoed.\n", "")
+    _expect_fail(bad)
+    assert "DONE WHEN" in capsys.readouterr().out
+
+
+def test_bloat_over_30_lines_fails(capsys):
+    filler = "".join(f"   note line {i}\n" for i in range(40))
+    bad = GOOD.replace("DONE WHEN: both echoed.\n", filler + "DONE WHEN: both echoed.\n")
+    _expect_fail(bad)
+    assert "30-line" in capsys.readouterr().out
+
+
+def test_none_plus_steps_is_contradictory(capsys):
+    bad = "HUMAN ACTION: none\n" + GOOD
+    _expect_fail(bad)
+    assert "contradictory" in capsys.readouterr().out
+
+
+def test_guide_names_all_four_artifacts_and_flag():
+    """The rendered guide must enumerate every arm artifact and the ARM_FLAG_LINE abort token."""
+    state = (ROOT / "docs" / "STATE.md").read_text()
+    sec = state[state.index("## HUMAN ACTION"):]
+    for tok in ("r3_arm_preds.jsonl", "r3_arm_env.json", "r3_arm_banner.txt",
+                "arm_pip_freeze.txt", "ARM_FLAG_LINE"):
+        assert tok in sec, f"HUMAN ACTION guide must name {tok}"
+
+
+if __name__ == "__main__":
+    test_real_state_passes()
+    test_good_fixture_passes()
+    test_none_alone_passes()
+    test_guide_names_all_four_artifacts_and_flag()
+    print("human-action guard: OK")

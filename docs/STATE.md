@@ -2,7 +2,7 @@
 SYSTEM: repo self-maintains via CLAUDE.md — reads this, works, rewrites it + appends RESULTS/DECISIONS, commits. Guard: scripts/check_state.py. Vocab: DONE|IN_PROGRESS|NEXT|pending, one active.
 Updated: 2026-08-06
 Phase: RTLForge R3-2 CANDIDATE GENERATION — **the arm ran, ingested, graded and evaluated CLEAN, and it carried NO INTERVENTION**. The kernel's ARM path is `_run_leg` over LEG_A_SPLITS with the SAME load config, the SAME frozen greedy decode, `no_training: True, adapter: None` — a base@4bit RE-EXECUTION. So the arm reproduced Leg A on 197/197 rows byte-for-byte, P1-P4 ran on a NULL CONTRAST (b=0 c=0 p=1.0) and returned CLOSE. That verdict STANDS and is not re-run. No candidate has been generated yet; the gate stays open.
-Last unit: R3-2u — arm artifacts ingested against the frozen contract, graded offline in R0, frozen evaluator run. Found and fixed a broken freeze (D67). Determinism extended n=30 -> n=197.
+Last unit: R3-2t-a — rendered the compact ## HUMAN ACTION operator guide for the arm run and GUARDED it in check_state (D69). Docs+guard+tests only; no R3 number, threshold, evaluator or sft/ artifact touched.
 
 ## Locked decisions — load-config confound, drift verdict, P1 form (read first)
 R1c base public 0.381 was UNQUANTIZED float16; R3 generates AND evaluates 4-bit NF4 (D38), so pre-reg P1/P3 compared across load configs. D39: re-measure under the arm's load config — REFERENT moved 0.381/1.000 -> base@4bit Leg A, THRESHOLDS UNCHANGED (P1 p<0.05, P2 breaks<=2, P3 held drop<=1, P4 delta>=+0.20). Base LOCKED qwen2.5-coder-7b; R0 verifier oracle; seed by code (D40); D56 evals under R3_ARM_LOAD_CONFIG (double_quant=False). D58: the fp16 gap is NONDETERMINISM. D59: P1 is variance-aware, SELECTED by the screen, thresholds UNCHANGED in BOTH branches. D60: ingest is HARD-FAIL/no-repair. D61: an untellable-from-a-copy screen is PROVISIONAL. D63: copy-check v2 (stamps read SCREEN-SIDE). D64: the screen is CERTIFIED, referent FINAL. D65: arm load-config parity is read from the PREDS rows — grade_base_4bit.json records NO load_config and is sha-pinned. D66: the arm contract + P1–P4 evaluator are frozen BEFORE the data; the evaluator DEFINES NOTHING. **D67: the freeze is pinned BY BYTES (6e412c6 had already drifted two frozen files); the five "no R3 number" guards are INVERTED to assert freeze-predates-data. D68: the R3-2t arm is a base re-execution, so P1-P4's CLOSE is a null contrast, not a negative result about any method.**
@@ -23,6 +23,7 @@ R1c base public 0.381 was UNQUANTIZED float16; R3 generates AND evaluates 4-bit 
 - [DONE] R3-2r/R3-2s 4-BIT DETERMINISM SCREEN — hardened SCREEN_N=30 run CERTIFIED by copy-check v2: INDEPENDENT_PROVENANCED, DETERMINISTIC_4BIT 30/30. Blocker CLOSED, referent FINAL (D63, D64).
 - [DONE] R3-2t ARM THE GENERATION (no GPU) — arm contract pre-registered alone (4ce8163) and the P1–P4 evaluator frozen against it (D65, D66). Kernel armed, ARM baked.
 - [DONE] R3-2u INGEST + GRADE + EVALUATE THE ARM — all four artifacts conform; parity match; 12 measured env keys; 934-line pip freeze; receipt idempotent; grade byte-reproducible; frozen evaluator run UNMODIFIED -> CLOSE. Freeze repaired and pinned (D67).
+- [DONE] R3-2t-a RENDER + GUARD THE HUMAN ACTION GUIDE — ## HUMAN ACTION is now a compact 3-step operator checklist (push -> copy back -> verify) with cmd:/expect: per step, guarded by check_state.check_human_action (D69). Docs+guard+tests only.
 - [NEXT] R3-2 CANDIDATE GENERATION — STILL OPEN. The arm that ran carries no intervention, so no candidate and no R3 contrast exists yet. Needs the sampled candidate kernel, not the baseline kernel's ARM path.
 - [pending] R3-3 pairs + preference-train + verdict; R4; Paper.
 
@@ -38,8 +39,25 @@ R1c base public 0.381 was UNQUANTIZED float16; R3 generates AND evaluates 4-bit 
 
 ## NEXT ACTION
 DECIDE what the R3 arm actually is, then run it. R3-2u proved the pipeline but measured nothing: the ARM path in the baseline kernel re-runs the base (`adapter: None`, greedy, LEG_A_SPLITS), so P1 compared base to itself. A real R3-2 needs an arm that DIFFERS from base@4bit — the candidate-generation kernel (SAMPLED k=8, temp 0.8, top_p 0.95, seed by code) writing the candidate rows R3-3's pairs + preference-train consume. The frozen contract, the evaluator, the ingest and the grading command all now work unmodified against any conforming 197-row arm artifact, so the offline half is DONE and reusable. Base@4bit stays EXACT & FINAL: public 46/155, held 6/12, probe 8/30 — never re-measure it.
-## HUMAN ACTION — CONFIRM THE ARM DEFINITION before spending another T4 session. If the intent was always "generate candidates with the sampled kernel", then R3-2t armed the wrong kernel and that is the single thing to fix.
+## HUMAN ACTION — Push, run, and pull back the base@4bit arm (one T4 session, within the 9.0h budget)
+1. PUSH the arm (ARM is BAKED into the staged kernel, not an env var), then on Kaggle: Save & Run All, GPU T4 x2.
+   cmd:      ARM=1 PUSH=1 bash sft/kaggle/build_and_push.sh
+   expect:   staging prints `[stage] ARM = True   # ARM_FLAG_LINE`, then a final `[push] readback OK` line
+   if not:   if the ARM line is missing the push ABORTS — never force past it; STOP and report the staging log
+2. COPY BACK all four from the Kaggle Output tab; keep the session OPEN until all four are pulled:
+     r3_arm_preds.jsonl -> sft/data/r3_arm_preds.jsonl
+     r3_arm_env.json    -> sft/runs/r3_baseline/arm_env.json
+     r3_arm_banner.txt  -> sft/runs/r3_baseline/arm_banner.txt
+     pip_freeze.txt     -> sft/runs/r3_baseline/arm_pip_freeze.txt   (CONTRACTUAL: its absence invalidates the arm — the screen's pip freeze was written but never copied back)
+   cmd:      ls -l sft/data/r3_arm_preds.jsonl sft/runs/r3_baseline/arm_env.json sft/runs/r3_baseline/arm_banner.txt sft/runs/r3_baseline/arm_pip_freeze.txt
+   expect:   all four listed, each non-zero size
+   if not:   a missing/empty file means the download did not land — re-pull it; do NOT close the Kaggle session first
+3. VERIFY the landed arm before any offline grading.
+   cmd:      test $(grep -c . sft/data/r3_arm_preds.jsonl) -eq 197 && echo ROWS_OK
+   expect:   ROWS_OK, and all four files from step 2 non-empty
+   if not:   STOP — a count != 197 or an empty file means a truncated run or partial pull; report the counts, do not grade
+DONE WHEN: all four arm artifacts sit in the repo non-empty and r3_arm_preds.jsonl has 197 rows; the offline grade + frozen evaluator (NEXT ACTION) then run with no GPU.
 ## SESSION
-clear code chat: YES — R3-2u committed clean, host green (531 passed / 0 failed), hermetic gate green (1294 passed / 6 deselected), STATE OK.
-new brain chat:  YES — STATE self-sufficient (the arm result, the null-contrast finding, D67/D68 and the open gate are above; R3-2u numbers in RESULTS).
-paste forward: nothing — this STATE plus the R3-2u RESULTS block carry the whole result. The next input is a DECISION about the arm, then a GPU run.
+clear code chat: YES — R3-2t-a committed clean, host green (542 passed / 0 failed), hermetic gate green (1305 passed / 6 deselected), STATE OK with the new HUMAN ACTION guard active.
+new brain chat:  YES — STATE self-sufficient (the arm result, the null-contrast finding, D67/D68/D69, the open gate and the now-guarded HUMAN ACTION guide are above; R3-2t-a numbers in RESULTS).
+paste forward: nothing — this STATE plus the R3-2t-a RESULTS block carry the whole result. FLAG: sft/data/r2f_reverify_audit.json is modified/uncommitted from R3-2u, untouched here. The next input is a DECISION about the arm, then a GPU run.

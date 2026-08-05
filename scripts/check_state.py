@@ -59,6 +59,7 @@ def main():
     if gone: fail(f"DONE artifact(s) declared in STATE but missing from disk: {', '.join(gone)}")
     check_frozen()
     check_session(t)
+    check_human_action(t)
     print(f"STATE OK  |  phase='{phase}'  active='{a}'"); sys.exit(0)
 
 def check_frozen():
@@ -98,5 +99,41 @@ def check_session(t):
             fail("## SESSION 'new brain chat: YES' but the newest RESULTS.md entry is empty")
         if not session_hygiene.last_unit_matches(t, rtext):
             fail("## SESSION 'new brain chat: YES' but STATE 'Last unit' != newest RESULTS entry")
+
+def check_human_action(t):
+    """FAIL unless ## HUMAN ACTION is either the no-op form 'HUMAN ACTION: none' or a conforming
+    operator guide: >= 2 numbered steps, EVERY step carrying a 'cmd:' and an 'expect:' line, a
+    'DONE WHEN:' line, and section length <= 30 lines. ORCHESTRATOR.md requires the do-this-now
+    guide; the screen's pip_freeze.txt was lost to a prose one-liner nobody could act from, so a
+    decayed guide must fail loudly here rather than the next paper draft. stdlib (re) only — runs
+    in the hermetic image. Messages name the violated rule and the offending step number."""
+    sec = re.search(r"(?ms)^##\s*HUMAN ACTION\b.*?(?=^##\s|\Z)", t)
+    noop = re.search(r"(?m)^(?:##\s*)?HUMAN ACTION:\s*none\s*$", t)
+    if not sec and not noop:
+        fail("## HUMAN ACTION section is absent — need 'HUMAN ACTION: none' or a conforming guide")
+    body = sec.group(0) if sec else ""
+    steps = re.findall(r"(?m)^\s*\d+\.", body)
+    if noop:
+        if steps:
+            fail("## HUMAN ACTION says 'none' but also lists numbered steps — contradictory")
+        return  # no-op form (a)
+    lines = body.splitlines()
+    while lines and not lines[-1].strip():
+        lines.pop()
+    if len(lines) > 30:
+        fail(f"## HUMAN ACTION guide is {len(lines)} lines — exceeds the 30-line cap")
+    if len(steps) < 2:
+        fail(f"## HUMAN ACTION guide has {len(steps)} numbered step(s) — need at least 2")
+    idxs = [i for i, ln in enumerate(lines) if re.match(r"^\s*\d+\.", ln)]
+    for j, start in enumerate(idxs):
+        end = idxs[j + 1] if j + 1 < len(idxs) else len(lines)
+        block = lines[start:end]
+        num = re.match(r"^\s*(\d+)\.", lines[start]).group(1)
+        if not any(re.match(r"^\s*cmd:", b) for b in block):
+            fail(f"## HUMAN ACTION step {num} has no 'cmd:' line")
+        if not any(re.match(r"^\s*expect:", b) for b in block):
+            fail(f"## HUMAN ACTION step {num} has no 'expect:' line")
+    if not re.search(r"(?m)^\s*DONE WHEN:", body):
+        fail("## HUMAN ACTION guide has no 'DONE WHEN:' line")
 
 if __name__ == "__main__": main()
