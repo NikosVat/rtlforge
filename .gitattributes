@@ -1,3 +1,11 @@
 *.sh text eol=lf
 sft/data/r2f_seq_pool.jsonl text eol=lf
 sft/data/r2f_seq_pool.report.json text eol=lf
+# R3-2u: core.autocrlf=true would rewrite these on checkout and break every sha256 the arm receipt
+# pins (arm_ingest.json) — the artifacts are evidence, so their bytes must survive a fresh clone.
+sft/data/r3_arm_preds.jsonl text eol=lf
+sft/runs/r3_baseline/arm_env.json text eol=lf
+sft/runs/r3_baseline/arm_banner.txt text eol=lf
+sft/runs/r3_baseline/arm_pip_freeze.txt text eol=lf
+sft/runs/r3_baseline/arm_ingest.json text eol=lf
+sft/runs/r3_baseline/grade_arm_4bit.json text eol=lf

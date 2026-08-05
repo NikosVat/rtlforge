@@ -2443,3 +2443,89 @@ GATE / DoD.
 - `protocol_selected.json` opened only inside `r3_screen_audit.py` — pinned by
   `test_the_audit_module_is_the_only_reader_of_protocol_selected`, which scans sft/ and scripts/.
 - payload manifest re-frozen twice (sft/r3_config.py gained R3_ARM_LEG; kernel_r3_baseline changed).
+
+## 2026-08-06 — R3-2u: INGEST + GRADE + EVALUATE THE ARM — conforms, and it is a NULL CONTRAST
+The arm artifacts pass every frozen-contract check and the frozen evaluator ran UNMODIFIED. The
+verdict is CLOSE and STANDS. It is not evidence about any method: the arm carried no intervention.
+
+STEP 0 — PRECHECK found FOUR problems, none of them in the arm data (no edits made before reporting):
+ (a) copy-back landed in the wrong directory: r3_arm_env.json / r3_arm_banner.txt / arm_pip_freeze.txt
+     were in sft/data/, not sft/runs/r3_baseline/. Resolved by git mv; sha256 identical before/after.
+ (b) scripts/r3_p1p4.py does NOT exist at 4ce8163 (that commit pre-registered the CONTRACT ALONE).
+     The evaluator was frozen at f2bbb10. Spec blob at 4ce8163 = ca8d724, UNCHANGED.
+ (c) THE FREEZE WAS BROKEN: 6e412c6 edited scripts/r3_p1p4.py (b4ba466 -> e59008b) and
+     tests/test_r3_p1p4.py (61b730d -> 7afbca7). Four hunks, all comment/docstring/help text; no
+     logic, threshold, fixture or constant moved. Restored to f2bbb10 bytes (D67, commit 6c08ba6).
+     Audited the whole of 6e412c6: sft/r3_config.py, tests/fixtures/r3_arm/* (3), payload_manifest,
+     the spec, grade_base_4bit.json and scripts/unit_gate.sh are all byte-identical to their freeze.
+ (d) the DoD command `git diff --stat 00cdef9e -- ...grade_base_4bit.json` cannot run: 00cdef9e is
+     not a git rev, it is the sha256 of sft/data/r3_baseline_preds.jsonl. Verified the equivalent:
+     grade_base_4bit.json sha256 9c3988bb.. == IMMUTABLE_SHAS, tree clean, last touched a082235.
+
+STEP 0b — the five "no R3 number exists" guards were INVERTED to assert freeze-predates-data, in
+c5e636c, landing BEFORE any arm artifact was committed. Old and new assertions both in the diff;
+negative control test_freeze_guard_fires_on_a_mutated_byte proves the new guard fires. New pin:
+r3_p1_protocol.FROZEN_SHAS (3 entries, keyed path@commit), enforced by scripts/check_state.py.
+
+STEP 1 — scripts/r3_arm_ingest.py (new, read-only, reuses r3_p1p4.ingest_arm rather than restating
+the contract). python scripts/r3_arm_ingest.py --strict -> ARM INGEST OK:
+  rows 197  splits {public 155, held 12, probe 30}  id set AND emission order == Leg A
+  run_id 8e5b435b-854e-47b4-b675-13c49f84bc3c — ONE distinct, on every row; != screen 919b73d2;
+    absent from r3_baseline_preds.jsonl
+  load-config parity match=True, read from the PREDS ROWS both sides (D65):
+    {dtype float16, load_in_4bit true, quant_type nf4, double_quant FALSE, compute_dtype float16,
+     device_map "{'': 0}", revision null} — identical arm vs base@4bit leg A
+  env 12 MEASURED keys (the 11 + run_id tie), screen_n=197; banner sha 9da1f36f.., carries
+    "[mode] ... path=arm ... run_id=8e5b435b.."; pip freeze 934 lines (CONTRACTUAL, and present —
+    the first time all three out-of-file legs exist for any R3 run)
+  anti-copy: NOT byte-identical to r3_baseline_preds.jsonl or r3_screen_preds.jsonl (PASS)
+  identity vs base@4bit: 197/197 = 1.000 — REPORTED ONLY, not gated, compared to no threshold
+  receipt sft/runs/r3_baseline/arm_ingest.json; re-run -> BYTE-IDENTICAL (idempotent)
+
+STEP 2 — GRADE OFFLINE, entrypoint+flags resolved from a082235 (the commit that wrote the referent),
+reused with only --preds/--out moved (no --leg: it selects A|B by prefix and would drop every
+R3_ARM row). Hermetic rtlforge-verifier:r0, --network=none:
+  held 0.500 n=12 | public 0.297 n=155 | probe 0.267 n=30
+  -> grade_arm_4bit.json sha256 9c3988bb.. == grade_base_4bit.json BYTE-FOR-BYTE.
+  Idempotence: regraded to a temp path, cmp byte-identical.
+
+STEP 3 — FROZEN EVALUATOR, run unmodified (blob b4ba466 == f2bbb10):
+  R3 P1-P4 — CLOSE
+    P1 FAIL: arm 0.2968 vs base 0.2968, b=0 c=0, p=1.0 (alpha 0.05)
+    P2 ok  : 0 base-passing broken (max 2)
+    P3 ok  : held drop 0 (max 1)
+    P4 ok  : delta -0.0301 (flag at >= 0.20) — diagnostic, never a gate
+  -> sft/runs/r3/r3_p1p4.json. NOT re-run, NOT softened, no post-hoc analysis added.
+
+WHAT THE VERDICT MEANS, read from the kernel and not from the numbers: kernel_r3_baseline's ARM path
+is _run_leg over LEG_A_SPLITS with LEG_ARM = {leg R3_ARM_4bit_nf4, load_config R3_ARM_LOAD_CONFIG} —
+the SAME load config as Leg A, the same frozen greedy decode, and the run meta records
+"no_training": true, "adapter": null. The arm IS base@4bit, re-executed. Hence 197/197 identity,
+hence b=c=0 and p=1.0. P1 could not have passed and P2/P3 could not have failed. CLOSE here is a
+null contrast (D68), NOT a negative result about preference training, which has not been run.
+Two things it does buy, both real: the arm artifact contract works end to end against real data, and
+4-bit DETERMINISM now holds at n=197 rather than the n=30 the screen certified.
+
+STEP 4 — tests/test_r3_arm_ingest.py (new, 29 tests, stdlib-only so all run in the gate; no
+host_only marker needed). Layer A contract tests against the REAL artifacts; layer B failure modes
+on tmp_path fixtures, each required to exit non-zero naming the violated check: missing file, empty
+and trivial pip freeze, two run_ids, run_id == the screen's, declared-not-measured env key, missing
+env key, double_quant=True parity mismatch, wrong row count, duplicate id, reordered rows, banner
+without path=arm, banner with a foreign run_id, stamp-stripped rows, byte-identical copy of base.
+NOTE: the unit asked for a "banner missing ARM_FLAG_LINE" case. The FROZEN contract (section 3)
+defines the banner as `[mode] SCREEN_N=... path=... kernel_script=... run_id=...` and R3_RUN.md puts
+`[stage] ARM = True   # ARM_FLAG_LINE` in the STAGING log, which is not a copied-back artifact.
+Requiring that token here would fail a CONFORMING artifact on a rule the contract never states, so
+the case is implemented as banner-missing-path=arm + banner-with-foreign-run_id.
+
+ALSO: .gitattributes pins the five arm artifacts to eol=lf. core.autocrlf=true and no attribute
+would rewrite them CRLF on a fresh checkout and break every sha256 the receipt records.
+
+Commands:
+- python scripts/r3_arm_ingest.py --strict                 -> ARM INGEST OK (twice, byte-identical)
+- docker run --network=none rtlforge-verifier:r0 -m sft.eval.grade_r2f --preds/--out  -> arm grade
+- python scripts/r3_p1p4.py --arm-preds ... --arm-grade ... --out sft/runs/r3/r3_p1p4.json -> CLOSE
+- uv run --frozen python -m pytest -q                      -> 531 passed, 771 skipped
+- bash scripts/unit_gate.sh (UNCHANGED)                    -> 1294 passed, 2 skipped, 6 deselected
+- python scripts/check_state.py                            -> STATE OK
+- grade_base_4bit.json sha256 9c3988bb.. UNCHANGED; git status clean for that path.

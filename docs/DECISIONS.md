@@ -1072,3 +1072,32 @@ landed is exactly the post-hoc discretion pre-registration exists to remove. | R
 drift with a recorded rationale (buys nothing, costs the byte claim). Rejected: retiring the five
 guards as spent (loses any standing check that the freeze predates the data). Rejected: gating them on
 a PREREG_CLOSED marker (a second piece of state to maintain, for no extra assurance).
+
+2026-08-06 | D68 - THE R3-2t ARM IS A BASE RE-EXECUTION, SO R3-2u's P1-P4 "CLOSE" IS A NULL CONTRAST
+AND MUST NEVER BE REPORTED AS A TESTED HYPOTHESIS. Read from the kernel, not inferred from the
+numbers: kernel_r3_baseline.py builds LEG_ARM = {leg R3_ARM_4bit_nf4, load_config
+dict(R3_ARM_LOAD_CONFIG)} - the SAME single-source load config as LEG_A - and runs _run_leg over
+LEG_A_SPLITS under the frozen R1c greedy decode, with run meta recording "no_training": true and
+"adapter": null. There is no adapter, no training, no sampling: the arm generates with the BASE model
+on the SAME 197 tasks. EVIDENCE IT BEHAVED EXACTLY SO: 197/197 completions byte-identical to Leg A,
+and grade_arm_4bit.json byte-identical to grade_base_4bit.json (both sha256 9c3988bb..). CONSEQUENCE
+FOR P1: b=0, c=0, McNemar p=1.0 - P1 could not have passed and P2/P3 could not have failed, whatever
+the model or the method. The verdict STANDS as printed (it was produced by the frozen evaluator on
+conforming data, and softening or re-running it is exactly the discretion pre-registration removes),
+but its INTERPRETATION is fixed here: nothing about preference training was tested, because
+preference training has not been run. WHAT R3-2u DOES ESTABLISH, both real and both worth keeping:
+(i) the pre-registered arm artifact contract, the ingest, the resolved grading command and the frozen
+evaluator all work end to end against real Kaggle data, so the offline half of R3-2 is done and
+reusable against any conforming 197-row arm; (ii) 4-bit determinism now holds at n=197, not the n=30
+the screen certified - a strictly stronger version of the DETERMINISTIC_4BIT finding, obtained free.
+NOTE ALSO that 197/197 identity puts the arm squarely in the spec section 8 scenario (in content, the
+rows are a stamped Leg A), so independence rests entirely on out-of-file evidence - and for the arm
+all three legs exist for the first time: run_id 8e5b435b on every row, 12 measured env keys, the
+path=arm banner, and a 934-line pip freeze. | Rationale: the number is not wrong, the LABEL would
+have been: filing CLOSE under "R3-2 candidate generation ran and did not beat base" would put a null
+contrast in the paper as a negative result, which is a far worse error than an open gate. | Rejected:
+marking the R3-2 gate DONE (no candidate exists; the contrast is base-vs-base). Rejected: re-running
+P1-P4 with different inputs to get a meaningful number (the unit forbids it, and the fix is a
+different ARM, not different evaluator inputs). Rejected: treating the 197/197 identity as a copy
+suspicion (the anti-copy check passed, the run stamps and all three out-of-file legs are present, and
+under a CERTIFIED DETERMINISTIC_4BIT path identity is the PREDICTED result of re-running the base).

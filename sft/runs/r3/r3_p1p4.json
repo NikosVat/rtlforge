@@ -1,0 +1,142 @@
+{
+  "P1_public_beats_baseline_significantly": {
+    "alpha": 0.05,
+    "bar": 0.2968,
+    "base_pass_at_1": 0.2968,
+    "mcnemar_b_fixed": 0,
+    "mcnemar_c_broken": 0,
+    "mcnemar_p_two_sided": 1.0,
+    "ok": false,
+    "r3_pass_at_1": 0.2968,
+    "rule": "public pass@1 > the MEASURED same-load-config baseline AND McNemar exact two-sided p < 0.05"
+  },
+  "P2_non_target_regression": {
+    "base_passing_broken": 0,
+    "max_allowed": 2,
+    "ok": true,
+    "rule": "of problems the BASE passes, R3 may break at most 2 (R2f broke 10)"
+  },
+  "P3_heldout_regression_guard": {
+    "held_drop": 0,
+    "max_allowed": 1,
+    "ok": true,
+    "rule": "a drop of more than 1 held-out problem fails"
+  },
+  "P4_memorization_diagnostic": {
+    "delta": -0.0301,
+    "flag": false,
+    "flag_threshold": 0.2,
+    "note": "diagnostic only \u2014 flags, does NOT fail; a flagged delta requires the templated_seq pair share to be read alongside it.",
+    "probe_pass_at_1": 0.2667,
+    "public_pass_at_1": 0.2968,
+    "templated_seq_pair_share": null
+  },
+  "arm_grade_shape": {
+    "n_graded": 197,
+    "per_split": {
+      "held": 12,
+      "probe": 30,
+      "public": 155
+    }
+  },
+  "arm_ingest": {
+    "leg": "R3_ARM_4bit_nf4",
+    "leg_a_load_config": {
+      "compute_dtype": "float16",
+      "device_map": "{'': 0}",
+      "double_quant": false,
+      "dtype": "float16",
+      "load_in_4bit": true,
+      "quant_type": "nf4",
+      "revision": null
+    },
+    "load_config": {
+      "compute_dtype": "float16",
+      "device_map": "{'': 0}",
+      "double_quant": false,
+      "dtype": "float16",
+      "load_in_4bit": true,
+      "quant_type": "nf4",
+      "revision": null
+    },
+    "n": 197,
+    "row_keys": [
+      "completion",
+      "id",
+      "kernel_script",
+      "leg",
+      "load_config",
+      "run_id",
+      "run_started_utc",
+      "split"
+    ],
+    "run_id": "8e5b435b-854e-47b4-b675-13c49f84bc3c",
+    "same_order": true,
+    "same_set": true,
+    "split_counts": {
+      "held": 12,
+      "probe": 30,
+      "public": 155
+    }
+  },
+  "base_referent_read": {
+    "held": {
+      "n": 12,
+      "pass": 6
+    },
+    "probe": {
+      "n": 30,
+      "pass": 8
+    },
+    "public": {
+      "n": 155,
+      "pass": 46
+    }
+  },
+  "baseline": {
+    "historical_note": "the R1c 0.381/1.000 pair was measured UNQUANTIZED float16 and is provenance only; using it as the bar for a 4-bit arm would confound the arm with quantization (D38/D39)",
+    "measured_held_pass_at_1": 0.5,
+    "measured_public_pass_at_1": 0.2968,
+    "r1c_historical_float16_held": 1.0,
+    "r1c_historical_float16_public": 0.381,
+    "r2f_secondary_context_only": 0.4,
+    "source": "read from the baseline grade artifact (same load config as the arm)"
+  },
+  "decision_rule": "PASS = P1 AND P2 AND P3 (P4 is a diagnostic flag, not a gate)",
+  "load_config_parity": {
+    "base@4bit_leg_a_preds": {
+      "compute_dtype": "float16",
+      "device_map": "{'': 0}",
+      "double_quant": false,
+      "dtype": "float16",
+      "load_in_4bit": true,
+      "quant_type": "nf4",
+      "revision": null
+    },
+    "match": true,
+    "r3_arm_preds": {
+      "compute_dtype": "float16",
+      "device_map": "{'': 0}",
+      "double_quant": false,
+      "dtype": "float16",
+      "load_in_4bit": true,
+      "quant_type": "nf4",
+      "revision": null
+    }
+  },
+  "pass": false,
+  "protocol": {
+    "cost": "R3 T4 budget unchanged (1x).",
+    "discordant_pair": "a task is a discordant pair iff arm != referent on the single run.",
+    "fp16_status": "R1c 0.381 and Leg B 0.323 are ADVISORY-ONLY; they never enter P1-P4.",
+    "k_replicates": 1,
+    "mcnemar": "P1 McNemar stands EXACTLY as pre-registered, over the single-run per-task outcomes.",
+    "open_blocker": "CLOSES",
+    "protocol": "(a) SINGLE-RUN-VALID",
+    "referent": "base@4bit public pass@1 = 0.297 (46/155) is EXACT and FINAL (held 0.500 6/12, probe 0.267 8/30).",
+    "threshold": "THRESHOLD UNCHANGED: P1 McNemar exact two-sided p<0.05 (and P2 breaks<=2, P3 held drop<=1, P4 delta>=+0.20 UNCHANGED). Only the unit of observation is at issue.",
+    "unit_of_observation": "ONE run per config; a per-task pass is that run's verdict. The 4-bit arm-vs-referent comparison is bit-stable, so one run is a sufficient statistic."
+  },
+  "unit": "R3-2t",
+  "verdict": "CLOSE \u2014 R3 does not clear the pre-registered rule (P1 AND P2 AND P3)"
+}

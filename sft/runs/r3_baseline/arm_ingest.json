@@ -1,0 +1,114 @@
+{
+  "anti_copy": {
+    "byte_identical_to": [],
+    "compared_against": [
+      "r3_baseline_preds.jsonl",
+      "r3_screen_preds.jsonl"
+    ]
+  },
+  "banner": {
+    "line": "[mode] SCREEN_N=0 path=arm kernel_script=kernel_r3_baseline.py run_id=8e5b435b-854e-47b4-b675-13c49f84bc3c",
+    "run_id_matches_rows": true,
+    "sha256": "9da1f36f2f2fbc1454332c7cad7f02872365db0b1c8a3db5e27b32706b336e4f"
+  },
+  "contract": "docs/specs/r3_arm_artifact_spec_v1.md@4ce8163",
+  "env": {
+    "measured_keys": [
+      "accelerate",
+      "bitsandbytes",
+      "cuda",
+      "kaggle_kernel_slug",
+      "kernel_script",
+      "model_revision",
+      "run_id",
+      "run_started_utc",
+      "screen_n",
+      "tokenizers",
+      "torch",
+      "transformers"
+    ],
+    "n_measured": 12,
+    "provenance_verdict": "PROVENANCED",
+    "screen_n": 197
+  },
+  "evaluator": "scripts/r3_p1p4.py@f2bbb10",
+  "frozen_drift": [],
+  "grade_cmd": "MSYS_NO_PATHCONV=1 docker run --rm --network=none -v \"$(pwd -W 2>/dev/null || pwd)\":/w -w /w rtlforge-verifier:r0 python -m sft.eval.grade_r2f --preds sft/data/r3_arm_preds.jsonl --out sft/runs/r3_baseline/grade_arm_4bit.json",
+  "grade_cmd_sha256": "fe01b1e07177310441f840523a13cb2b27f82e995fd8196849ecab37a4971a7b",
+  "grade_out": "sft/runs/r3_baseline/grade_arm_4bit.json",
+  "identity_vs_base_4bit": {
+    "gated": false,
+    "identical": 197,
+    "n_compared": 197,
+    "note": "reported metric only; DETERMINISTIC_4BIT makes a high rate the expected result of a deterministic path, not evidence of copying",
+    "rate": 1.0
+  },
+  "leg": "R3_ARM_4bit_nf4",
+  "load_config_parity": {
+    "arm": {
+      "compute_dtype": "float16",
+      "device_map": "{'': 0}",
+      "double_quant": false,
+      "dtype": "float16",
+      "load_in_4bit": true,
+      "quant_type": "nf4",
+      "revision": null
+    },
+    "base_4bit_leg_a": {
+      "compute_dtype": "float16",
+      "device_map": "{'': 0}",
+      "double_quant": false,
+      "dtype": "float16",
+      "load_in_4bit": true,
+      "quant_type": "nf4",
+      "revision": null
+    },
+    "verdict": {
+      "base@4bit_leg_a_preds": {
+        "compute_dtype": "float16",
+        "device_map": "{'': 0}",
+        "double_quant": false,
+        "dtype": "float16",
+        "load_in_4bit": true,
+        "quant_type": "nf4",
+        "revision": null
+      },
+      "match": true,
+      "r3_arm_preds": {
+        "compute_dtype": "float16",
+        "device_map": "{'': 0}",
+        "double_quant": false,
+        "dtype": "float16",
+        "load_in_4bit": true,
+        "quant_type": "nf4",
+        "revision": null
+      }
+    }
+  },
+  "pip_freeze": {
+    "lines": 934,
+    "sha256": "6154f1c707d71f7b6ad84d04c8476827507fa6cd1a78bf3a2635d1451c382e76"
+  },
+  "rows": 197,
+  "run_id": "8e5b435b-854e-47b4-b675-13c49f84bc3c",
+  "run_id_non_collision": {
+    "arm": "8e5b435b-854e-47b4-b675-13c49f84bc3c",
+    "base_preds": [],
+    "collides": false,
+    "screen": "919b73d2-8ece-4ae5-ba00-7fe2fa7c79f1"
+  },
+  "same_emission_order_as_leg_a": true,
+  "same_id_set_as_leg_a": true,
+  "sha256": {
+    "arm_banner": "9da1f36f2f2fbc1454332c7cad7f02872365db0b1c8a3db5e27b32706b336e4f",
+    "arm_env": "f070239a6487f1dbed9be2a5f9ea7b58cd0574b7343d418a83b18d4a09a2e775",
+    "arm_pip_freeze": "6154f1c707d71f7b6ad84d04c8476827507fa6cd1a78bf3a2635d1451c382e76",
+    "arm_preds": "ccc4e5255d1b8c80f1de6280c9c2f7db3e2151b08a2e701046ab38cfe7a41b93"
+  },
+  "split_counts": {
+    "held": 12,
+    "probe": 30,
+    "public": 155
+  },
+  "unit": "R3-2u"
+}

@@ -1,0 +1,1 @@
+[mode] SCREEN_N=0 path=arm kernel_script=kernel_r3_baseline.py run_id=8e5b435b-854e-47b4-b675-13c49f84bc3c
