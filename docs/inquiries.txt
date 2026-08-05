@@ -1,15 +1,13 @@
 unit: R3-2u
 arm.run_id: 8e5b435b-854e-47b4-b675-13c49f84bc3c
-arm.rows: public 155 / held 12 / probe 30 (197 total, id set AND order == Leg A)
-loadcfg.parity: match=True (read from preds rows both sides, D65; 4-bit NF4, double_quant=False)
+arm.rows: public 155 / held 12 / probe 30 (197, id set AND order == Leg A)
+loadcfg.parity: match=True, read from preds rows both sides (D65); 4-bit NF4, double_quant=False
 env.measured_keys: 12 (the 11 screen_env keys + run_id tie); screen_n=197
 pipfreeze.lines: 934
-identity.rate: 1.0 (197/197 identical to base@4bit; REPORTED ONLY, not gated)
+identity.rate: 1.0 (197/197 identical to base@4bit; REPORTED ONLY, never gated)
 arm.scores: public 46/155 / held 6/12 / probe 8/30
 p1.p: 1.0 (b=0 c=0, alpha 0.05) -> P1 FAIL
-p2.breaks: 0 (max 2) -> ok
-p3.drop: 0 (max 1) -> ok
+p2.breaks_p3.drop: breaks 0 (max 2) ok / held drop 0 (max 1) ok — merged, INQ_MAX is 12 for 14 keys
 p4.delta: -0.0301 (flag at >= 0.20) -> no flag
-p1p4.verdict: CLOSE — NULL CONTRAST, arm is a base re-execution (D68), nothing tested
-grade.cmd_sha: fe01b1e07177 (sft.eval.grade_r2f, R0 --network=none, from a082235)
-evaluator.frozen: yes vs f2bbb10 (NOT 4ce8163 — not in that tree); repaired first, D67
+p1p4.verdict: CLOSE — NULL CONTRAST, arm is a base re-execution (D68), nothing was tested
+grade.cmd_sha_evaluator.frozen: fe01b1e07177 / frozen yes vs f2bbb10 (NOT 4ce8163), repaired D67
