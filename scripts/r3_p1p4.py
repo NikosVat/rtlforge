@@ -57,7 +57,7 @@ SCHEMA_INSUFFICIENT = "SCHEMA_INSUFFICIENT"
 
 # The base@4bit referent, EXACT & FINAL (D64). NOT the source of the numbers — the numbers are read
 # out of the grade artifact; this is what that read must REPRODUCE. A mismatch means the referent
-# moved under us, invalidating every comparison downstream, so it is a hard fail, not a warning.
+# moved under us, which invalidates every comparison downstream, so it is a hard fail, not a warning.
 BASE_EXPECTED = {"public": (46, 155), "held": (6, 12), "probe": (8, 30)}
 
 # Contract §2 and §5 (docs/specs/r3_arm_artifact_spec_v1.md).
@@ -82,7 +82,7 @@ def _refuse(msg: str):
 
 # ---------------------------------------------------------------- 1. ARM INGEST (hard-fail)
 def leg_a_reference() -> list[dict]:
-    """Leg A's 197 rows IN EMISSION ORDER — the id set AND order the arm must equal (contract 5)."""
+    """Leg A's 197 rows IN EMISSION ORDER — the id set AND order the arm must equal (contract §5)."""
     rows = [r for r in P._read_jsonl(P.BASELINE_PREDS) if r.get("leg") == P.LEG_A]
     if len(rows) != ARM_ROWS:
         _fail(f"Leg A reference has {len(rows)} rows, expected {ARM_ROWS} — the referent moved")
@@ -274,7 +274,7 @@ def main(argv=None) -> int:
     ap.add_argument("--arm-grade", required=True, help="the arm's grade_r2f-shaped grade JSON")
     ap.add_argument("--base-grade", default=None, help=f"default: {P.GRADE_A.name}")
     ap.add_argument("--templated-seq-share", type=float, default=None)
-    ap.add_argument("--out", default=None, help="write the verdict JSON here (default: stdout)")
+    ap.add_argument("--out", default=None, help="write the verdict JSON here (default: stdout only)")
     ap.add_argument("--no-protocol-check", action="store_true",
                     help="skip require_certified_selection() — PREFLIGHT/FIXTURE USE ONLY")
     args = ap.parse_args(argv)

@@ -101,7 +101,7 @@ def test_P1_requires_beating_the_bar_not_just_significance():
 
 @pytest.mark.parametrize("c, expect_ok", [(2, True), (3, False)])
 def test_P2_boundary_at_two_breaks(c, expect_ok):
-    """A 'break' = a public problem the BASE passes and the arm does not (r3_verdict._paired_bc)."""
+    """A 'break' is a public problem the BASE passes and the arm does not (r3_verdict._paired_bc)."""
     base, arm = _pair(b=9, c=c)
     p2 = V.verdict(base, arm)["P2_non_target_regression"]
     assert p2["base_passing_broken"] == c

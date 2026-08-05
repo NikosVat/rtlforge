@@ -1041,3 +1041,34 @@ byte-for-byte a deterministic rerun - so the basis stays out-of-file evidence (b
 measured env keys, that session's pip freeze). Preflight: a synthetic 197-row fixture runs
 ingest -> grade-shape -> verdict with no GPU; the stamp-stripped control is refused
 SCHEMA_INSUFFICIENT.
+
+2026-08-06 | D67 - THE PRE-REGISTRATION FREEZE IS PINNED BY BYTES, AND TWO FROZEN FILES HAD ALREADY
+DRIFTED. Found by R3-2u's STEP 0 precheck, before any arm number was computed.
+FINDING 1 (the freeze moved): commit 6e412c6 ("arm the kernel + one explicit bash resolution
+repo-wide") also edited scripts/r3_p1p4.py (blob b4ba466 -> e59008b) and tests/test_r3_p1p4.py
+(61b730d -> 7afbca7), neither mentioned in its message and neither bash-related. Three hunks in the
+evaluator (a comment reword, a --out help string, and a docstring where "SS5" lost its section sign)
+and one docstring reword in the test. NO logic, threshold, fixture or constant moved: sft/r3_config.py,
+all three tests/fixtures/r3_arm/*, payload_manifest.json, the spec at 4ce8163, grade_base_4bit.json and
+scripts/unit_gate.sh are all byte-identical to their freeze. RESOLUTION: restored both files with
+git checkout f2bbb10 -- <path>. NOT accepted as a "certified no-op": prose-only is why the restore is
+SAFE, not why the drift is acceptable. The claim being bought is "the evaluator was fixed before the
+rows existed", and that claim is only sayable if the bytes match.
+FINDING 2 (nothing was watching): the drift survived a full green host suite and a green hermetic
+gate. GUARD: r3_p1_protocol.FROZEN_SHAS/FROZEN_PATHS + frozen_drift() pin the text-sha256 of
+scripts/r3_p1p4.py @ f2bbb10, tests/test_r3_p1p4.py @ f2bbb10, and
+docs/specs/r3_arm_artifact_spec_v1.md @ 4ce8163, keyed <path>@<freeze commit> so a failure names
+WHICH freeze moved; checked by scripts/check_state.py (every unit already ends by running it) and by
+r3_p1_protocol --check.
+FINDING 3 (the expiring guard): five tests asserted assert_no_r3_number() == [] / no r3_arm* on disk.
+Those assert the DATA IS ABSENT, which the arm run was always going to end (spec S1 says so). They are
+INVERTED to assert the freeze instead - the claim the paper actually defends - in a commit landing
+BEFORE the arm ingest, with old and new assertions both visible in the diff, plus a negative control
+(tests/test_r3_p1_protocol.py::test_freeze_guard_fires_on_a_mutated_byte) proving the new guard fires.
+NOTE the freeze commit is f2bbb10, NOT 4ce8163: 4ce8163 pre-registered the CONTRACT ALONE and
+scripts/r3_p1p4.py does not exist in that tree. | Rationale: byte-identity is cheap here and the
+ordering claim is the whole methodological point of D66; a "no-op" judgement made after the arm data
+landed is exactly the post-hoc discretion pre-registration exists to remove. | Rejected: accepting the
+drift with a recorded rationale (buys nothing, costs the byte claim). Rejected: retiring the five
+guards as spent (loses any standing check that the freeze predates the data). Rejected: gating them on
+a PREREG_CLOSED marker (a second piece of state to maintain, for no extra assurance).
