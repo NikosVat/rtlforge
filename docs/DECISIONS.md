@@ -924,3 +924,44 @@ test, and SKIP with an actionable reason if none works - never fail-by-cannot-st
 UNCHANGED: R3-2p stays IN_PROGRESS, the DETERMINISTIC_4BIT selection stays PROVISIONAL behind
 r3_screen_audit.require_certified_selection(), the OPEN BLOCKER stays OPEN, base@4bit 0.297 is NOT
 EXACT & FINAL, and no R3 number exists. THRESHOLDS UNCHANGED in both branches (D59).
+
+2026-08-05 | D63 - the copy-check (audit check a.) is CORRECTED to spec v2. Pre-registered HERE,
+before the code exists and before it is ever run against sft/data/r3_screen_preds.jsonl.
+OLD SEMANTICS (v1, R3-2q-a): `distinguishing = set(screen_keys) & set(leg_a_keys) & set(RUN_FIELDS)`
+- a per-run field had to be present on BOTH the screen rows AND the Leg A rows; empty intersection
+-> SCHEMA_INSUFFICIENT.
+WHY v1 IS UNSATISFIABLE, NOT MERELY STRICT: Leg A is the FROZEN, git-certified referent
+(r3_baseline_preds, sha 00cdef9e.., IMMUTABLE_SHAS) produced BEFORE the kernel was hardened to stamp
+rows. Its key set is exactly {completion, id, leg, load_config, split} and it can never acquire a
+run stamp without destroying the referent. The intersection is therefore empty BY CONSTRUCTION for
+every screen that will ever be run, so v1 returns SCHEMA_INSUFFICIENT regardless of the screen's
+merit - it is a VACUOUS check, not a strict one. A test could only reach INDEPENDENT by stamping the
+BASELINE fixture too (test_overall_is_certified_only_when_all_four_pass did exactly that), which is
+a shape no real artifact can have. Correcting it is a LOOSENING, and the loosening is justified only
+because the thing being loosened could not be satisfied by any evidence whatsoever.
+NEW SEMANTICS (v2) - stamps are read on the SCREEN SIDE; Leg A is a REFERENCE, not a co-signer.
+RUN_FIELDS = {run_id, run_started_utc, kernel_script}. Evaluated in order, FIRST FAILURE WINS:
+  1. SCHEMA_INSUFFICIENT     any non-empty screen row missing any RUN_FIELD, or present-but-empty.
+  2. STAMP_INCOHERENT        run_id not constant across all screen rows.
+  3. STAMP_ENV_MISMATCH      screen run_id != run_id in sft/runs/r3_baseline/screen_env.json.
+  4. COPY_SUSPECTED          any Leg A row carries the screen's run_id (copied from a stamped src).
+  5. COPY_INDISTINGUISHABLE  raw-line identity vs Leg A > 0 rows.
+  6. KEYSET_DRIFT            (screen row keys - RUN_FIELDS) != Leg A row keys.
+  else DISTINGUISHABLE.
+Only on DISTINGUISHABLE is the determinism signal computed, and it is computed on the COMPLETION
+FIELD ALONE: `completion_identical: N/30`. Raw-line comparison can NO LONGER carry determinism
+information - the stamps guarantee raw lines differ - so computing it there would be a false signal.
+OVERALL = INDEPENDENT_PROVENANCED iff a=DISTINGUISHABLE AND b=PASS AND c=PASS AND d=PROVENANCED.
+The determinism verdict DETERMINISTIC_4BIT additionally requires completion_identical == 30/30.
+ATTRIBUTION: the audit stdout, every artifact the audit writes, and protocol_selected.json on
+release all carry `copy_check_spec: v2`, so this artifact's verdict is forever attributable to the
+spec that produced it and a future spec change cannot silently re-label it.
+NO ADDITIONAL KAGGLE RUN WAS NEEDED. The R3-2r screen already on disk carries the stamps; what was
+missing was a check capable of reading them. A fourth T4 run would have reproduced PENDING_RERUN
+exactly, because the defect was in the comparator, not in the artifact.
+UNCHANGED: thresholds (D59), the frozen selector, the referent's immutable shas, the NO-REPAIR rule,
+and the consumer boundary - protocol_selected.json still may not be read except through
+require_certified_selection(). Alternatives rejected: (i) re-generating Leg A under the hardened
+kernel - destroys the git-certified referent and re-opens D39; (ii) accepting v1 and declaring the
+screen permanently uncertifiable - would leave every pass@1 forever variance-unmeasured on a defect
+in our own comparator; (iii) dropping check a. entirely - removes the only defence against `cp`.
