@@ -1,0 +1,10 @@
+unit: R3-2t
+audit.diff: note
+audit.verdict: UNCHANGED
+allowlist.commit: c66d25c
+spec.commit: 4ce8163
+p2.def: of problems the BASE passes, R3 may break at most 2 (R2f broke 10)
+p1.hand: 0.021484375
+preflight.rows: public 155 / held 12 / probe 30
+bash.sites: 0 bare invocations; 4 call sites now use conftest.resolve_bash / report_back._bash
+inquiries.guard: PASS

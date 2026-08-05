@@ -2374,3 +2374,72 @@ git diff HEAD~1 --stat -- sft/data/r3_baseline_preds.jsonl -> EMPTY.
 git diff HEAD~1 --stat -- sft/data/r3_screen_preds.jsonl   -> EMPTY. The screen artifact is evidence
 now; this unit changed the comparator, never the thing compared. No new Kaggle run: 0 T4 minutes,
 because the defect was in the comparator, not in the artifact.
+
+## 2026-08-05 — R3-2t ARM THE GENERATION (no GPU). Audit note repaired under a pre-declared allowlist; inquiries channel; arm contract + P1–P4 evaluator frozen; kernel armed.
+
+STEP 1 — AUDIT NOTE REPAIR, ONE GUARDED RE-AUDIT.
+- 1a. `sft/runs/r3_baseline/screen_audit.as_released.json` did not exist -> the CURRENT (stale-note)
+  bytes were copied there and pinned by `tests/test_screen_audit_as_released.py` (11 tests, both the
+  snapshot and the live file).
+- 1c. `docs/specs/reaudit_diff_allowlist_v1.md` committed ALONE at **c66d25c**, derived from the
+  report-writing code only, BEFORE the re-run. All eleven top-level keys of screen_audit.json
+  enumerated with file:line; ten are literal constants or pure functions of on-disk artifacts. The
+  module imports only argparse/json/sys/pathlib, so no clock- or entropy-derived field can exist,
+  and every path reaching the report is a basename. **Allowlist = {note}, one member.**
+- 1d/1e. Note corrected to the truth, `--audit` run ONCE into a temp path, diffed vs as_released:
+  `keys added [] | keys removed [] | values moved ['note']` — a strict subset, so the re-audit was
+  installed at the canonical path. `--check` re-derives byte-for-byte.
+- **VERDICT UNCHANGED**: OVERALL=INDEPENDENT_PROVENANCED, a=DISTINGUISHABLE (completion 30/30,
+  run_id 919b73d2-8ece-4ae5-ba00-7fe2fa7c79f1), b=PASS, c=PASS (19/30 vs 19/30, disagree=[]),
+  d=PROVENANCED, determinism=DETERMINISTIC_4BIT, copy_check_spec=v2.
+  `protocol_selected.json` untouched — `stamp_selection` was already a no-op, as the allowlist predicted.
+
+STEP 2 — BRAIN INQUIRIES CHANNEL. `docs/inquiries.txt` (git-tracked, overwritten each unit) read by
+`scripts/report_back.py::read_inquiries` — READ ONLY, it never writes the file. Body `none` prints
+nothing; otherwise the block prints immediately above the auto block with no blank line. FLAGS with
+the existing non-zero exit: ABSENT / STALE (file=X state=Y) / MALFORMED (file line N) / OVERLONG.
+`tests/test_report_back_inquiries.py` — 26 tests incl. main() driven end to end with the subprocess
+chokepoint stubbed, so placement and exit code are asserted against the real printing path.
+CLAUDE.md gained 5 lines (step 8).
+
+STEP 3 — ARM ARTIFACT CONTRACT PRE-REGISTERED, committed ALONE at **4ce8163**, before any
+generation/ingest code. Paths resolved from existing single sources; row schema of exactly 8 keys
+with run_id on EVERY row; the 11 measured env keys enumerated literally from screen_env.json plus
+the run_id tie; banner + pip-freeze copy-back made contractual (the R3-2p screen WROTE
+pip_freeze.txt and never copied it back — the repo holds no copy). Ingest HARD-FAIL/NO-REPAIR (D60).
+Id set AND order == Leg A's 197, verified on disk as held 12 -> public 155 -> probe 30.
+
+STEP 4 — P1–P4 EVALUATOR FROZEN (D66). `scripts/r3_p1p4.py`, stdlib only. Definitions imported, not
+redefined; every P1–P4 term and the P2 "break" were already defined in the frozen `r3_verdict.py`
+(nothing was missing). Hand-computed McNemar: b=9,c=1 -> **p=0.021484375**; b=c=0 -> p=1.0.
+Boundaries tested both sides of all four thresholds. Base numbers READ from grade_base_4bit.json and
+hard-failed unless 46/155, 6/12, 8/30.
+- **FINDING (D65)**: grade_base_4bit.json records NO load_config, so `assert_baseline_comparable`
+  would abort on LOAD CONFIG MISSING and the artifact is sha-pinned. Parity is therefore read from
+  the PREDS rows, where the config was derived from the loaded model.
+- Preflight: committed synthetic 197-row fixture runs ingest -> grade-shape -> verdict with no GPU
+  (public 155 / held 12 / probe 30, b=9 c=1, PASS); the stamp-stripped control is refused
+  SCHEMA_INSUFFICIENT; the control differs from the good fixture ONLY by the stamp (asserted).
+
+STEP 5 — KERNEL ARMED, NOT PUSHED, NOT RUN. `kernel_r3_baseline.py` gains an ARM path that REUSES
+`_run_leg` over `LEG_A_SPLITS` — no second generation implementation. `LEG_ARM` shares Leg A's
+load-config dict (single source); writes `r3_arm_preds.jsonl`, `r3_arm_env.json`,
+`r3_arm_banner.txt`, pip freeze. `ARM` is BAKED via `ARM_FLAG_LINE` with the existing fail-loud
+`assert_one_marker`/`assert_readback` pair (D61/D62) — a Kaggle session inherits no operator env.
+The writer refuses `OUT_NAME` on an ARM run; ARM+SMOKE/SCREEN_N refused at staging. Banner format
+left UNCHANGED (path=arm already discriminates). Operator end state is ONE command:
+`ARM=1 PUSH=1 bash sft/kaggle/build_and_push.sh`.
+- BASH SITES: **0 bare invocations remain.** The D62 resolver moved to `conftest.resolve_bash` and
+  now serves all four call sites; the two `shutil.which("bash")` occurrences left are the last-ranked
+  candidate INSIDE the resolvers themselves. The payload suites dropped their
+  `os.name == "posix"` guard, which was hiding the real build script on Windows rather than
+  protecting it — verified it runs there (dry-run exit 0), so it is exercised on both platforms now.
+
+GATE / DoD.
+- `python scripts/check_state.py` -> STATE OK
+- `python -m pytest -q` -> **500 passed, 771 skipped, 0 failed**
+- `bash scripts/unit_gate.sh` -> **1263 passed, 2 skipped, 6 deselected** (unchanged command; step 6
+  was a no-op by design)
+- `protocol_selected.json` opened only inside `r3_screen_audit.py` — pinned by
+  `test_the_audit_module_is_the_only_reader_of_protocol_selected`, which scans sft/ and scripts/.
+- payload manifest re-frozen twice (sft/r3_config.py gained R3_ARM_LEG; kernel_r3_baseline changed).

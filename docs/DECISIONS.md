@@ -1011,3 +1011,33 @@ REFUSED by v2 as SCHEMA_INSUFFICIENT, end to end, so v2 demonstrably tells a kno
 file from a good one (tests/test_r3_screen_run1_control.py).
 UNCHANGED: the referent's immutable SHAs, the frozen selector, the NO-REPAIR rule, the consumer
 boundary, and D54's separate R2f within-dtype debt.
+
+2026-08-05 | D65 - LOAD-CONFIG PARITY FOR THE ARM IS READ FROM THE PREDS ROWS, NOT THE GRADES.
+Found while freezing the P1-P4 evaluator (R3-2t), BEFORE any arm data exists.
+grade_base_4bit.json records NO load_config: its only top-level blocks are `config_check`
+(decode only: do_sample / gen_max_new_tokens) and `splits`. r3_verdict.assert_baseline_comparable
+therefore aborts on `LOAD CONFIG MISSING` before computing anything, and the artifact cannot be
+re-graded to add one because its sha is pinned in r3_p1_protocol.IMMUTABLE_SHAS.
+RESOLUTION: the value is not missing, only recorded elsewhere. Every PREDS row carries the config
+DERIVED from the loaded model (kernel_r3.derive_load_config), so scripts/r3_p1p4.py reads the arm's
+and Leg A's load config off their rows and passes BOTH to the SAME primitive
+(grade_r2f.assert_load_parity) r3_verdict would have used. ALTERNATIVES REJECTED: (i) substitute
+R3_ARM_LOAD_CONFIG when the grade records none - that is inference dressed as measurement, the D54
+loophole exactly; (ii) re-grade the base to add the field - forbidden, the referent is EXACT & FINAL
+(D64) and sha-pinned; (iii) drop the parity check - it is the guard whose ABSENCE produced D38.
+Pinned by tests/test_r3_p1p4.py::test_load_parity_is_read_from_the_preds_not_the_grade.
+
+2026-08-05 | D66 - THE R3 ARM CONTRACT AND THE P1-P4 EVALUATOR ARE FROZEN BEFORE THE DATA.
+Same ordering control as D63: docs/specs/r3_arm_artifact_spec_v1.md was committed alone (4ce8163)
+BEFORE any generation or ingest code existed, and scripts/r3_p1p4.py was written against it
+afterwards. The evaluator DEFINES NOTHING - P1/P2/P3/P4 and the P2 "break" are imported from the
+frozen r3_verdict.py, and McNemar stays r2f_stats.mcnemar_exact. THRESHOLDS UNCHANGED (D59):
+P1 p<0.05, P2 breaks<=2, P3 held drop<=1, P4 delta>=+0.20. It adds only four guards: contract
+ingest (HARD-FAIL / NO-REPAIR, D60), grade shape, a base-referent guard that READS 46/155, 6/12,
+8/30 out of the artifact and refuses anything else (D64), and the protocol read solely through
+r3_screen_audit.require_certified_selection(). INHERITED CAVEAT, carried in the spec text: the arm's
+independence will NOT be claimed from in-file stamps alone - a `cp` with stamps bolted on is
+byte-for-byte a deterministic rerun - so the basis stays out-of-file evidence (banner run_id, the 11
+measured env keys, that session's pip freeze). Preflight: a synthetic 197-row fixture runs
+ingest -> grade-shape -> verdict with no GPU; the stamp-stripped control is refused
+SCHEMA_INSUFFICIENT.
