@@ -965,3 +965,49 @@ require_certified_selection(). Alternatives rejected: (i) re-generating Leg A un
 kernel - destroys the git-certified referent and re-opens D39; (ii) accepting v1 and declaring the
 screen permanently uncertifiable - would leave every pass@1 forever variance-unmeasured on a defect
 in our own comparator; (iii) dropping check a. entirely - removes the only defence against `cp`.
+
+2026-08-05 | D64 - THE SCREEN IS CERTIFIED. The R3-2s audit, run ONCE under the pre-registered v2
+comparator (D63), read INDEPENDENT_PROVENANCED with completion_identical 30/30, so branch 1 of the
+pre-registered R3-2s ladder applies:
+  * base@4bit public pass@1 = 0.297 (46/155) is EXACT and FINAL as the referent. Held 0.500 (6/12)
+    and probe 0.267 (8/30) likewise. R1c's float16 0.381/1.000 remains preserved and ADVISORY-ONLY.
+  * The 4-BIT DETERMINISM SCREEN BLOCKER IS CLOSED. The 4-bit generate+evaluate path is bit-stable
+    over the 30 pre-registered public tasks, so protocol (a) SINGLE-RUN-VALID stands: one run per
+    config, k=3 replicates NOT required, P1 McNemar over single-run per-task outcomes.
+  * protocol_selected.json is RELEASED - require_certified_selection() now returns it - and carries
+    copy_check_spec v2, so its release is permanently attributable to the comparator that granted it.
+  * THRESHOLDS UNCHANGED (D59): P1 McNemar exact two-sided p<0.05, P2 breaks<=2, P3 held drop<=1,
+    P4 delta>=+0.20. The screen selected the PROTOCOL, never a threshold.
+  * NEXT ACTION = R3-2 candidate generation. HUMAN ACTION = none; no further Kaggle run is needed.
+AUDIT VERBATIM (sft/runs/r3_baseline/logs/r3-2s_audit.txt, one invocation, no flag variations):
+  SCREEN AUDIT - INDEPENDENT_PROVENANCED  (copy_check_spec: v2)
+    a. copy      : DISTINGUISHABLE (completion 30/30 identical,
+                   run_ids ['919b73d2-8ece-4ae5-ba00-7fe2fa7c79f1'])
+    b. subset    : PASS (set=True order=True, 30/30 ids)
+    c. grade     : PASS (screen 19/30 vs leg A 19/30, disagree=[])
+    d. provenance: PROVENANCED
+    determinism  : DETERMINISTIC_4BIT
+    CERTIFIED - protocol_selected.json may be read
+WHAT THIS VERDICT DOES AND DOES NOT REST ON - recorded so it is never overstated. DISTINGUISHABLE is
+NOT a proof of independence from file content alone, and v2 does not claim it is. A `cp` of Leg A
+with stamps bolted on afterwards is BYTE-FOR-BYTE the file a perfectly deterministic rerun produces,
+so no in-file rule can separate them; any rule that called that shape COPY_INDISTINGUISHABLE would
+also condemn every genuine 30/30 screen and make DETERMINISTIC_4BIT unreachable - the same vacuity
+D63 removed, re-entering from the other side. The proof is pinned in
+tests/test_r3_screen_copycheck_v2.py::test_post_hoc_stamped_copy_reaches_distinguishable_AND_WHY_
+THAT_IS_UNAVOIDABLE. Independence therefore rests on the stamp being tied to evidence produced
+OUTSIDE the rows: run_id 919b73d2 is carried by all 30 rows, matches the 11 MEASURED keys of
+screen_env.json (check d.), was printed as the mode banner on the Kaggle run page, and the same
+session dumped its pip freeze. A forger must forge all of those together. That is the standard this
+release meets - not more.
+ALSO RECORDED: check 5 (COPY_INDISTINGUISHABLE) is provably UNREACHABLE under v2's frozen order -
+a raw line identical to Leg A's implies the two rows share a run_id value, which trips check 1 if
+empty and check 4 if not. It is KEPT rather than deleted, because deleting a pre-registered check
+because the current ordering shadows it is how a check quietly stops existing; the proof is in
+tests/test_r3_screen_copycheck_v2.py::test_copy_indistinguishable_is_an_UNREACHABLE_residual_guard_
+under_the_frozen_order.
+NEGATIVE CONTROL PASSED: screen run 1 (archive/r3_screen_preds.r3-2p-run1.jsonl, unstamped) is
+REFUSED by v2 as SCHEMA_INSUFFICIENT, end to end, so v2 demonstrably tells a known-indistinguishable
+file from a good one (tests/test_r3_screen_run1_control.py).
+UNCHANGED: the referent's immutable SHAs, the frozen selector, the NO-REPAIR rule, the consumer
+boundary, and D54's separate R2f within-dtype debt.

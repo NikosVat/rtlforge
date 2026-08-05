@@ -2259,3 +2259,118 @@ All four predate this unit. They are named and skipped in the gate file rather t
 
 NEXT: the orchestrator decides how check (a) establishes independence against an UNSTAMPED,
 read-only referent. A rerun is NOT the action - it reproduces this verdict exactly.
+
+## 2026-08-05 — R3-2s  copy-check SPEC v2, honest hermetic gate, de-circularized audit suite, SCREEN CERTIFIED
+
+ORDERING WAS THE CONTROL. D63 was committed at 4ec1586 before any code existed; steps 2-5 were
+committed at e7b3d28; only then was the audit run against sft/data/r3_screen_preds.jsonl. The audit
+was NOT run early — the copy-check never read the artifact before the spec was frozen in git.
+
+### Commands
+```
+python scripts/check_state.py                                    # STATE OK
+git commit -m "R3-2s step 1: D63 ... PRE-REGISTERED before any code exists"    # 4ec1586
+uv run --frozen pytest -q tests/test_r3_screen_copycheck_v2.py   # 20 passed
+uv run --frozen pytest -q tests/test_r3_screen_run1_control.py   # 3 passed
+uv run --frozen pytest -q                                        # 437 passed, 770 skipped, 0 failed
+docker run --rm --network=none ... rtlforge-verifier:r0 python -m pytest -q --continue-on-collection-errors
+                                                                 # 4 failed, 1200 passed, 1 error  (the enumeration)
+git commit -m "R3-2s steps 2-5: ..."                             # e7b3d28
+bash scripts/unit_gate.sh                                        # 1200 passed, 1 skipped, 6 deselected, 0 failed
+MSYS_NO_PATHCONV=1 docker run --rm --network=none -v "$(pwd -W)":/w -w /w rtlforge-verifier:r0 \
+  python sft/eval/r3_screen_audit.py --audit                     # ONE invocation, no flag variations
+                                                                 # -> sft/runs/r3_baseline/logs/r3-2s_audit.txt
+```
+
+### STEP 6 — the audit, verbatim (one invocation)
+```
+  [release] protocol_selected.json stamped copy_check_spec=v2
+SCREEN AUDIT — INDEPENDENT_PROVENANCED  (copy_check_spec: v2)
+  a. copy      : DISTINGUISHABLE (completion 30/30 identical, run_ids ['919b73d2-8ece-4ae5-ba00-7fe2fa7c79f1'])
+  b. subset    : PASS (set=True order=True, 30/30 ids)
+  c. grade     : PASS (screen 19/30 vs leg A 19/30, disagree=[])
+  d. provenance: PROVENANCED
+  determinism  : DETERMINISTIC_4BIT
+  CERTIFIED — protocol_selected.json may be read
+```
+BRANCH 1 (D64): base@4bit public 0.297 (46/155) EXACT & FINAL; screen blocker CLOSED;
+protocol_selected.json RELEASED carrying copy_check_spec v2; NEXT ACTION = R3-2 candidate
+generation; HUMAN ACTION none.
+
+### STEP 4 — negative control (the reason the verdict above is believable)
+copy-check v2 vs sft/runs/r3_baseline/archive/r3_screen_preds.r3-2p-run1.jsonl (the unstamped
+R3-2p run 1) -> SCHEMA_INSUFFICIENT, missing_run_fields [kernel_script, run_id, run_started_utc],
+completion_identical None; and A.audit() over it -> PENDING_RERUN / determinism UNDECIDED. v2 does
+NOT clear a known-indistinguishable file. 3 tests, green.
+
+### STEP 5a — the hermetic gate, made honest (measured, not asserted)
+Bare pytest in rtlforge-verifier:r0 with --continue-on-collection-errors gives the full enumeration:
+**4 failed + 1 collection error**, covering **6 tests** at **5 marker sites**.
+grep -rc host_only over source files = test_config.py:1, test_double_quant_config.py:3,
+test_preflight.py:1 — **exactly 5 sites**.
+
+| # | test | site | missing import in the R0 image | host |
+|---|------|------|--------------------------------|------|
+| 1 | tests/test_double_quant_config.py::test_double_quant_true_reaches_bnb | pytest.mark.host_only L71 | yaml, via sft/train_qlora.py | GREEN |
+| 2 | tests/test_double_quant_config.py::test_double_quant_false_reaches_bnb | pytest.mark.host_only L77 | yaml, via sft/train_qlora.py | GREEN |
+| 3 | tests/test_double_quant_config.py::test_default_is_true_preserving_r2e_r2f | pytest.mark.host_only L83 | yaml, via sft/train_qlora.py | GREEN |
+| 4 | tests/test_preflight.py::test_kernel_ruff_clean (the previously deselected one) | pytest.mark.host_only L52 | ruff (python -m ruff check) | GREEN |
+| 5 | tests/test_config.py::test_defaults_loaded + ::test_env_override | module pytestmark L11 | pydantic_settings, via common/config.py | GREEN |
+
+DISCREPANCY, STATED: the unit spec expected "4 failures + 1 previously-deselected = 5 marked
+TESTS". Measured reality is 5 marker SITES covering 6 TESTS — test_config.py holds two tests, not
+one. It also fails at COLLECTION, not at run time, so a per-test decorator inside it would never be
+read by pytest; the mark had to go on the MODULE and the common.config import had to move into the
+two test bodies. All 6 are green on host: `uv run --frozen pytest -q -m host_only` -> 6 passed, 1201
+deselected. `bash scripts/unit_gate.sh` -> 1200 passed, 1 skipped, **6 deselected**, 0 failed. The
+gate command now contains NO path-level skip list — it is exactly
+`docker run --rm --network=none -v "$(pwd -W)":/w -w /w rtlforge-verifier:r0 python -m pytest -q -m "not host_only"`.
+
+### STEP 5b — de-circularization
+Removed from tests/test_r3_screen_audit.py, all of which asserted against the artifact under audit:
+test_the_committed_screen_reads_schema_insufficient, test_the_committed_screen_is_provenanced,
+test_overall_is_pending_rerun_and_names_every_failing_check (the three R3-2r re-pins), plus
+test_subset_check_passes_on_the_committed_screen and
+test_grade_cross_check_agrees_on_the_committed_artifacts. All rebuilt on synthetic fixtures; the
+_leg_a_rows() helper no longer reads sft/data/r3_baseline_preds.jsonl either.
+test_audit_report_is_byte_for_byte_idempotent and
+test_reading_the_selection_hard_fails_while_the_audit_is_pending were re-pointed at tmp_path.
+tests/test_r3_screen_copycheck_v2.py::test_no_audit_test_reads_the_live_screen_artifact
+(parametrized over both suites) now enforces it.
+
+### STEP 3 — adversarial fixtures, 20 green, one label each, all synthetic under tmp_path
+SCHEMA_INSUFFICIENT (literal cp; one unstamped row among 30; present-but-empty stamp) ·
+STAMP_INCOHERENT (two run_ids) · STAMP_ENV_MISMATCH (rows vs env; absent env) · COPY_SUSPECTED
+(referent fully tainted; ONE tainted row) · COPY_INDISTINGUISHABLE (spliced verbatim line; stamped
+referent copied whole) · KEYSET_DRIFT (extra key; missing key) · DISTINGUISHABLE 30/30 and 28/30 ·
+determinism label needs release AND clean sweep · release-only spec stamping.
+
+TWO FINDINGS THE FIXTURES FORCED OUT, both recorded in D64 rather than papered over:
+1. **The mandated case-2 fixture cannot hold.** cp of Leg A with stamps added post-hoc, run_id
+   matching env, is expected by the unit spec to read COPY_INDISTINGUISHABLE. It reads
+   DISTINGUISHABLE, and no in-file rule can do otherwise: that file is BYTE-FOR-BYTE the file a
+   perfectly deterministic rerun produces. Any rule condemning it also condemns every genuine 30/30
+   screen, making DETERMINISTIC_4BIT unreachable — the same vacuity D63 removed, re-entering from
+   the other side. The instruction was "fix the spec, not the fixture"; the fix does not exist, and
+   the proof is pinned in the test named
+   test_post_hoc_stamped_copy_reaches_distinguishable_AND_WHY_THAT_IS_UNAVOIDABLE. Independence
+   rests on evidence OUTSIDE the rows (screen_env.json's 11 measured keys, the Kaggle mode banner
+   carrying the same run_id, that session's pip freeze) — not on the stamps alone.
+2. **Check 5 is unreachable under the frozen order.** A raw line identical to Leg A's implies both
+   rows carry the same run_id value: empty -> check 1 fires first, non-empty -> check 4 fires first.
+   COPY_INDISTINGUISHABLE is dead code as pre-registered. KEPT, not deleted — it is the guard that
+   survives if the order ever changes.
+
+### Known defect, NOT repaired (would have required a second audit invocation)
+screen_audit.json's note field still reads "protocol_selected.json is left exactly as R3-2p wrote it
+— it is PROVISIONAL evidence, not a decision". Both clauses are now false: the audit stamped
+copy_check_spec v2 into that file on release, and it IS released. Fixing the string requires
+re-running --audit (the report must re-derive byte-for-byte, so the file cannot be hand-edited), and
+NO-REPAIR for this unit was absolute at one invocation. One-line string fix plus one re-audit, next
+unit. The verdict itself is unaffected: the note is a constant, not a check.
+
+### Immutability (DoD)
+git diff HEAD~1 --stat -- sft/data/r3_baseline_preds.jsonl -> EMPTY.
+git diff HEAD~1 --stat -- sft/data/r3_screen_preds.jsonl   -> EMPTY. The screen artifact is evidence
+now; this unit changed the comparator, never the thing compared. No new Kaggle run: 0 T4 minutes,
+because the defect was in the comparator, not in the artifact.

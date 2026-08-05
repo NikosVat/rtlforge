@@ -1,5 +1,6 @@
 {
   "blocker_state": "CLOSED",
+  "copy_check_spec": "v2",
   "decision": "D59",
   "fp16_status": "ADVISORY-ONLY (R1c 0.381, Leg B 0.323 never enter P1-P4)",
   "grade_cross_check": {

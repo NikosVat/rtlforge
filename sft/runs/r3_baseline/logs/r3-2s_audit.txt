@@ -1,0 +1,8 @@
+  [release] protocol_selected.json stamped copy_check_spec=v2
+SCREEN AUDIT — INDEPENDENT_PROVENANCED  (copy_check_spec: v2)
+  a. copy      : DISTINGUISHABLE (completion 30/30 identical, run_ids ['919b73d2-8ece-4ae5-ba00-7fe2fa7c79f1'])
+  b. subset    : PASS (set=True order=True, 30/30 ids)
+  c. grade     : PASS (screen 19/30 vs leg A 19/30, disagree=[])
+  d. provenance: PROVENANCED
+  determinism  : DETERMINISTIC_4BIT
+  CERTIFIED — protocol_selected.json may be read
