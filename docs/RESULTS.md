@@ -2983,3 +2983,82 @@ GATES: python scripts/check_state.py -> STATE OK, both freeze registries green.
   433a81c6f7da.. are all byte-identical before and after. docs/specs/r3_pair_yield_contract.json was
   NOT opened, cited or reasoned about. No P1-P4 artifact and no grade_base_4bit.json was touched.
   DECISIONS D80, D81, D82.
+
+## 2026-08-07 — R3-3b BUILD THE R3-3 PAIRS + APPLY THE BLIND PAIR-YIELD GATE — STOPPED AT STEP 1e
+OUTCOME: the unit STOPS at its own step 1e. Two independent contradictions were found, BOTH at
+  pre-registration level, both named in writing (D83, D84), neither silently repaired. NO pair
+  artifact was built. NO build contract was written. NO gate verdict was issued. Nothing frozen
+  moved; the candidate registry still holds EIGHT entries and NOTHING was re-pinned.
+STEP 1 — THE BLIND CONTRACT IS STILL BLIND. All four checks ran BEFORE the file was opened.
+  a. git log --oneline --follow -- docs/specs/r3_pair_yield_contract.json -> EXACTLY ONE commit,
+     33428b0 (its pre-registration in R3-2w). No later commit touches it.
+  b. git hash-object -> f4251ab00be2fcf921469c25b2645111a3a62e64, EQUAL to the blob at 33428b0 and
+     to the blob at HEAD; working tree clean. Text-sha256 2ffae50521574301526fa79c987b26ac662d0560
+     627080010d86c2cba8cb217e, EQUAL to its pin in the candidate registry.
+  c. REGISTRY FINDING: the file is ALREADY registered — entry 6 of the EXISTING candidate
+     byte-freeze registry, scripts/r3_cand_protocol.py lines 48 and 71, key
+     "docs/specs/r3_pair_yield_contract.json@R3-2w". The brief allowed for it being absent; it is
+     not absent. Nothing was appended, nothing re-pinned, the registry still holds EIGHT entries.
+  d. CRITERIA VERBATIM: DEGENERATE_MAX 0.2 | DIVERSITY_MIN_MEDIAN_DISTINCT 2 | YIELD_MIN_PAIRS 100
+     | YIELD_MIN_PROBLEMS 20 | denominators {completions 656, k 8, pool_problems 82} | kind
+     PRE_REGISTERED_INPUT_GATE | artifacts_present_at_preregistration false | scope "R3-3 admission
+     only - NOT P1-P4, no referent contact" | on_fail "STOP. Do not relax. Remedy is additional pool
+     sessions or an explicit pre-registration amendment decided in the planning chat."
+CONTRADICTION 1 (D83) — TWO OF THE FOUR CRITERIA NAME METRICS THAT ARE DEFINED NOWHERE.
+  YIELD_MIN_PAIRS and YIELD_MIN_PROBLEMS are unambiguous (count of pairs; count of problems
+  contributing >= 1 pair; ADMIT on >=). DEGENERATE_MAX and DIVERSITY_MIN_MEDIAN_DISTINCT carry no
+  definition in the contract, none in D74, and none in any module — searched tree-wide for
+  DEGENERATE_MAX|DIVERSITY_MIN_MEDIAN_DISTINCT|degenerate|distinct. Neither key states a numerator,
+  a denominator, or whether it ranges over pairs, completions or problems. The nearest text is
+  D36's five REPORT-ONLY diagnostics ((b) empty/whitespace-only rate, (c) intra-prompt diversity =
+  distinct completions out of k per prompt), which D36 froze so "none can be turned into a post-hoc
+  pass/fail criterion" and which D72 restates as "REPORTED and never gate". So each key is either
+  undefined or defined-but-forbidden-to-gate-on. NO reading was adopted; NO verdict was issued.
+  NOT ADOPTED, recorded only to show the gap is not outcome-driven: under the D36 reading BOTH
+  would clear — empty/whitespace rate 0/656 = 0.0000 <= 0.20, median distinct completions per
+  problem 8.0 >= 2 (min 8, max 8). Step 1e forbids picking the reading that passes.
+CONTRADICTION 2 (D84) — THE BRIEF'S PAIRING RULE CONTRADICTS D33, WHICH IS LOCKED.
+  Brief step 2: chosen = a PASS row, rejected = a FAIL row, within a problem; step 5 requires a
+  test that "a normal mixed problem yields pass_count*fail_count pairs", 0-PASS -> 0, 8-PASS -> 0.
+  D33 LOCKS the opposite rule, which sft/pref/build_pairs.py implements: pairs require STRICTLY
+  DIFFERENT COMPOSITE over the lexicographic ladder (rung > synthesizes > no-latch), ties dropped,
+  <= 4 pairs per prompt, adjacent-rung pairs RETAINED ON PURPOSE. build_pairs.py's docstring calls
+  the pairs from prompts where NO candidate reached tests_passed "the argument" — the thesis that
+  preference learns from partial progress where SFT needed a fully correct trace. The brief's rule
+  deletes exactly those. Step 3 orders build_pairs CONSUMED UNMODIFIED while steps 4 and 5 mandate
+  invariants that are false under it ("chosen.verdict == PASS and rejected.verdict == FAIL for
+  every pair" fails for every adjacent-rung pair D33 retains; pass_count*fail_count contradicts the
+  <= 4 cap). Both instructions cannot hold.
+  THE TWO RULES DISAGREE ON WHICH PROBLEMS CARRY SIGNAL, computed read-only, NEITHER adopted:
+    brief PASS x FAIL rule      -> 620 pairs over 53 problems
+    D33 strict-composite rule   -> 231 pairs over 80 problems (pre templated_seq cap)
+  The difference is dominated by the 29 zero-PASS problems D33 keeps and the brief discards. Both
+  readings clear YIELD_MIN_PAIRS=100 and YIELD_MIN_PROBLEMS=20, so the blocker is WHICH ARTIFACT
+  gets built and trained on, not the admission arithmetic.
+INPUTS ASSERTED (read-only; both UNCHANGED, neither written):
+  sft/runs/r3_pairs/verdicts.jsonl  sha256 48fac24096a9ada48b4aa98dc2639b04b53687ce57ff5794c6b0f31
+    804ca65d7 — 656 rows, 82 problems, PASS 144 / FAIL 512, abstained 0, per-problem PASS
+    histogram 0..8 {0:29, 1:18, 2:9, 3:7, 4:13, 5:2, 6:3, 7:1, 8:0} (re-derived here, matches).
+  sft/data/r3_cand_preds.jsonl      sha256 e377dad5dece76b956baa6dbba6b1a7cce78803e8951eb4f96a555e
+    19fb7ae78 — 656 rows. Within-problem exact-duplicate completions: 0, so the brief's dedup rule
+    would have removed ZERO rows on this data.
+  sft/pref/build_pairs.py sha256 f9b535bc3ffe106f4987b9d79d9ba358a74231541b847c94758394c686bce58d —
+    IDENTICAL before and after this unit (never edited, never imported).
+  sft/eval/r3_verdict.py  sha256 c8a2a6b8013233538b1835b9c90b31240cb5a4852962b99060faf4e1751b5e30 —
+    still UNRUN, untouched. No grade_base_4bit.json or base@4bit number was opened, read or cited.
+NOT PERFORMED, and why: steps 2-7 all depend on a pair-construction rule that D84 shows is not
+  settled. No docs/specs/r3_pair_build_contract.json, no ninth registry entry, no pairs.jsonl, no
+  receipt, no equivalence probe, no new tests, no hermetic pair runs, no
+  docs/specs/r3_pair_yield_result.json. Building any of them would have settled a
+  pre-registration-level question by fait accompli, which is what step 1f and D66 forbid.
+GATES: python scripts/check_state.py -> STATE OK, BOTH freeze registries green, 8 candidate
+  entries, drift []. uv run --frozen pytest -q -> 677 passed, 779 skipped, 0 failed (unchanged).
+  bash scripts/unit_gate.sh (UNMODIFIED, byte-pinned 433a81c6f7da..) -> 1447 passed, 3 skipped,
+  6 deselected (unchanged). git log --oneline --follow -- docs/specs/r3_pair_yield_contract.json
+  | wc -l -> 1. git diff --stat 6fb193d -- scripts/unit_gate.sh sft/pref/build_pairs.py
+  sft/eval/r3_verdict.py -> EMPTY.
+DoD NOT MET, stated plainly: item 2's "candidate registry holds NINE entries" (it holds EIGHT —
+  no ninth artifact exists because no build contract was written) and item 7 (no
+  r3_pair_yield_result.json, because neither ADMIT nor REJECT is computable: nothing failed, and
+  declaring ADMIT would require adopting a definition authored after the data). Items 1, 3, 4, 5
+  pass; item 6 is not applicable with no pairs.jsonl. DECISIONS D83, D84.
