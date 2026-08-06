@@ -1,0 +1,1 @@
+[mode] SCREEN_N=0 path=cand kernel_script=kernel_r3_cand.py run_id=69c297c9-6a00-4df3-a3f5-a5dd98c48693

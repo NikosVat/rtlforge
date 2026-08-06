@@ -1,0 +1,1 @@
+[mode] SCREEN_N=0 path=cand kernel_script=kernel_r3_cand.py run_id=merge:04fe4275-a079-5b72-96e9-09d5a9ef0144

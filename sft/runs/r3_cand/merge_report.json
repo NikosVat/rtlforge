@@ -1,0 +1,68 @@
+{
+  "amendment": "docs/specs/r3_cand_shard_amendment.json",
+  "ingest_next": "python scripts/r3_cand_ingest.py --strict  (script byte-unchanged)",
+  "merged": {
+    "k": 8,
+    "n_problems": 82,
+    "n_rows": 656,
+    "run_id": "merge:04fe4275-a079-5b72-96e9-09d5a9ef0144"
+  },
+  "merged_run_id_rule": "derived uuid5 of the sorted shard run_ids; every row keeps shard_run_id; the merged env carries shard_run_ids + shard_env",
+  "n_shards": 2,
+  "not_evaluated_by_p1p4": true,
+  "parity": {
+    "env_keys": [
+      "torch",
+      "transformers",
+      "accelerate",
+      "bitsandbytes",
+      "tokenizers",
+      "cuda",
+      "model_revision",
+      "kernel_script",
+      "kaggle_kernel_slug"
+    ],
+    "gpu_model": "OPERATOR-ATTESTED, not machine-verified \u2014 see the amendment's operator_attested_not_machine_verified block",
+    "k": 8,
+    "pip_freeze_packages": 934,
+    "row_keys": [
+      "load_config",
+      "decode"
+    ],
+    "seed_band": [
+      20260729,
+      20260730,
+      20260731,
+      20260732,
+      20260733,
+      20260734,
+      20260735,
+      20260736
+    ]
+  },
+  "shards": [
+    {
+      "id": 0,
+      "n_problems": 41,
+      "n_rows": 328,
+      "pool_index_range": [
+        0,
+        41
+      ],
+      "prompt_ids_sha256": "92d0b9755e949e3c7ef0c82d21fbaa77ae59869add3f4ab2340902700d22cf52",
+      "run_id": "69c297c9-6a00-4df3-a3f5-a5dd98c48693"
+    },
+    {
+      "id": 1,
+      "n_problems": 41,
+      "n_rows": 328,
+      "pool_index_range": [
+        41,
+        82
+      ],
+      "prompt_ids_sha256": "aea3ff8edce9f665c3dcebd83249865f28b8344e6ec57e6dfd979d1a3a85be77",
+      "run_id": "daefd1d7-2526-42a4-b667-81e0a2190d1c"
+    }
+  ],
+  "unit": "R3-2w-a"
+}
