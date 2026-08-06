@@ -1,0 +1,164 @@
+{
+  "unit": "R3-3a",
+  "title": "Candidate grading contract — frozen BEFORE the candidates are graded (D66)",
+  "frozen_at": "2026-08-07",
+  "thresholds": "NONE. This contract declares a MECHANISM only. It sets no bar, no yield gate and no acceptance criterion; any such gate lives in a different, separately pre-registered artifact and is applied in a different unit.",
+
+  "the_frozen_module_this_unit_runs": {
+    "note": "The unit brief named 'the frozen r3_verdict module'. The Step-0 search (`grep -rn r3_verdict --include=*.py .`) resolves that name to exactly one file, sft/eval/r3_verdict.py, and that file is the AGGREGATE P1-P4 stop rule: it takes two grade_r2f-format artifacts (a baseline and an arm) and returns PASS/CLOSE from pass@1, McNemar, base-breaks and held drop. It cannot grade a row, and running it would require grade_base_4bit.json — which this unit forbids. The two instructions are mutually exclusive, so the row-level frozen module is named explicitly below and r3_verdict.py is pinned UNRUN.",
+    "row_grader": {
+      "path": "eval/harness.py",
+      "symbol": "grade_problem",
+      "hash": "text_sha256",
+      "sha256": "93a9b7f1d063c7010b67d4a184216d7efd5befc3c59d0535385e0d5e96805883"
+    },
+    "verifier": {
+      "path": "rtlforge/verifier/core.py",
+      "symbol": "evaluate",
+      "hash": "text_sha256",
+      "sha256": "29ea088af2fb32e9716b2e1b56b8112172e9010cb28ab5f45de046085d116acd"
+    },
+    "rtl_extraction": {
+      "path": "bake/prompts.py",
+      "symbol": "extract_rtl",
+      "hash": "text_sha256",
+      "sha256": "08584bae7f6d6be08bd1cddc8ddda9fb34476bdd00999f9f69eeb44249332db7"
+    },
+    "testbench_resolution": {
+      "path": "sft/pref/build_pairs.py",
+      "symbol": "_resolve_testbench",
+      "hash": "text_sha256",
+      "sha256": "f9b535bc3ffe106f4987b9d79d9ba358a74231541b847c94758394c686bce58d",
+      "note": "the SAME resolution build_pairs.verify_signals uses; reused, not reimplemented"
+    },
+    "pool": {
+      "path": "sft/pref/pool.py",
+      "symbol": "resolve_pool",
+      "hash": "text_sha256",
+      "sha256": "56d72838ea7a8b00e982b533fb37c6d2bf8980efc87063290475e0bcd6e3ce87"
+    },
+    "aggregate_stop_rule_NOT_RUN": {
+      "path": "sft/eval/r3_verdict.py",
+      "hash": "text_sha256",
+      "sha256": "c8a2a6b8013233538b1835b9c90b31240cb5a4852962b99060faf4e1751b5e30",
+      "status": "UNRUN — pinned here so this unit's claim that it stayed unrun is checkable. It is the P1-P4 stop rule and belongs to the R3-3 contrast, not to candidate grading."
+    }
+  },
+
+  "inputs": {
+    "hash_rule": "binary_sha256 for data artifacts (their eol is pinned in .gitattributes); text_sha256 (universal-newline decoded) for python modules, the same primitive scripts/r3_cand_protocol.py uses",
+    "preds": {
+      "path": "sft/data/r3_cand_preds.jsonl",
+      "hash": "binary_sha256",
+      "sha256": "e377dad5dece76b956baa6dbba6b1a7cce78803e8951eb4f96a555e19fb7ae78",
+      "n_rows": 656,
+      "n_problems": 82,
+      "k": 8,
+      "mode": "READ-ONLY. Never regenerated, re-sampled or rewritten by this unit."
+    },
+    "ingest_receipt": {
+      "path": "sft/runs/r3_cand/ingest_receipt.json",
+      "hash": "binary_sha256",
+      "sha256": "0c30c780543af6af0d37f8cfd3b97453c99aeb9ce2d3cb6c5e49bc002692da03"
+    },
+    "fixture_preds": {
+      "path": "tests/fixtures/r3_grade_fixture_preds.jsonl",
+      "hash": "binary_sha256",
+      "sha256": "ae3c3714df80dc7380bafd89fcea877776d4c80e5162334252df059e310335de",
+      "n_rows": 5,
+      "note": "the ONLY other input the runner will accept. Declaring it here is what lets --strict refuse a mutated fixture through the same pin check that protects the real preds."
+    },
+    "admissible_preds_paths": [
+      "sft/data/r3_cand_preds.jsonl",
+      "tests/fixtures/r3_grade_fixture_preds.jsonl"
+    ]
+  },
+
+  "adapter": {
+    "required": true,
+    "why": "the candidate rows were written by the sampling kernel for build_pairs, so their field names are build_pairs' names, not the verdict-row names this contract declares; and the frozen row grader takes a problem dict + extracted RTL, not a candidate row",
+    "field_map": {
+      "prompt_id -> problem_id": "candidate rows key the problem as `prompt_id`; the verdict row names it `problem_id`",
+      "candidate_idx -> sample_idx": "candidate rows key the sample as `candidate_idx`; the verdict row names it `sample_idx`",
+      "shard_run_id -> shard_run_id": "carried through unchanged",
+      "completion -> generated_rtl": "via bake.prompts.extract_rtl(completion) -> (rtl, abstained); rtl None is passed to the grader as the empty string, exactly as build_pairs.verify_signals does",
+      "prompt_id -> problem.testbench": "via sft.pref.build_pairs._resolve_testbench(prompt_id, pool_by_id) over sft.pref.pool.resolve_pool()"
+    },
+    "not_done": "NO frozen module is edited to accommodate the rows (D60 no-repair). The mapping lives entirely in scripts/r3_grade_candidates.py."
+  },
+
+  "verdict_row_schema": {
+    "granularity": "exactly one row per (problem_id, sample_idx)",
+    "keys": {
+      "problem_id": "string",
+      "sample_idx": "integer 0..7",
+      "shard_run_id": "string, carried from the candidate row",
+      "verdict": "one of PASS | FAIL | TIMEOUT | ERROR",
+      "verifier_exit": "integer encoding of `verdict`: PASS=0, FAIL=1, ERROR=2, TIMEOUT=124. NOT a captured subprocess status — eval.harness.grade_problem does not surface the per-phase return codes of iverilog/vvp/yosys, so no finer value exists without editing a frozen module.",
+      "completion_sha256": "binary sha256 of the utf-8 bytes of the completion string that was graded — the stable content hash of the graded completion",
+      "abstained": "boolean. An abstention (bake.prompts.extract_rtl returning abstained=True) is recorded as verdict FAIL with abstained=true. The four-value enum has no ABSTAIN member, and the frozen harness treats abstention as first-class rather than as a functional failure, so the flag is what preserves the distinction.",
+      "signals": "the frozen grader's own 5-signal ladder dict (compiles, simulates, tests_passed, synthesizes, latches_inferred), verbatim. Carried because the declared consumer of this artifact (R3-3 pair building) scores on that ladder; recording it here is what stops the consumer from re-grading all 656 rows. All-false when the verdict is ERROR."
+    },
+    "verdict_derivation": {
+      "PASS": "grade_problem returned functional_pass == true",
+      "FAIL": "grade_problem returned, functional_pass == false, timed_out == false",
+      "TIMEOUT": "grade_problem returned timed_out == true",
+      "ERROR": "the frozen path RAISED for this row (testbench unresolvable, verifier tool absent, any exception). Recorded, never dropped, never coerced to FAIL.",
+      "known_gap": "VerifierResult.timed_out is (compile timeout OR simulate timeout) — a yosys/synthesis timeout is NOT included by the frozen verifier, so a synthesis-only hang surfaces as synthesizes=false and verdict FAIL. This is a property of the frozen module and is recorded, not repaired (D60)."
+    },
+    "wall_ms": "recorded per (problem_id, sample_idx), but in the RECEIPT's volatile block, NOT in verdicts.jsonl. Wall clock cannot be byte-reproducible, and the byte-identity of verdicts.jsonl is the load-bearing requirement of this contract; putting a timing field in that file would make the determinism requirement below unsatisfiable by construction."
+  },
+
+  "output_format": {
+    "verdicts": {
+      "path": "sft/runs/r3_pairs/verdicts.jsonl",
+      "sort": "ascending by (problem_id, sample_idx)",
+      "json": "one object per line, json.dumps(sort_keys=True), no indent",
+      "line_ending": "\\n (LF) only — written with newline='' and pinned in .gitattributes"
+    },
+    "receipt": {
+      "path": "sft/runs/r3_pairs/grade_receipt.json",
+      "json": "indent=2, sort_keys=True, trailing newline, LF"
+    },
+    "atomicity": "both artifacts are written to sibling .tmp paths and os.replace()d into position only after the whole run succeeds. A failed run leaves NO partial artifact."
+  },
+
+  "determinism": {
+    "requirement": "two full runs over the same pinned input must produce a BYTE-IDENTICAL sft/runs/r3_pairs/verdicts.jsonl (equal sha256) and a grade_receipt.json identical except for the volatile keys listed below.",
+    "volatile_keys": ["volatile"],
+    "volatile_subkeys": ["started_utc", "finished_utc", "wall_ms_total", "per_row_wall_ms"],
+    "note": "every volatile value is confined to the single top-level object `volatile`, so 'identical except for the volatile keys' is checkable by deleting one key and comparing bytes."
+  },
+
+  "idempotency": {
+    "rule": "re-running over an out-dir that already holds both artifacts re-grades, compares, and if the freshly computed verdict bytes equal the artifact on disk, writes NOTHING (neither file is touched) and exits 0.",
+    "on_divergence": "under --strict a divergence is a HARD FAIL: the inputs are byte-pinned, so a changed verdict over unchanged inputs is a contradiction, not an update."
+  },
+
+  "hermeticity": {
+    "network": "none. The grading path opens no socket. The decisive run executes inside the R0 verifier image under `docker run --network=none`.",
+    "gpu": "none",
+    "per_item_timeout_s": 10.0,
+    "timeout_provenance": "rtlforge/verifier/core.py :: evaluate(..., timeout_s: float = 10.0) — line 89. The runner READS this default via inspect.signature rather than restating it, so no new constant is invented and a change to the verifier's own default propagates. It is a per-PHASE bound (compile, simulate, synthesize each get it), enforced by core._run, which SIGKILLs the whole process group on expiry; the per-item wall bound is therefore ~3x that plus the 5s kill grace.",
+    "verifier_tools": "iverilog, vvp, yosys — version strings recorded in the receipt."
+  },
+
+  "receipt_contents": [
+    "contract_sha256", "script_sha256", "inputs (path + observed sha256 each)",
+    "frozen modules (path + observed sha256 each)", "adapter_required", "adapter",
+    "n_rows", "n_problems", "counts of PASS/FAIL/TIMEOUT/ERROR",
+    "per_problem_pass_histogram (buckets 0..8)", "verifier_tool_versions",
+    "timeout_s + timeout_provenance", "verdicts_sha256", "claim", "volatile"
+  ],
+
+  "non_goals": [
+    "NO pair construction. This unit builds no pair and reads no pair spec.",
+    "NO yield decision. The R3-3 pair-yield admission gate is pre-registered BLIND elsewhere and is applied in a later unit; it is not read, cited or reasoned about here.",
+    "NO referent comparison. The candidates are never compared to base@4bit (public 46/155, held 6/12, probe 8/30), which stays EXACT & FINAL and is not re-measured.",
+    "NO aggregate placed beside any base number. The PASS count and the per-problem histogram in the receipt are descriptive counts over the candidate set and are NOT an R3 number.",
+    "NO touching grade_base_4bit.json or any P1-P4 artifact.",
+    "NO edit to any frozen file; NO regeneration of sft/data/r3_cand_preds.jsonl."
+  ],
+
+  "claim": "CANDIDATE VERDICTS ONLY — NOT AN R3 NUMBER, NOT COMPARED TO THE REFERENT"
+}

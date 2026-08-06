@@ -2904,3 +2904,82 @@ against r3_p1_protocol.FROZEN_PATHS and r3_cand_protocol.FROZEN_PATHS before tou
 NUMBERS: uv run --frozen pytest -q -> 671 passed, 773 skipped, 0 failed. bash scripts/unit_gate.sh
 -> see the close-out block. Nothing frozen moved: r3_cand_ingest.py 986660965f7e.., unit_gate.sh
 433a81c6f7da.., and all 14 candidate artifacts' sha256 unchanged across both commits.
+
+## 2026-08-07 — R3-3a FIRST RUN OF THE FROZEN GRADING PATH OVER THE 656 CANDIDATES
+Grade only. No pairs, no yield gate, no referent comparison, no GPU, no network. Candidate verdicts
+are an INPUT to R3-3 pair building; they are NOT an R3 number. base@4bit untouched and unre-measured.
+
+STEP 0 — PRECONDITIONS. HEAD 8b176d3, tree clean, check_state.py -> STATE OK. Pins read before any
+  work: sft/data/r3_cand_preds.jsonl e377dad5dece76b9.. (656 lines, 82 problems, sample_idx 0..7,
+  all 82 present in sft/pref/pool.resolve_pool()), sft/runs/r3_cand/ingest_receipt.json
+  0c30c780543af6af.., scripts/r3_cand_ingest.py 986660965f7e8b73.., scripts/unit_gate.sh
+  433a81c6f7da8e19.. .
+  MODULE SEARCH — THE BRIEF'S PREMISE DID NOT HOLD. `grep -rn "r3_verdict" --include=*.py .` resolves
+  the name to exactly ONE file, sft/eval/r3_verdict.py (text sha c8a2a6b801323353..), and that file
+  is the AGGREGATE P1-P4 stop rule: verdict(baseline, r3) over two grade_r2f artifacts, returning
+  PASS/CLOSE from pass@1 + McNemar + base-breaks + held drop. It cannot grade a row, and running it
+  would require grade_base_4bit.json — which this unit forbids touching. The brief's two instructions
+  are therefore mutually exclusive. The row-level frozen path was named explicitly instead
+  (eval.harness.grade_problem 93a9b7f1d063c701.. over rtlforge.verifier.core.evaluate
+  29ea088af2fb32e9.., reached through bake.prompts.extract_rtl 08584bae7f6d6be0.. and
+  sft.pref.build_pairs._resolve_testbench f9b535bc3ffe106f.. / sft.pref.pool.resolve_pool
+  56d72838ea7a8b00..), and r3_verdict.py is PINNED IN THE CONTRACT AS UNRUN so that claim is
+  checkable rather than asserted. It was not executed, imported or read by the runner (D80).
+STEP 1 — CONTRACT FROZEN BEFORE GRADING (D66). docs/specs/r3_grade_contract.json,
+  sha256 d6a9bdb9b6d27a23.., thresholds-free ("thresholds": "NONE"), declaring inputs+pins, the
+  verdict row schema and its derivation, determinism, hermeticity, artifact paths and six NON-GOALS
+  (no pairs, no yield decision, no referent comparison, no aggregate beside any base number, no
+  P1-P4 artifact touched, no frozen edit / no regeneration). Registered as the 8th entry in the
+  EXISTING candidate byte-freeze registry scripts/r3_cand_protocol.py (no third registry; NOTHING
+  re-pinned — the other seven shas are byte-for-byte as they were). tests/test_r3_cand_freeze.py's
+  cardinality assertion moved 7 -> 8, the only edit that addition required.
+  TIMEOUT IS CITED, NOT INVENTED: rtlforge/verifier/core.py::evaluate(timeout_s=10.0), line 89, read
+  at runtime via inspect.signature so no second constant exists. It is a PER-PHASE bound (compile /
+  simulate / synthesize), enforced by core._run's SIGKILL of the whole process group.
+STEP 2 — ADAPTER PROBE on 3 REAL candidate rows (not fixtures) in the hermetic image.
+  "adapter_required": true. Field-by-field mismatch, recorded in the receipt: prompt_id ->
+  problem_id; candidate_idx -> sample_idx; completion -> generated_rtl via extract_rtl (rtl None
+  passed as "" exactly as build_pairs.verify_signals does); prompt_id -> problem.testbench via
+  _resolve_testbench over the resolved pool. shard_run_id carries through unchanged. NO frozen module
+  was edited (D60 no-repair); the whole mapping lives in scripts/r3_grade_candidates.py.
+STEP 3 — RUNNER scripts/r3_grade_candidates.py. Asserts every contract pin before any work; --strict
+  hard-fails; writes to .tmp and os.replace()s only on full success. TIMEOUT and ERROR are RECORDED
+  verdicts (verifier_exit 124 and 2), never dropped and never coerced to FAIL. Abstention is recorded
+  as FAIL with abstained=true because the four-value enum has no ABSTAIN member and the frozen
+  harness treats abstention as first-class. wall_ms is recorded per (problem_id, sample_idx) in the
+  receipt's `volatile` block, NOT in verdicts.jsonl — a timing field inside the file whose byte
+  identity is the determinism claim would make that claim unsatisfiable by construction (D81). The
+  frozen 5-signal ladder is carried verbatim per row so the declared consumer does not have to
+  re-grade 656 rows to get it (D82).
+STEP 4 — TESTS tests/test_r3_grade_candidates.py on a 5-row committed fixture
+  (tests/fixtures/r3_grade_fixture_preds.jsonl, ae3c3714df80dc73..) covering every emittable
+  verdict: PASS, FAIL, abstain-as-FAIL, TIMEOUT (zero-delay loop stalls simulation time so the
+  testbench's $finish is unreachable) and ERROR (prompt_id absent from the pool -> KeyError).
+  12 passed in the R0 image. On the host 6 pass and 6 skip: the grading tests need yosys, which the
+  host lacks. They are NOT marked host_only — that marker means green-on-host/absent-in-image, the
+  exact inverse, and mislabelling them would hide them from the gate.
+STEP 5 — REAL RUN, TWICE, in the hermetic image under --network=none, no GPU.
+  run 1: 656 rows / 82 problems, wall 30926 ms. Artifacts moved aside, identical command re-run.
+  run 2: wall 29284 ms. verdicts.jsonl sha256 48fac24096a9ada48b4aa98dc2639b04b53687ce57ff5794c6b0f
+  31804ca65d7 on BOTH runs — BYTE-IDENTICAL. grade_receipt.json with the single `volatile` key
+  removed compares EQUAL between the two runs; `volatile` (started_utc, finished_utc, wall_ms_total,
+  per_row_wall_ms) differs, as the contract declares it may. A THIRD run over the populated out-dir
+  printed NO-OP and rewrote nothing (exit 0).
+  VERDICT COUNTS (descriptive counts over the candidate set — NOT an accuracy, NOT compared to any
+  base number): PASS 144, FAIL 512, TIMEOUT 0, ERROR 0, abstained 0, over 656 rows / 82 problems.
+  Per-problem PASS-count histogram 0..8: {0:29, 1:18, 2:9, 3:7, 4:13, 5:2, 6:3, 7:1, 8:0}.
+  Verifier tools: Icarus Verilog 12.0 (stable), vvp 12.0, Yosys 0.33 (git sha1 2584903a060).
+  KNOWN GAP, recorded not repaired: VerifierResult.timed_out is (compile OR simulate) timeout only —
+  a yosys-only hang would surface as synthesizes=false / FAIL. That is a property of the frozen
+  verifier; D60 forbids editing it.
+GATES: python scripts/check_state.py -> STATE OK, both freeze registries green.
+  docker ... pytest -q tests/test_r3_grade_candidates.py -> 12 passed (host: 6 passed, 6 skipped).
+  uv run --frozen pytest -q -> 677 passed, 779 skipped, 0 failed.
+  bash scripts/unit_gate.sh (UNMODIFIED) -> 1447 passed, 3 skipped, 6 deselected.
+  python scripts/r3_grade_candidates.py --strict -> exit 0 twice, byte-identical; third run NO-OP.
+  wc -l sft/runs/r3_pairs/verdicts.jsonl -> 656.
+  NOTHING FROZEN MOVED: sft/data/r3_cand_preds.jsonl e377dad5.. and scripts/r3_cand_ingest.py
+  986660965f7e.. and sft/runs/r3_cand/ingest_receipt.json 0c30c780.. and scripts/unit_gate.sh
+  433a81c6f7da.. are all byte-identical before and after. docs/specs/r3_pair_yield_contract.json was
+  NOT opened, cited or reasoned about. No P1-P4 artifact and no grade_base_4bit.json was touched.
+  DECISIONS D80, D81, D82.

@@ -28,15 +28,19 @@ IGNORE = ("__pycache__", "*.pyc", "archive", "logs", "dataset", ".push",
           "checkpoint-*", "*.safetensors", "*.bin", "*.pt", "*.gguf")
 
 
-def test_all_seven_artifacts_are_pinned():
+def test_all_eight_artifacts_are_pinned():
+    # R3-3a added the GRADING contract (the 8th). The count and the name set are spelled out rather
+    # than derived, so that ADDING a pre-registration is a visible edit here and DROPPING one can
+    # never pass quietly.
     assert set(C.FROZEN_PATHS) == set(C.FROZEN_SHAS)
-    assert len(C.FROZEN_SHAS) == 7
+    assert len(C.FROZEN_SHAS) == 8
     named = {k.split("@")[0] for k in C.FROZEN_SHAS}
     assert named == {"docs/specs/r3_cand_contract.md", "scripts/r3_cand_ingest.py",
                      "sft/kaggle/cand_rows.py", "sft/kaggle/kernel_r3_cand.py",
                      "sft/data/r3_cand_selected_ids.json",
                      "docs/specs/r3_pair_yield_contract.json",
-                     "docs/specs/r3_cand_shard_amendment.json"}
+                     "docs/specs/r3_cand_shard_amendment.json",
+                     "docs/specs/r3_grade_contract.json"}
 
 
 def test_freeze_holds_right_now():

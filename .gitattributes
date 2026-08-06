@@ -26,3 +26,9 @@ sft/runs/r3_cand/cand_pip_freeze.shard0.txt text eol=lf
 sft/runs/r3_cand/cand_pip_freeze.shard1.txt text eol=lf
 sft/runs/r3_cand/merge_report.json text eol=lf
 sft/runs/r3_cand/ingest_receipt.json text eol=lf
+# R3-3a: the grading fixture and the candidate verdicts. verdicts.jsonl must be byte-reproducible
+# (the contract's determinism requirement) and the fixture's sha256 is pinned in the grading
+# contract — a CRLF checkout would break both.
+tests/fixtures/r3_grade_fixture_preds.jsonl text eol=lf
+sft/runs/r3_pairs/verdicts.jsonl text eol=lf
+sft/runs/r3_pairs/grade_receipt.json text eol=lf

@@ -48,6 +48,11 @@ FROZEN_PATHS = {
     "docs/specs/r3_pair_yield_contract.json@R3-2w": ROOT / "docs/specs/r3_pair_yield_contract.json",
     "docs/specs/r3_cand_shard_amendment.json@R3-2w-a":
         ROOT / "docs/specs/r3_cand_shard_amendment.json",
+    # R3-3a: the GRADING contract — frozen before the 656 candidates were graded (D66). It belongs
+    # in THIS registry (the candidate pre-registration) rather than a third one: it pre-registers a
+    # mechanism applied to the candidate set, and a third registry would only be a third place to
+    # forget to look. Nothing above is re-pinned.
+    "docs/specs/r3_grade_contract.json@R3-3a": ROOT / "docs/specs/r3_grade_contract.json",
 }
 
 FROZEN_SHAS = {
@@ -67,6 +72,8 @@ FROZEN_SHAS = {
         "2ffae50521574301526fa79c987b26ac662d0560627080010d86c2cba8cb217e",
     "docs/specs/r3_cand_shard_amendment.json@R3-2w-a":
         "cd431ab0c53a910c38076f953b979153ef788acdbbdf4dc08b297be47a7c81c2",
+    "docs/specs/r3_grade_contract.json@R3-3a":
+        "d6a9bdb9b6d27a234e8cf7fe9206e9a32d40c57eaaaec0b14502502d08b43ea1",
 }
 
 
