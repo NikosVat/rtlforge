@@ -30,5 +30,9 @@ sft/runs/r3_cand/ingest_receipt.json text eol=lf
 # (the contract's determinism requirement) and the fixture's sha256 is pinned in the grading
 # contract — a CRLF checkout would break both.
 tests/fixtures/r3_grade_fixture_preds.jsonl text eol=lf
+# grade_receipt.json records the CONTRACT's binary sha256, so the contract needs the same eol pin
+# the artifacts do — otherwise a fresh clone under core.autocrlf=true reproduces every verdict and
+# still disagrees with its own receipt.
+docs/specs/r3_grade_contract.json text eol=lf
 sft/runs/r3_pairs/verdicts.jsonl text eol=lf
 sft/runs/r3_pairs/grade_receipt.json text eol=lf
