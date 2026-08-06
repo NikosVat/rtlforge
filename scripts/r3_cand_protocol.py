@@ -29,14 +29,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# The five artifacts the candidate pre-registration consists of, keyed <path>@<freeze unit> so a
-# failure names WHICH freeze moved.
+# The six artifacts the candidate pre-registration consists of, keyed <path>@<freeze unit> so a
+# failure names WHICH freeze moved. R3-2w added the pair-yield contract: it is the R3-3 ADMISSION
+# gate on the candidate set, pre-registered BLIND (written while the four artifacts did not exist).
 FROZEN_PATHS = {
     "docs/specs/r3_cand_contract.md@R3-2v": ROOT / "docs/specs/r3_cand_contract.md",
     "scripts/r3_cand_ingest.py@R3-2v": ROOT / "scripts/r3_cand_ingest.py",
     "sft/kaggle/cand_rows.py@R3-2v": ROOT / "sft/kaggle/cand_rows.py",
     "sft/kaggle/kernel_r3_cand.py@R3-2v": ROOT / "sft/kaggle/kernel_r3_cand.py",
     "sft/data/r3_cand_selected_ids.json@R3-2v": ROOT / "sft/data/r3_cand_selected_ids.json",
+    "docs/specs/r3_pair_yield_contract.json@R3-2w": ROOT / "docs/specs/r3_pair_yield_contract.json",
 }
 
 FROZEN_SHAS = {
@@ -50,6 +52,8 @@ FROZEN_SHAS = {
         "0ed8ae0f304cf50e2f6eebd34f5f9609d7720d49d4d852b661b52d75b20156b1",
     "sft/data/r3_cand_selected_ids.json@R3-2v":
         "0d58020c145734e0035a3e2fefb9aa2f99f94d5b9f54520199dc46875dc2e9a7",
+    "docs/specs/r3_pair_yield_contract.json@R3-2w":
+        "2ffae50521574301526fa79c987b26ac662d0560627080010d86c2cba8cb217e",
 }
 
 
@@ -91,7 +95,7 @@ def _check() -> int:
             + ". Restore the frozen bytes, or re-pin in the SAME commit with a DECISIONS line; "
               "do NOT re-pin to make this pass.", file=sys.stderr)
         return 1
-    print(f"CAND FREEZE OK — {len(FROZEN_SHAS)} artifacts byte-identical to their R3-2v freeze")
+    print(f"CAND FREEZE OK — {len(FROZEN_SHAS)} artifacts byte-identical to their pinned freeze")
     return 0
 
 

@@ -1,0 +1,17 @@
+{
+  "DEGENERATE_MAX": 0.2,
+  "DIVERSITY_MIN_MEDIAN_DISTINCT": 2,
+  "YIELD_MIN_PAIRS": 100,
+  "YIELD_MIN_PROBLEMS": 20,
+  "artifacts_present_at_preregistration": false,
+  "denominators": {
+    "completions": 656,
+    "k": 8,
+    "pool_problems": 82
+  },
+  "kind": "PRE_REGISTERED_INPUT_GATE",
+  "on_fail": "STOP. Do not relax. Remedy is additional pool sessions or an explicit pre-registration amendment decided in the planning chat.",
+  "rationale": "preference training needs both-sign pairs; below ~100 pairs the R3 contrast is underpowered by construction, so this is an admission gate on R3-3, not a result threshold.",
+  "scope": "R3-3 admission only - NOT P1-P4, no referent contact",
+  "unit": "R3-2w"
+}
