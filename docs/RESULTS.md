@@ -2804,3 +2804,91 @@ SHARD_FLAG_LINE) and the new shard-amendment registry entry. NOTE: the R3-2w uni
 appended D74/D75 but never appended a RESULTS block or updated STATE; that gap is recorded here
 rather than backfilled, since RESULTS is append-only and this session did not perform that work.
 DECISIONS D76, D77.
+
+## 2026-08-06 — R3-2y: RECORD, ATTEST AND VERIFY THE COMPLETED CANDIDATE RUN (offline; no GPU, no regeneration)
+THE CANDIDATE RUN EXISTS. Both T4 shard sessions were run by the operator OUTSIDE this brain and the
+14 artifacts sat UNCOMMITTED in the working tree, representing ~9.4 GPU-hours against possibly-closed
+Kaggle sessions. STATE was stale and instructed a push; that instruction was WRONG and was not
+followed. Nothing was pushed, regenerated, re-merged, graded, or byte-edited by this unit.
+
+STEP 0 — PRESERVE FIRST (commit c55f93f, before any other change).
+  shard0 preds 625777963cae8331.. 917927 B 328 rows | shard1 preds 24e50e7ae82cf186.. 910680 B 328
+  shard0 env   240663a4e866b008.. 426 B    | shard1 env   3a5962ebefd50652.. 426 B
+  shard0 banner 2fb6677f8298d212.. 104 B   | shard1 banner d2d9c40e2d3a4180.. 104 B
+  shard0/1 pip_freeze 6154f1c707d71f7b.. 18555 B 934 lines — BYTE-IDENTICAL to each other
+  merged preds e377dad5dece76b9.. 1879119 B 656 rows | merged env 5411d3c90fc78a26.. 1532 B
+  merged banner ec304eb569305cfa.. 110 B | merged pip_freeze 318deefd35ff5b09.. 18555 B 934 lines
+  merge_report 7c85cf55e84b5c80.. 1702 B | ingest_receipt 0c30c780543af6af.. 8062 B
+  gitignore: `git check-ignore -v` on all 14 -> exit 1, NOTHING ignored. All 14 were `??` untracked.
+  LINE TERMINATORS: every artifact is pure LF. Byte counts: 0 CRLF, 0 bare CR, all end with newline —
+  in BOTH the merged file and the shard inputs. There is NO CRLF/LF split to report and nothing was
+  rewritten. The merged pip_freeze is the same 934-package SET as each shard (asserted as sets) but
+  case-sensitively re-sorted by the merge, which is why its size matches and its sha256 does not.
+  FINDING, FIXED IN THE SAME COMMIT: core.autocrlf=true on this machine and .gitattributes covered
+  the R3-2u ARM quadruple but NO r3_cand path. A fresh clone would have checked all 14 out as CRLF
+  and broken every sha256 the two receipts pin. 14 `text eol=lf` lines added. No artifact byte moved:
+  post-commit sha256 of all 14 UNCHANGED, and `git cat-file blob HEAD:<path>` reproduces each.
+STEP 1 — ACCELERATOR ATTESTATION. scripts/r3_cand_attest.py + tests/test_r3_cand_attest.py (13 pass).
+  Ledger sft/runs/r3_cand/accelerator_attestation.json: shard 0 = "GPU T4 x2", shard 1 = "GPU T4 x2",
+  every entry self-labelled OPERATOR_ATTESTED_UNVERIFIED. `--strict` -> CAND ATTEST OK, 2/2. It
+  HARD-FAILS on absence, on UNKNOWN, on contradiction (append-only: re-attesting keeps both) and on
+  mismatch; a word-boundary test pins that the bare claim word never appears in its output; another
+  pins that no frozen script imports it. This is the operator's statement and nothing stronger.
+STEP 2 — SEED MAP CONFIRMED AGAINST THE REAL ROWS (tests/test_r3_cand_realrun.py, 12 pass).
+  R3-2w-a PREDICTED the 656-entry (problem, sample) -> seed map offline. It is now CONFIRMED against
+  the rows that came back: 656/656 MATCH, zero mismatches. Observed seed set is exactly
+  {20260729..20260736}, wholly inside the pre-registered band [20260729, 20260737).
+  SHARD-SWAP CHECK: shard0 rows carry ONLY pool[0:41] (41 ids, 328 rows), shard1 ONLY pool[41:82]
+  (41 ids, 328 rows), and (shard_id, shard_run_id) forms exactly 2 pairs. r3_cand_merge already
+  enforced this on the INPUT files at merge time (_check_shard_shape); it could not check the MERGED
+  file, so this is the FIRST assertion of it on the artifact everything downstream reads — the check
+  that catches two shard files hand-renamed into each other's names after a clean merge.
+STEP 3 — MERGE ID REPRODUCED, PARITY GAP NAMED.
+  uuid5(NAMESPACE_URL, "r3-cand-merge|" + sorted shard run_ids joined by |) recomputed BY HAND =
+  merge:04fe4275-a079-5b72-96e9-09d5a9ef0144 = the pinned value. Reversing the two inputs gives the
+  same id (D77 order-independence, CONFIRMED).
+  12 MEASURED ENV KEYS, 9 PARITY-CHECKED: torch 2.10.0+cu128, transformers 5.14.1, accelerate
+  1.14.0, bitsandbytes 0.49.2, tokenizers 0.22.2, cuda 12.8, model_revision c03e6d35.., kernel_script
+  kernel_r3_cand.py, kaggle_kernel_slug rtlforge-r3-2v-r3-cand — all 9 IDENTICAL across the shards.
+  THE 3 NOT PARITY-CHECKED: run_id (per-session by construction; shards DO differ, 69c297c9.. vs
+  daefd1d7.. — that difference is the reason the merged id is derived); run_started_utc (per-session;
+  shards DO differ, 09:50:21Z vs 15:34:57Z, ~5.7h apart, consistent with two sequential ~4.7h
+  sessions); screen_n (a per-shard ROW COUNT, not a stack property — the shards do NOT differ, both
+  328, and the merge replaces it with the sum 656 while enforcing the count structurally per shard).
+  So the gap is 2 keys that MUST differ and 1 that is a count, not a stack property. NO threshold was
+  changed and NO key was added to parity.
+STEP 4 — FROZEN INGEST RE-RUN UNDER THE BRAIN, UNMODIFIED.
+  scripts/r3_cand_ingest.py sha256 986660965f7e8b73.. BEFORE and AFTER — UNCHANGED, matching the
+  R3-2v registry pin. `python scripts/r3_cand_ingest.py --strict` -> CAND INGEST OK, 656 rows over 82
+  problems, run_id merge:04fe4275.., eval intersection 0, engaged 82/82 = 1.0, distinct_ratio 1.0.
+  It reproduced the operator's ingest_receipt.json BYTE-FOR-BYTE: sha256 0c30c780543af6af.. before
+  and after, empty `git diff`.
+  DENOMINATORS. 656 rows = 82 problems x k=8. The engagement figure 82/82 counts PROBLEMS, not rows:
+  numerator = problems with >= 2 distinct completions among their k=8, denominator = the 82 problems
+  in the pinned pool. distinct_ratio 1.0 = 656/656 = (sum over problems of DISTINCT completions among
+  its k=8) / (82 problems x k=8, the maximum if every sample is unique).
+  PER-PROBLEM DISTINCT HISTOGRAM (buckets 1..8 out of k=8): 1:0  2:0  3:0  4:0  5:0  6:0  7:0  8:82.
+  min=8, max=8 — every one of the 82 problems produced 8 fully distinct completions. SHOWN, not
+  asserted; the pre-registered gate is engaged_frac >= 0.90 and distinct_ratio stays REPORTED-ONLY.
+STEP 5 — CONTAMINATION AND REFERENT INTEGRITY.
+  grade_base_4bit.json sha256 9c3988bb02cc1b93.. UNCHANGED. base@4bit stays EXACT & FINAL.
+  NO candidate row reached any P1-P4 path: sft/data/r3_cand_preds.jsonl is referenced only by
+  r3_cand_ingest.py and r3_cand_merge.py; the merged run_id 04fe4275 appears ONLY in the three
+  candidate artifacts (+ the new test); no candidate grade artifact exists in sft/runs/r3_cand/; the
+  only P1-P4 output on disk, sft/runs/r3/r3_p1p4.json, still carries arm run_id 8e5b435b (unit
+  R3-2t), was last written at b4f7c1b, is untouched by this unit and holds 0 occurrences of 04fe4275.
+  NO R3 number was computed anywhere.
+  EVAL DISJOINTNESS RE-DERIVED INDEPENDENTLY (not quoted from the ingest): leg A_4bit_nf4 of
+  sft/data/r3_baseline_preds.jsonl = 197 rows, 197 distinct ids, splits held 12 / public 155 /
+  probe 30. Candidate ids 82. INTERSECTION = 0. Also 0 against leg B (155 ids) and 0 against the
+  union of both legs.
+  COVERAGE: sft/data/r3_prompt_pool.jsonl holds 350 problems; the candidates cover 82 of 350 (23%).
+  Every coverage string in docs still reads 82 of 350 (STATE, D76, the shard amendment).
+STEP 6 — DEFERRED, NOT DISCARDED. R3-2x steps F (SHARD/CAND abort paths) and G (truncated-shard
+  rejection by merge) were NEVER EXERCISED. This run's success is NOT evidence for them: a run that
+  never aborted and was never truncated cannot demonstrate that the abort and the rejection fire.
+  Carried in STATE Open risks; must be run before the session covering the remaining 268 problems.
+GATES: python -m pytest tests/test_r3_cand_attest.py -q -> 13 passed. tests/test_r3_cand_realrun.py
+-> 12 passed. uv run --frozen pytest -q -> 672 passed, 772 skipped, 0 failed. bash scripts/unit_gate.sh
+-> 1436 passed, 2 skipped, 6 deselected. scripts/unit_gate.sh sha256 433a81c6f7da8e19.. UNCHANGED.
+check_state.py -> STATE OK, both freeze registries green. DECISIONS D78, D79.

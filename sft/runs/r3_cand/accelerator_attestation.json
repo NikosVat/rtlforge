@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "accelerator": "GPU T4 x2",
+      "label": "OPERATOR_ATTESTED_UNVERIFIED",
+      "shard": 0,
+      "timestamp": "2026-08-06T19:30:06Z"
+    },
+    {
+      "accelerator": "GPU T4 x2",
+      "label": "OPERATOR_ATTESTED_UNVERIFIED",
+      "shard": 1,
+      "timestamp": "2026-08-06T19:30:06Z"
+    }
+  ],
+  "label": "OPERATOR_ATTESTED_UNVERIFIED",
+  "n_shards": 2,
+  "not_evaluated_by_p1p4": true,
+  "unit": "R3-2y",
+  "what_this_is": "OPERATOR-ATTESTED accelerator per shard. No check in this repo can read the accelerator; the frozen 12-key env block has no GPU field. Never cite an entry here as a measurement."
+}
