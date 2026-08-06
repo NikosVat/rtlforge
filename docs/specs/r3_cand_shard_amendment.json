@@ -1,0 +1,99 @@
+{
+  "CROSS_SHARD_PARITY_REQUIRED": {
+    "enforced_from_artifacts": {
+      "accelerate": "cand_env.shard{N}.json",
+      "bitsandbytes": "cand_env.shard{N}.json",
+      "cuda": "cand_env.shard{N}.json",
+      "decode": "every row",
+      "k": "every row (candidate_idx set == {0..7} per problem)",
+      "kaggle_kernel_slug": "cand_env.shard{N}.json",
+      "kernel_script": "cand_env.shard{N}.json",
+      "load_config": "every row (quantization + load config, read SCREEN-SIDE per D65)",
+      "model_revision": "cand_env.shard{N}.json",
+      "pip_freeze_package_set": "cand_pip_freeze.shard{N}.txt (exact set equality)",
+      "seed_band": "every row (seed == 20260729 + candidate_idx)",
+      "tokenizers": "cand_env.shard{N}.json",
+      "torch": "cand_env.shard{N}.json",
+      "transformers": "cand_env.shard{N}.json"
+    },
+    "operator_attested_not_machine_verified": {
+      "gpu_model": "T4 x2. NOT captured by the frozen 12-key env block (cand_rows.CAND_ENV_KEYS); recording it would edit frozen bytes and the frozen ingest's check 7. The operator selects the identical accelerator for both sessions - stated here as ATTESTATION, NOT as measurement, because claiming a check that does not run is worse than naming the gap.",
+      "nvidia_driver": "same gap and same reason as gpu_model; torch.version.cuda IS enforced above."
+    }
+  },
+  "amends": {
+    "file": "docs/specs/r3_cand_contract.md",
+    "pinned_as": "docs/specs/r3_cand_contract.md@R3-2v",
+    "sha256": "3bc0cdad816eeb16f95e2ff89582b7eff0c9baff266e653e0c5172e657544b56"
+  },
+  "artifacts_present_at_preregistration": false,
+  "boundary_rule": "problem-aligned; a problem's k=8 completions NEVER split across sessions (D76). Preference pairs are built WITHIN a problem (n_pass x n_fail), so a straddled problem would make every pair from it a cross-environment comparison.",
+  "budget_per_shard_hours_at_adjusted_51_2s": 4.66,
+  "changed": [
+    "generation executes in 2 sessions instead of 1",
+    "per-shard provenance quadruple (preds / cand_env / cand_banner / cand_pip_freeze per shard)",
+    "cross-shard parity check added as a merge precondition",
+    "the merged artifact's run_id denotes THE MERGE, not one session (see merged_run_id_rule)"
+  ],
+  "decisions": [
+    "D76",
+    "D77"
+  ],
+  "ingest_unchanged": "scripts/r3_cand_ingest.py --strict, 9 checks incl ENGAGEMENT, HARD-FAIL/no-repair (D60). The script is byte-frozen and is NOT modified by this amendment.",
+  "kind": "PRE_REGISTRATION_AMENDMENT",
+  "merge_output_order": "pinned pool order (sft/data/r3_cand_selected_ids.json ids), then candidate_idx - so the merged file is byte-identical regardless of which shard was run or supplied first.",
+  "merge_target": "sft/data/r3_cand_preds.jsonl",
+  "merged_run_id_rule": {
+    "not_a_repair": "D60 forbids the INGEST repairing a broken artifact. This is a distinct, PRE-REGISTERED merge transformation declared while no artifact existed. The ingest still repairs nothing and is not modified.",
+    "problem": "The frozen ingest check 5 requires ONE run_id across rows, tying cand_env and the banner. Two sessions produce two uuid4 run_ids, so a merged artifact cannot satisfy check 5 as literally written for a single session.",
+    "provenance_not_lost": "every merged row keeps its generating session identity in a new key shard_run_id, and the merged cand_env carries shard_run_ids + shard_env (both full 12-key blocks) alongside the 12 merged keys.",
+    "resolution": "The merged artifact's run_id denotes THE MERGE and is DERIVED, never invented: 'merge:' + uuid5(NAMESPACE_URL, 'r3-cand-merge|' + '|'.join(sorted(shard_run_ids))). It is a pure, order-independent function of the two session identities, so the merge is byte-deterministic and the derivation is checkable by recomputation.",
+    "what_check_5_now_means": "under this amendment check 5 asserts 'one provenance-closed merge whose constituent executions are enumerated and parity-checked', NOT 'one execution'. That weakening is exactly what CROSS_SHARD_PARITY_REQUIRED compensates for, which is why parity is a HARD FAIL rather than a report."
+  },
+  "non_claim": "Inherited verbatim from contract section 0: this artifact is NOT evaluated by P1-P4, is NOT compared to the referent, and produces no R3 number. It is an input to R3-3. base@4bit stays EXACT & FINAL.",
+  "parity_on_fail": "HARD FAIL - do not merge, and write NO merged file. A cross-environment pool is a finding, not a mergeable artifact; it goes to the planning chat.",
+  "per_shard_artifacts": {
+    "banner": "sft/runs/r3_cand/cand_banner.shard{N}.txt",
+    "env": "sft/runs/r3_cand/cand_env.shard{N}.json",
+    "pip_freeze": "sft/runs/r3_cand/cand_pip_freeze.shard{N}.txt",
+    "preds": "sft/data/r3_cand_preds.shard{N}.jsonl"
+  },
+  "reason": "kernel pre-flight budget ABORT at 9.3h vs the 9.0h ceiling; observed 34.1 s/cand vs the pinned 31.83 s/cand that POOL_CAP=82 was computed from. Generation is split across sessions; the sampling plan is UNCHANGED. The pool is NOT shrunk to fit the budget - shrinking after seeing a timing number is a post-hoc change to the sampling plan.",
+  "shards": [
+    {
+      "id": 0,
+      "n_completions": 328,
+      "n_problems": 41,
+      "pool_index_range": [
+        0,
+        41
+      ]
+    },
+    {
+      "id": 1,
+      "n_completions": 328,
+      "n_problems": 41,
+      "pool_index_range": [
+        41,
+        82
+      ]
+    }
+  ],
+  "status": "PRE-REGISTERED - written BEFORE any shard artifact exists (D66 ordering control).",
+  "unchanged": {
+    "ENGAGEMENT": ">=90% of problems with >=2 distinct completions among k=8 (contract section 7, D72)",
+    "INQ_MAX": 12,
+    "POOL_CAP": 82,
+    "decode": "R3_SAMPLING_DECODE - do_sample=True, temperature=0.8, top_p=0.95, max_new_tokens=1024",
+    "k": 8,
+    "load_config": "R3_ARM_LOAD_CONFIG (sft/r3_config.py) - 4-bit NF4, double_quant=False (D56)",
+    "pinned_pool": "sft/data/r3_cand_selected_ids.json@R3-2v sha256 0d58020c145734e0035a3e2fefb9aa2f99f94d5b9f54520199dc46875dc2e9a7",
+    "pool_coverage_claim": "82 of 350 (23%) - UNCHANGED by sharding; any coverage claim still says 82",
+    "seed_band": [
+      20260729,
+      20260737
+    ],
+    "seed_rule": "SAMPLING_SEED + candidate_idx (kernel_r3._candidate_seed), position-independent"
+  },
+  "unit": "R3-2w-a"
+}

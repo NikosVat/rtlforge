@@ -187,6 +187,18 @@ if [ "$CAND" = "1" ]; then
   assert_one_marker CAND_FLAG_LINE
   sed -i -E "s/^CAND = (True|False).*# CAND_FLAG_LINE/CAND = True   # CAND_FLAG_LINE/" "$STAGE/$CODE_FILE"
   assert_readback CAND_FLAG_LINE "CAND = True   # CAND_FLAG_LINE"
+  # R3-2w-a: SHARD="i/N" splits generation across sessions (D76). BAKED exactly like CAND and for
+  # exactly the same reason — an env-only SHARD never reaches a Kaggle session, so the run would
+  # silently generate the WHOLE 82-problem selection in a session budgeted for half of it and blow
+  # the 9.0h ceiling all over again. Empty SHARD stages the unsharded R3-2v behaviour unchanged.
+  SHARD="${SHARD:-}"
+  case "$SHARD" in
+    ""|[0-9]*/[0-9]*) ;;
+    *) echo "[stage] SHARD=${SHARD} is malformed: expected 'i/N' (e.g. 0/2) or empty" >&2; exit 2 ;;
+  esac
+  assert_one_marker SHARD_FLAG_LINE
+  sed -i -E "s|^SHARD = \".*\".*# SHARD_FLAG_LINE|SHARD = \"${SHARD}\"   # SHARD_FLAG_LINE|" "$STAGE/$CODE_FILE"
+  assert_readback SHARD_FLAG_LINE "SHARD = \"${SHARD}\"   # SHARD_FLAG_LINE"
 else
   assert_one_marker SCREEN_N_LINE
   sed -i -E "s/^SCREEN_N = [0-9]+.*# SCREEN_N_LINE/SCREEN_N = ${SCREEN_N}   # SCREEN_N_LINE/" "$STAGE/$CODE_FILE"
@@ -207,9 +219,10 @@ assert_readback PINNED_MANIFEST_SHA_LINE "PINNED_MANIFEST_SHA = \"${MAN_SHA}\"  
 # R3-2q-b root cause: an omitted SCREEN_N and a deliberate baseline push were the SAME command with
 # the SAME exit 0. They are still the same command — but they no longer look the same.
 if [ "$CAND" = "1" ]; then
-  echo "[push] MODE: CAND -> SAMPLED candidate generation (k=8 over the sha-pinned selection)." \
-       "Writes r3_cand_preds.jsonl + r3_cand_env.json + r3_cand_banner.txt + pip_freeze.txt." \
-       "NOT evaluated by P1-P4, produces no R3 number (docs/specs/r3_cand_contract.md)."
+  echo "[push] MODE: CAND SHARD=${SHARD:-(none)} -> SAMPLED candidate generation (k=8 over the" \
+       "sha-pinned selection). Writes r3_cand_preds*.jsonl + r3_cand_env*.json +" \
+       "r3_cand_banner*.txt + pip_freeze*.txt. NOT evaluated by P1-P4, produces no R3 number" \
+       "(docs/specs/r3_cand_contract.md + docs/specs/r3_cand_shard_amendment.json)."
 elif [ "$SMOKE" = "1" ]; then
   echo "[push] MODE: SMOKE -> 2-row probe into r3_baseline_preds.SMOKE.jsonl (NOT gradeable)."
 elif [ "$SCREEN_N" != "0" ]; then
@@ -224,7 +237,7 @@ fi
 # but that is a sed-build detail, not a guarantee — make it explicit.
 python -c "import sys;p=sys.argv[1];b=open(p,'rb').read();open(p,'wb').write(b.replace(b'\r\n',b'\n').replace(b'\r',b'\n'))" "$STAGE/$CODE_FILE"
 echo "staged $CODE_FILE -> $STAGE (kernel $KERNEL_ID)"
-grep -n "SMOKE_FLAG_LINE\|SCREEN_N_LINE\|ARM_FLAG_LINE\|CAND_FLAG_LINE\|PINNED_MANIFEST_SHA_LINE" "$STAGE/$CODE_FILE"   # what will run — read this
+grep -n "SMOKE_FLAG_LINE\|SCREEN_N_LINE\|ARM_FLAG_LINE\|CAND_FLAG_LINE\|SHARD_FLAG_LINE\|PINNED_MANIFEST_SHA_LINE" "$STAGE/$CODE_FILE"   # what will run — read this
 grep -q "^PINNED_MANIFEST_SHA = \"${MAN_SHA}\"" "$STAGE/$CODE_FILE" \
   || { echo "FAILED to pin the manifest sha in $CODE_FILE (missing PINNED_MANIFEST_SHA_LINE?)" >&2; exit 3; }
 

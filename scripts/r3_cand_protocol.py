@@ -29,16 +29,25 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# The six artifacts the candidate pre-registration consists of, keyed <path>@<freeze unit> so a
-# failure names WHICH freeze moved. R3-2w added the pair-yield contract: it is the R3-3 ADMISSION
-# gate on the candidate set, pre-registered BLIND (written while the four artifacts did not exist).
+# The artifacts the candidate pre-registration consists of, keyed <path>@<freeze unit> so a failure
+# names WHICH freeze moved. R3-2w added the pair-yield contract: it is the R3-3 ADMISSION gate on the
+# candidate set, pre-registered BLIND (written while the four artifacts did not exist). R3-2w-a added
+# the SHARD AMENDMENT — a NEW sibling line, the D39 amendment pattern, never an in-place edit of the
+# contract it amends (D66, D67).
+#
+# kernel_r3_cand.py IS RE-PINNED at R3-2w-a (D77). It gained the baked SHARD_FLAG_LINE, because
+# generation must now run as two sessions and an env-only flag never reaches Kaggle. That is a
+# DELIBERATE, SAME-COMMIT re-pin with a DECISIONS line — the mechanism this module documents — not a
+# re-pin to make a red guard go green. Its contract, ingest, row module and selection are untouched.
 FROZEN_PATHS = {
     "docs/specs/r3_cand_contract.md@R3-2v": ROOT / "docs/specs/r3_cand_contract.md",
     "scripts/r3_cand_ingest.py@R3-2v": ROOT / "scripts/r3_cand_ingest.py",
     "sft/kaggle/cand_rows.py@R3-2v": ROOT / "sft/kaggle/cand_rows.py",
-    "sft/kaggle/kernel_r3_cand.py@R3-2v": ROOT / "sft/kaggle/kernel_r3_cand.py",
+    "sft/kaggle/kernel_r3_cand.py@R3-2w-a": ROOT / "sft/kaggle/kernel_r3_cand.py",
     "sft/data/r3_cand_selected_ids.json@R3-2v": ROOT / "sft/data/r3_cand_selected_ids.json",
     "docs/specs/r3_pair_yield_contract.json@R3-2w": ROOT / "docs/specs/r3_pair_yield_contract.json",
+    "docs/specs/r3_cand_shard_amendment.json@R3-2w-a":
+        ROOT / "docs/specs/r3_cand_shard_amendment.json",
 }
 
 FROZEN_SHAS = {
@@ -48,12 +57,16 @@ FROZEN_SHAS = {
         "986660965f7e8b734eb49881df89c986b535e19ac91f29ddbf95d52ff849f6ea",
     "sft/kaggle/cand_rows.py@R3-2v":
         "60fe405e45ed3bfc31b4f3ad484402db9bb62f1e082cba718f0ddd6a19f7192f",
-    "sft/kaggle/kernel_r3_cand.py@R3-2v":
-        "0ed8ae0f304cf50e2f6eebd34f5f9609d7720d49d4d852b661b52d75b20156b1",
+    # RE-PINNED at R3-2w-a (D77): the baked SHARD_FLAG_LINE. Was
+    # 0ed8ae0f304cf50e2f6eebd34f5f9609d7720d49d4d852b661b52d75b20156b1 at R3-2v.
+    "sft/kaggle/kernel_r3_cand.py@R3-2w-a":
+        "f8bdd655a8fb575fc9486ca805030d686aaaa3511c24e8d713732557139338c8",
     "sft/data/r3_cand_selected_ids.json@R3-2v":
         "0d58020c145734e0035a3e2fefb9aa2f99f94d5b9f54520199dc46875dc2e9a7",
     "docs/specs/r3_pair_yield_contract.json@R3-2w":
         "2ffae50521574301526fa79c987b26ac662d0560627080010d86c2cba8cb217e",
+    "docs/specs/r3_cand_shard_amendment.json@R3-2w-a":
+        "cd431ab0c53a910c38076f953b979153ef788acdbbdf4dc08b297be47a7c81c2",
 }
 
 

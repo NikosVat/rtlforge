@@ -2687,3 +2687,120 @@ Commands:
 
 NO R3 NUMBER. Referent untouched: grade_base_4bit.json 9c3988bb.., public 46/155 EXACT & FINAL.
 No preds/candidates created by this unit. DECISIONS D70, D71, D72, D73.
+
+## 2026-08-06 — R3-2w-a: SHARD THE CANDIDATE GENERATION — amendment, partition proof, parity-gated merge
+
+CONTEXT. The T4 candidate session ABORTED PRE-FLIGHT on its own budget check: observed 34.1 s/cand,
+adjusted 51.2 s/cand, projected 9.3h against the 9.0h ceiling. NO candidate row was generated. This
+FALSIFIES the pinned 31.83 s/cand figure POOL_CAP=82 was computed from. The safety check worked; the
+stop is clean and uncontaminated. This unit is offline: no GPU, no push, no grading, no R3 number.
+
+STEP 0 — INVENTORY (the kernel log's "remediation" is REAL CODE POINTED AT THE WRONG CONTRACT).
+- sft/pref/: __init__.py build_pairs.py fixtures merge_candidates.py pool.py validate_candidates.py
+- sft.pref.merge_candidates True | sft.pref.validate_candidates True | sft.pref.build_pairs True
+  => NOT hallucinated. But merge_candidates is R3-2c: it stitches r3_candidates.part<i>of<N>.jsonl
+  under the OLD 350-problem contract (4-key rows, a meta.json sidecar, no provenance quadruple, no
+  parity), and validate_candidates --strict demands the WHOLE 350-problem pool. Neither can produce
+  or accept sft/data/r3_cand_preds.jsonl, so neither feeds the frozen 9-check ingest. Both untouched.
+- SHARD grep: present in sft/kaggle/kernel_r3.py (env var; _shard_pool strides k % N over
+  LEXICOGRAPHICALLY sorted ids) and in R3_RUN.md section 5b. ABSENT from sft/kaggle/kernel_r3_cand.py
+  — the candidate kernel had NO shard path at all. So STEP 4 was required, and the kernel_r3
+  partition was unusable here: strided, and it re-sorts away the pinned selection order.
+- CAND_FLAG_LINE / MODE: CAND present in build_and_push.sh:187-189, 210 and the staged kernel.
+- sha256 scripts/unit_gate.sh 433a81c6f7da8e192c299e81653df1418b274b0f7632f1e23dc9ff5313daae91
+  == its value at 9a13c87. BYTE-UNCHANGED, re-verified at the end of the unit.
+
+STEP 1 — SEED / POSITION-INDEPENDENCE PROOF (run BEFORE any shard code; it could have vetoed the
+plan). Imported the ACTUAL kernel_r3._candidate_seed, not a re-implementation.
+  (a) the signature is (idx) ALONE and the body is "return SAMPLING_SEED + idx" — no prompt, no row
+      counter, no batch index. Row 5 of a 656-row session and row 5 of a 328-row shard seed
+      identically.                                                                        TRUE
+  (b) all 656 seeds under the 2-shard plan lie in [20260729, 20260737).                   TRUE
+  (c) the full (problem_id, sample_idx) -> seed map under 2 shards EQUALS the map under the aborted
+      single-session plan: 656/656 identical.                                             TRUE
+NOT VETOED. Pinned by tests so a future edit reintroducing position dependence fails loudly there.
+
+STEP 2 — PRE-REGISTERED AMENDMENT, written BLIND (no shard artifact existed, and none exists now).
+docs/specs/r3_cand_shard_amendment.json, sibling of the frozen contract, sort_keys=True, idempotent
+(a second generator run reported "AMENDMENT IDEMPOTENT - bytes unchanged").
+  kind PRE_REGISTRATION_AMENDMENT | artifacts_present_at_preregistration FALSE
+  amends docs/specs/r3_cand_contract.md sha256 3bc0cdad816e.. (still the value pinned in the registry)
+  unchanged: POOL_CAP 82, pinned pool sha 0d58020c.., k 8, seed band [20260729,20260737),
+             ENGAGEMENT >=90% of problems with >=2 distinct, INQ_MAX 12, R3_ARM_LOAD_CONFIG, decode
+  shards: id 0 -> [0,41] 41 problems 328 completions; id 1 -> [41,82] 41 problems 328 completions
+  budget 4.66 h/shard at the adjusted 51.2 s/cand
+  registered as a NEW line docs/specs/r3_cand_shard_amendment.json@R3-2w-a (the D39 pattern, not an
+  in-place edit). The candidate registry now pins 7 artifacts; CAND FREEZE OK.
+
+STEP 3 — PARTITION PROOF: python scripts/r3_shard_plan.py --strict  -> exit 0
+  shard 0: pool[0:41]  41 problems, 328 completions, ids sha256 92d0b9755e94..
+  shard 1: pool[41:82] 41 problems, 328 completions, ids sha256 aea3ff8edce9..
+  union == the 82 pinned problems; pairwise disjoint; concatenation REBUILDS the pinned order
+  exactly; sizes sum to 82; intersection with the 197 LEG_A eval ids == 0. The plan also asserts it
+  MATCHES the pre-registered shards block, so a plan quietly disagreeing with its own amendment
+  hard-fails. Output sft/runs/r3_cand/shard_plan.json is deterministic (sort_keys, no timestamp).
+
+STEP 4 — SHARD BAKED INTO THE KERNEL (it was absent). kernel_r3_cand.py gained SHARD_FLAG_LINE,
+contiguous pinned-order slicing (_shard_work, the same arithmetic as r3_shard_plan.shard_bounds,
+asserted by test), and shard-suffixed artifact names. Row schema, generation, decode, seeds and the
+engagement instrumentation are UNCHANGED. build_and_push.sh mirrors the CAND guard exactly:
+assert_one_marker + assert_readback SHARD_FLAG_LINE, plus a malformed-SHARD abort. THE KERNEL IS
+BYTE-FROZEN, so it is RE-PINNED IN THIS SAME COMMIT with a DECISIONS line (D77) — the mechanism
+r3_cand_protocol.py itself documents: 0ed8ae0f304c.. -> f8bdd655a8fb..
+
+STEP 5 — MERGE + PARITY: scripts/r3_cand_merge.py --strict. Every precondition runs BEFORE any write,
+so a refusal leaves NO merged file. Enforced: both quadruples present and non-empty; 328 rows per
+shard; each shard problem set == its planned range with a complete k=8 (a straddled problem
+hard-fails); 656 merged rows; (prompt_id, candidate_idx) unique; merged id set == the 82 pinned
+problems; 8 rows per problem; seed band on all 656; eval disjointness; and CROSS-SHARD PARITY over
+torch, transformers, accelerate, bitsandbytes, tokenizers, cuda, model_revision, kernel_script,
+kaggle_kernel_slug (env), load_config + decode (rows, D65), k, seed band, and the pip-freeze package
+set — ANY mismatch prints a field-by-field diff and refuses. Output order is pinned-pool order then
+candidate_idx, so the merged bytes do not depend on which shard ran first. GPU model and driver are
+NOT in the frozen 12-key env block; the amendment records them as OPERATOR-ATTESTED rather than
+claiming a check that does not run.
+
+STEP 5b — THE STRUCTURAL FINDING, resolved in the amendment rather than in code. The frozen ingest
+check 5 requires ONE run_id across rows; two sessions produce two, so a merged artifact cannot
+satisfy it as written for a single session. Editing the ingest was forbidden and would weaken the
+gate for every future artifact; restamping is forbidden by D60 and would destroy the record of which
+machine produced which half. The merged run_id therefore DENOTES THE MERGE: a derived,
+order-independent uuid5 of the sorted shard run_ids, prefixed so it cannot be mistaken for a session
+uuid4, with every row keeping shard_run_id and the merged env carrying both full 12-key blocks.
+Check 5 now asserts one provenance-closed, parity-checked merge — a real weakening, which is exactly
+why parity HARD-FAILS instead of reporting.
+
+STEP 6 — TESTS: tests/test_r3_shard_and_merge.py, 33 tests, fixtures only, no GPU, no network.
+Partition (41/42 split, duplicated problem, reordered shard, contamination — each hard-fails); the
+seed map under 2 shards == 1 session using the REAL function; merge byte-identical in either shard
+order; parity fixtures for torch / cuda / model_revision / transformers / load_config / decode / k /
+pip-freeze — each hard-fails and writes NOTHING; short shard, straddled problem, eval-split id,
+missing quadruple member, shared run_id — each hard-fails; merge writes nothing outside
+sft/data/r3_cand_preds.jsonl and sft/runs/r3_cand/; grade_base_4bit.json and every registry-frozen
+path are sha-identical across a merge run; and a merged fixture is ACCEPTED by the frozen ingest with
+scripts/r3_cand_ingest.py sha256 asserted identical before and after. Three staging tests added to
+tests/test_r3_cand_kernel.py (baked SHARD, malformed SHARD, unsharded regression).
+
+STEP 7 — the HUMAN ACTION section rewritten for the two-session protocol: push shard 0, pull its four
+with the session kept OPEN, verify -eq 328, repeat for shard 1, then merge and ingest. 5 steps, each
+with cmd / expect / if-not; guard-conforming and inside the 30-line cap.
+
+Commands:
+- python scripts/r3_shard_plan.py --strict              -> exit 0, 41/41 partition proven
+- python -m pytest tests/test_r3_shard_and_merge.py -q  -> 33 passed
+- CAND=1 SHARD=0/2 bash sft/kaggle/build_and_push.sh    -> STAGING ONLY (PUSH unset): prints both
+  the CAND_FLAG_LINE and the SHARD_FLAG_LINE staged values, MODE: CAND SHARD=0/2, then
+  [push] SKIPPED (PUSH=0). No push, no GPU.
+- CAND=1 SHARD=banana bash sft/kaggle/build_and_push.sh -> exit 2, malformed
+- python scripts/r3_cand_protocol.py --check            -> CAND FREEZE OK, 7 artifacts
+- uv run --frozen pytest -q                             -> 647 passed, 772 skipped, 0 failed
+- python scripts/check_state.py                         -> STATE OK (both freeze registries)
+- sha256sum scripts/unit_gate.sh                        -> 433a81c6.. == its value at 9a13c87
+
+NO R3 NUMBER. No candidate row exists; nothing was graded, nothing compared to the referent. Referent
+untouched: grade_base_4bit.json 9c3988bb.., public 46/155 EXACT & FINAL. The coverage claim stays 82
+of 350. Two DELIBERATE same-commit re-pins, both with DECISIONS lines: kernel_r3_cand.py (baked
+SHARD_FLAG_LINE) and the new shard-amendment registry entry. NOTE: the R3-2w unit (commit 33428b0)
+appended D74/D75 but never appended a RESULTS block or updated STATE; that gap is recorded here
+rather than backfilled, since RESULTS is append-only and this session did not perform that work.
+DECISIONS D76, D77.

@@ -75,7 +75,8 @@ def test_kernel_introduces_no_version_literal_of_its_own():
 def test_cand_kernel_carries_exactly_the_markers_the_cand_push_rewrites():
     import re
     body = _text(CAND)
-    for marker in ("SMOKE_FLAG_LINE", "CAND_FLAG_LINE", "PINNED_MANIFEST_SHA_LINE"):
+    for marker in ("SMOKE_FLAG_LINE", "CAND_FLAG_LINE", "SHARD_FLAG_LINE",
+                   "PINNED_MANIFEST_SHA_LINE"):
         assert len(re.findall(rf"(?m)^\S.*#\s*{marker}\s*$", body)) == 1, marker
     # ... and NOT the baseline's, which the cand branch of build_and_push.sh must not assert
     for marker in ("SCREEN_N_LINE", "ARM_FLAG_LINE"):
@@ -156,6 +157,43 @@ def test_cand_staging_bakes_the_flag(tmp_path):
     out = proc.stdout + proc.stderr
     assert "[stage] CAND = True   # CAND_FLAG_LINE" in out
     assert "kernel_r3_cand.py" in out and "MODE: CAND" in out
+
+
+@pytest.mark.skipif(BASH is None, reason=NO_BASH_REASON)
+def test_cand_staging_bakes_the_shard_flag(tmp_path):
+    """R3-2w-a: SHARD is BAKED for the same reason CAND is — a Kaggle session inherits no operator
+    environment, so an env-only SHARD would silently run the WHOLE 82-problem selection in a session
+    budgeted for half of it."""
+    proc = subprocess.run(
+        [BASH, SCRIPT.as_posix(), "--out", (tmp_path / "payload").as_posix()],
+        cwd=ROOT, env={**os.environ, "CAND": "1", "SHARD": "0/2", "PUSH": "0"},
+        capture_output=True, text=True, timeout=300)
+    assert proc.returncode == 0, proc.stderr[-2000:]
+    out = proc.stdout + proc.stderr
+    assert "[stage] CAND = True   # CAND_FLAG_LINE" in out
+    assert '[stage] SHARD = "0/2"   # SHARD_FLAG_LINE' in out
+    assert "MODE: CAND SHARD=0/2" in out
+
+
+@pytest.mark.skipif(BASH is None, reason=NO_BASH_REASON)
+def test_cand_staging_refuses_a_malformed_shard(tmp_path):
+    proc = subprocess.run(
+        [BASH, SCRIPT.as_posix(), "--out", (tmp_path / "payload").as_posix()],
+        cwd=ROOT, env={**os.environ, "CAND": "1", "SHARD": "banana", "PUSH": "0"},
+        capture_output=True, text=True, timeout=300)
+    assert proc.returncode == 2, proc.stdout[-2000:] + proc.stderr[-2000:]
+    assert "malformed" in proc.stderr
+
+
+@pytest.mark.skipif(BASH is None, reason=NO_BASH_REASON)
+def test_unsharded_cand_staging_is_unchanged(tmp_path):
+    """REGRESSION: omitting SHARD must stage the R3-2v behaviour byte-for-byte — an empty flag."""
+    proc = subprocess.run(
+        [BASH, SCRIPT.as_posix(), "--out", (tmp_path / "payload").as_posix()],
+        cwd=ROOT, env={**os.environ, "CAND": "1", "PUSH": "0"},
+        capture_output=True, text=True, timeout=300)
+    assert proc.returncode == 0, proc.stderr[-2000:]
+    assert '[stage] SHARD = ""   # SHARD_FLAG_LINE' in proc.stdout + proc.stderr
 
 
 @pytest.mark.skipif(BASH is None, reason=NO_BASH_REASON)

@@ -28,6 +28,7 @@ wrote one and never copied it back, so the repo holds none for the screen. That 
 # ---- RUN MODE (line rewritten by build_and_push.sh — do not reformat) ----
 SMOKE = False   # SMOKE_FLAG_LINE
 CAND = False   # CAND_FLAG_LINE
+SHARD = ""   # SHARD_FLAG_LINE
 PINNED_MANIFEST_SHA = ""   # PINNED_MANIFEST_SHA_LINE
 import datetime  # noqa: E402
 import glob  # noqa: E402
@@ -36,6 +37,7 @@ import json  # noqa: E402
 import os  # noqa: E402
 import pathlib  # noqa: E402
 import re  # noqa: E402
+import shutil  # noqa: E402
 import sys  # noqa: E402
 import time  # noqa: E402
 import uuid  # noqa: E402
@@ -52,6 +54,11 @@ KERNEL_SLUG = re.sub(r"[^a-z0-9]+", "-",
 # inherits no operator environment, so an env-only flag would silently never arrive (R3-2q-b).
 SMOKE = os.environ.get("SMOKE", "1" if SMOKE else "0") not in ("", "0", "false", "False")
 CAND = os.environ.get("CAND", "1" if CAND else "0") not in ("", "0", "false", "False")
+# SHARD="i/N" restricts THIS session to a CONTIGUOUS range of the pinned selection order (D76).
+# BAKED exactly like CAND for exactly the same reason: a Kaggle session inherits no operator
+# environment, so kernel_r3's env-only SHARD would silently never arrive (the R3-2q-b lesson).
+# Empty => the whole 82-problem selection in one session, i.e. the unsharded R3-2v behaviour.
+SHARD = ((os.environ.get("SHARD", "") or SHARD) or "").strip() or None
 # ONE run identity per session: the banner's run_id is the SAME uuid stamped onto every emitted row.
 RUN_ID = str(uuid.uuid4())
 RUN_STARTED_UTC = (datetime.datetime.now(datetime.timezone.utc)
@@ -132,7 +139,7 @@ from sft.kaggle.kernel_r2f import (  # noqa: E402
 )
 from sft.kaggle.kernel_r3 import (  # noqa: E402
     K, PROBE_CANDIDATES, PROGRESS_EVERY, R3_SAMPLING_DECODE, _budget_or_abort,
-    _candidate_seed, _load_base, _render, assert_arm_load_config,
+    _candidate_seed, _load_base, _parse_shard, _render, assert_arm_load_config,
 )
 from sft.preds_schema import SMOKE_FIELD  # noqa: E402
 from sft.r3_config import GEN_MAX_NEW_TOKENS  # noqa: E402
@@ -184,6 +191,29 @@ def _cand_env(n_rows: int) -> dict:
             "block. A run whose stack cannot be named cannot support any downstream claim, and "
             "reconstructing the values from another run is inference, not measurement.")
     return env
+
+
+def _sfx(name: str, sfx: str) -> str:
+    """`r3_cand_preds.jsonl` + `.shard0` -> `r3_cand_preds.shard0.jsonl`. Empty sfx is identity, so
+    the unsharded run keeps the exact contract section 1 filenames."""
+    stem, dot, ext = name.rpartition(".")
+    return f"{stem}{sfx}{dot}{ext}"
+
+
+def _shard_work(work, shard):
+    """CONTIGUOUS slice of the PINNED selection order, plus the artifact-name suffix.
+
+    NOT kernel_r3._shard_pool. That one strides `k % N` over LEXICOGRAPHICALLY sorted prompt_ids,
+    which INTERLEAVES the shards and re-sorts away the pinned order. Here the boundary falls on
+    PROBLEM boundaries — a problem's k=8 completions never split across sessions (D76), because
+    preference pairs are built WITHIN a problem and a straddled problem would make every pair from
+    it a cross-environment comparison. The arithmetic is the same as
+    scripts/r3_shard_plan.shard_bounds (asserted in tests/test_r3_shard_and_merge.py) so the plan
+    the operator reads and the slice the kernel takes cannot diverge."""
+    if shard is None:
+        return list(work), ""
+    i, n = shard
+    return work[i * len(work) // n:(i + 1) * len(work) // n], f".shard{i}"
 
 
 def _resolve_work(dataset):
@@ -273,14 +303,20 @@ def main():
     os.makedirs(WORKING, exist_ok=True)
 
     work, sel = _resolve_work(DATASET)
+    n_selected = len(work)
+    shard = _parse_shard(SHARD)
+    work, sfx = _shard_work(work, shard)
     if SMOKE:
         work = work[:2]
-    out_path = f"{WORKING}/{SMOKE_OUT_NAME if SMOKE else OUT_NAME}"
+    out_path = f"{WORKING}/{SMOKE_OUT_NAME if SMOKE else _sfx(OUT_NAME, sfx)}"
     if os.path.exists(out_path):
         raise SystemExit(
             f"{os.path.basename(out_path)} already exists — a candidate run must be a FRESH file. "
             "Appending would mix two run_ids into one artifact, which the ingest rejects on check 5 "
             "after the session is already spent. Delete/rename it first.")
+    lo = 0 if shard is None else shard[0] * n_selected // shard[1]
+    print(f"[shard] SHARD={SHARD} -> pool[{lo}:{lo + len(work)}] of {n_selected}, suffix "
+          f"{sfx or '(none)'} — problem-aligned, pinned order preserved (D76)", flush=True)
     print(f"[select] {len(work)} problems x k={K} = {len(work) * K} samples "
           f"(selection_seed={sel['selection_seed']}, pool_sha256={sel['pool_sha256'][:12]}..)",
           flush=True)
@@ -315,12 +351,19 @@ def main():
     # forgets to copy back, the file is what they ship.
     env = _cand_env(produced)
     print("[cand_env] " + json.dumps(env, sort_keys=True), flush=True)
-    pathlib.Path(f"{WORKING}/{ENV_NAME}").write_text(
+    env_name, banner_name = _sfx(ENV_NAME, sfx), _sfx(BANNER_NAME, sfx)
+    pathlib.Path(f"{WORKING}/{env_name}").write_text(
         json.dumps(env, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    pathlib.Path(f"{WORKING}/{BANNER_NAME}").write_text(MODE_BANNER + "\n", encoding="utf-8")
+    pathlib.Path(f"{WORKING}/{banner_name}").write_text(MODE_BANNER + "\n", encoding="utf-8")
     _dump_pip_freeze()
-    print(f"R3-2v CAND done: {produced} sampled candidates over {len(work)} problems -> {OUT_NAME}; "
-          f"provenance -> {ENV_NAME}, banner -> {BANNER_NAME}. NO grading, NO verdict, no R3 number.")
+    # A SHARDED session's freeze is copied to a shard-named sibling so two sessions' downloads
+    # cannot land on one filename. _dump_pip_freeze is a frozen payload helper and is not modified.
+    freeze_name = _sfx("pip_freeze.txt", sfx)
+    if sfx:
+        shutil.copyfile(f"{WORKING}/pip_freeze.txt", f"{WORKING}/{freeze_name}")
+    print(f"R3-2v CAND done: {produced} sampled candidates over {len(work)} problems -> "
+          f"{os.path.basename(out_path)}; provenance -> {env_name}, banner -> {banner_name}, "
+          f"freeze -> {freeze_name}. NO grading, NO verdict, no R3 number.")
 
 
 if __name__ == "__main__":
