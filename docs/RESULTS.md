@@ -2892,3 +2892,15 @@ GATES: python -m pytest tests/test_r3_cand_attest.py -q -> 13 passed. tests/test
 -> 12 passed. uv run --frozen pytest -q -> 672 passed, 772 skipped, 0 failed. bash scripts/unit_gate.sh
 -> 1436 passed, 2 skipped, 6 deselected. scripts/unit_gate.sh sha256 433a81c6f7da8e19.. UNCHANGED.
 check_state.py -> STATE OK, both freeze registries green. DECISIONS D78, D79.
+CORRECTION, same unit, appended not edited: the GATES line above was written before the close-out
+run and is superseded by this paragraph. `HUMAN ACTION: none` (the no-op form check_state has always
+accepted) tripped tests/test_state_human_action.py::test_guide_names_all_four_artifacts_and_flag,
+which did `state.index("## HUMAN ACTION")` unconditionally and so required a push guide to EXIST. The
+candidate sessions have RUN; a STATE still carrying a CAND push guide would aim the operator at
+exactly the repeat that test's own R3-2v note forbids, so the guide was not restored — the test now
+skips when STATE carries the no-op form and still asserts all four artifacts + CAND_FLAG_LINE
+whenever a guide IS present. tests/test_state_human_action.py is in NEITHER freeze registry (checked
+against r3_p1_protocol.FROZEN_PATHS and r3_cand_protocol.FROZEN_PATHS before touching it). FINAL
+NUMBERS: uv run --frozen pytest -q -> 671 passed, 773 skipped, 0 failed. bash scripts/unit_gate.sh
+-> see the close-out block. Nothing frozen moved: r3_cand_ingest.py 986660965f7e.., unit_gate.sh
+433a81c6f7da.., and all 14 candidate artifacts' sha256 unchanged across both commits.

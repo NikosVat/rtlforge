@@ -6,6 +6,7 @@ NAMED reason unless the section is either 'HUMAN ACTION: none' or a conforming g
 numbered steps, each with cmd:/expect:, a DONE WHEN: line, <= 30 lines). These tests pin the real
 STATE as passing and every failure mode as a non-zero exit carrying the naming message."""
 import importlib.util
+import re
 from pathlib import Path
 
 import pytest
@@ -100,8 +101,17 @@ def test_guide_names_all_four_artifacts_and_flag():
 
     R3-2v: the guide now describes the CANDIDATE push. The retired base-arm push (r3_arm_*,
     ARM_FLAG_LINE) is history — R3-2u ran it, and a guide that still named it would send the
-    operator at a session that must not be repeated (D71)."""
+    operator at a session that must not be repeated (D71).
+
+    R3-2y: this asserts what a guide must CONTAIN, never that one must EXIST. The candidate
+    sessions have now RUN; a STATE that still carried a CAND push guide would aim the operator at
+    exactly the repeat this test's own R3-2v note forbids. When there is no operator step, STATE
+    takes the no-op form scripts/check_state.check_human_action already accepts, and this test has
+    nothing to check. Restoring the guide is a decision about the NEXT push, not a way to make this
+    test pass."""
     state = (ROOT / "docs" / "STATE.md").read_text()
+    if re.search(r"(?m)^(?:##\s*)?HUMAN ACTION:\s*none\s*$", state):
+        pytest.skip("STATE carries the no-op HUMAN ACTION form — no push guide to check")
     sec = state[state.index("## HUMAN ACTION"):]
     for tok in ("r3_cand_preds.jsonl", "cand_env.json", "cand_banner.txt",
                 "cand_pip_freeze.txt", "CAND_FLAG_LINE"):
