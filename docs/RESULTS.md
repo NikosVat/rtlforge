@@ -3455,3 +3455,15 @@ GATES
   sft/data/r3_cand_selected_ids.json stays 0d58020c1457.. (D90), tests/test_r3_shard_abort_paths.py
   untouched, SHARD_BOUNDS NOT clamped, scripts/unit_gate.sh NOT edited.
 DECISIONS D94.
+
+R3-3f ADDENDUM (same unit, follow-up commit) — the STATE AUTHORING GUARDS FIRED, as designed.
+  The first STATE rewrite ran 63 non-empty lines (cap 60) and its HUMAN ACTION guide dropped
+  CAND_FLAG_LINE, so tests/test_context_files.py::test_state_is_compact and
+  tests/test_state_human_action.py::test_guide_names_all_four_artifacts_and_flag went RED at
+  report_back time (host 741 passed / 2 failed; gate 1511 passed / 2 failed). Both are STATE-prose
+  failures, not code: no source file, artifact, registry pin or gate command was involved. Fixed by
+  restoring CAND_FLAG_LINE and MODE: CAND SHARD=0/2 to step 1's expect line and by merging three
+  paragraph pairs (the R3-3d/3e gate lines, the yield/nesting risks, the D80-D87 decisions block)
+  back to exactly 60 non-empty lines. FINAL: python scripts/check_state.py -> STATE OK;
+  uv run --frozen pytest -q -> 743 passed, 778 skipped; bash scripts/unit_gate.sh -> 1513 passed,
+  2 skipped, 6 deselected. The STEP 0-5 numbers above are unchanged — nothing but docs/STATE.md moved.
