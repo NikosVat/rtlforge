@@ -53,6 +53,11 @@ FROZEN_PATHS = {
     # mechanism applied to the candidate set, and a third registry would only be a third place to
     # forget to look. Nothing above is re-pinned.
     "docs/specs/r3_grade_contract.json@R3-3a": ROOT / "docs/specs/r3_grade_contract.json",
+    # R3-3c: the PAIRING RULING, pinned BEFORE any pair artifact exists. A sibling amendment, never
+    # an in-place edit of the contract it amends (D66/D67) — r3_pair_yield_contract.json above stays
+    # byte-identical to its R3-2w freeze. Nothing else is re-pinned.
+    "docs/specs/r3_pair_yield_amendment_01.json@R3-3c":
+        ROOT / "docs/specs/r3_pair_yield_amendment_01.json",
 }
 
 FROZEN_SHAS = {
@@ -74,6 +79,8 @@ FROZEN_SHAS = {
         "cd431ab0c53a910c38076f953b979153ef788acdbbdf4dc08b297be47a7c81c2",
     "docs/specs/r3_grade_contract.json@R3-3a":
         "d6a9bdb9b6d27a234e8cf7fe9206e9a32d40c57eaaaec0b14502502d08b43ea1",
+    "docs/specs/r3_pair_yield_amendment_01.json@R3-3c":
+        "9b3240f6cc01375688bf69de4aa6df908193385e9cc491480ca54be097ae6d45",
 }
 
 

@@ -1,0 +1,45 @@
+{
+  "admit_iff": "pair_count >= 100 AND contributing_problem_count >= 20",
+  "admitted": false,
+  "amendment": {
+    "amendment_id": "r3_pair_yield_amendment_01",
+    "path": "docs/specs/r3_pair_yield_amendment_01.json",
+    "sha256": "9b3240f6cc01375688bf69de4aa6df908193385e9cc491480ca54be097ae6d45"
+  },
+  "artifact": {
+    "path": "sft/runs/r3_pairs/pairs.jsonl"
+  },
+  "contract": {
+    "path": "docs/specs/r3_pair_yield_contract.json",
+    "sha256": "2ffae50521574301526fa79c987b26ac662d0560627080010d86c2cba8cb217e"
+  },
+  "gating_criteria": {
+    "YIELD_MIN_PAIRS": {
+      "observed": 84,
+      "pass": false,
+      "threshold": 100
+    },
+    "YIELD_MIN_PROBLEMS": {
+      "observed": 30,
+      "pass": true,
+      "threshold": 20
+    }
+  },
+  "on_reject": "record admitted=false in the result file, build nothing further, return to the planning chat; do NOT rebuild under altered settings",
+  "report_only_non_gating": {
+    "adjacent_rung_pair_count": 17,
+    "both_fail_problem_count": 6,
+    "cap_dropped_pair_count": 54,
+    "empty_completion_rate": 0.0,
+    "median_distinct_completions_per_problem": 8.0,
+    "median_pairs_per_contributing_problem": 3.0,
+    "status": "REPORT-ONLY under D36 and D72 \u2014 never a pass/fail criterion, here or later",
+    "tie_dropped_prompt_count": 2
+  },
+  "struck_from_gating": [
+    "DEGENERATE_MAX",
+    "DIVERSITY_MIN_MEDIAN_DISTINCT"
+  ],
+  "struck_note": "STRUCK by the pre-registered amendment (D83): no verdict is attached to these keys and none may be attached later",
+  "unit": "R3-3c"
+}

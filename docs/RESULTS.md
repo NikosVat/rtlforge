@@ -3062,3 +3062,81 @@ DoD NOT MET, stated plainly: item 2's "candidate registry holds NINE entries" (i
   r3_pair_yield_result.json, because neither ADMIT nor REJECT is computable: nothing failed, and
   declaring ADMIT would require adopting a definition authored after the data). Items 1, 3, 4, 5
   pass; item 6 is not applicable with no pairs.jsonl. DECISIONS D83, D84.
+
+## 2026-08-07 — R3-3c: the pairing ruling PRE-REGISTERED and PINNED, then the pairs built under it — YIELD GATE **REJECTS** (84 pairs < 100)
+The two questions R3-3b stopped on were answered by the planning chat BEFORE anything ran, copied
+verbatim into a sibling amendment, and pinned by bytes before the first pair existed. The build then
+ran once and was not re-run under other settings. It does not clear the gate.
+STEP 0 PREFLIGHT (read-only, all green): git status --porcelain EMPTY; python scripts/check_state.py
+  -> STATE OK, candidate registry EIGHT entries all matching; sft/pref/build_pairs.py and
+  sft/eval/r3_verdict.py both equal to their HEAD blobs (2f1fb6b5.. / ccd199db..);
+  sft/runs/r3_pairs/verdicts.jsonl sha256 48fac24096a9.. — 656 rows, PASS 144 / FAIL 512 /
+  TIMEOUT 0 / ERROR 0 / abstained 0; docs/specs/r3_pair_yield_contract.json sha256 recorded as
+  2ffae50521574301526fa79c987b26ac662d0560627080010d86c2cba8cb217e and NEVER written after.
+STEP 1 INPUT INTERFACE (locked before code). Entry point: sft.pref.build_pairs.build(candidates_path,
+  out_path, *, seed, verify, timeout_s). Row schema it requires: prompt_id, candidate_idx, seed,
+  completion (validate_candidates.REQUIRED, enforced as build's FIRST action) plus `source` (read
+  unguarded in _pairs_for_prompt and by the templated_seq cap), optional `family`, and `signals`
+  {compiles, simulates, tests_passed, synthesizes, latches_inferred}. Composite = composite(sig) =
+  (rung, int(synthesizes), int(not latches_inferred)) with rung tests_passed 3 > simulates 2 >
+  compiles 1 > 0; the <=4/prompt cap is ordered[:4] over the DISTINCT-composite tier
+  representatives (lowest candidate_idx wins a tie), so the per-prompt maximum is 4 and the
+  pre-cap count per prompt is C(n_distinct_composites, 2).
+  NO HARD STOP WAS TRIGGERED. verdicts.jsonl alone is insufficient — it carries no `completion`,
+  no `seed`, no `source` — so the runner joins it to the already-frozen sft/data/r3_cand_preds.jsonl
+  on (problem_id, sample_idx) == (prompt_id, candidate_idx), verifying every row against the
+  grader's recorded completion_sha256. That is a rename/select join over two byte-pinned artifacts;
+  no pairing rule, ordering semantic or cap was touched.
+STEP 2/3 PRE-REGISTRATION (before any pair existed): docs/specs/r3_pair_yield_amendment_01.json
+  written verbatim as dictated, LF + trailing newline, sha256 9b3240f6cc01375688bf69de4aa6df90
+  8193385e9cc491480ca54be097ae6d45, and appended as the NINTH entry of the candidate byte-freeze
+  registry (scripts/r3_cand_protocol.py, key docs/specs/r3_pair_yield_amendment_01.json@R3-3c).
+  python scripts/r3_cand_protocol.py --check -> CAND FREEZE OK, 9 artifacts. The other eight are
+  byte-identical; r3_pair_yield_contract.json was NOT edited (its R3-2w pin 2ffae5052157.. holds).
+  tests/test_r3_cand_freeze.py's count assertion moved 8 -> 9 in the same commit, by design.
+STEP 4/5 TESTS + RUNNER: tests/test_r3_pair_build.py (12 tests, T1-T11 + a build_pairs pin check),
+  scripts/r3_build_pairs.py — pins verdicts/preds (binary sha) and build_pairs/amendment (text sha)
+  BEFORE reading anything, calls BP.build(..., verify=False) so a row lacking `signals` hard-fails
+  rather than being silently re-graded, and writes with no timestamp of any kind.
+STEP 6 THREE BUILDS, BYTE-IDENTICAL: two on the host, one in rtlforge-verifier:r0 with
+  --network=none. sft/runs/r3_pairs/pairs.jsonl sha256 575ad17f0e39255b6035f936e83992a924fade261b
+  260097300b77b83a3879d9 all three times (receipt ea64e125939a.., result ce9056b75f08.., also
+  identical). Runs 2 and 3 printed "NO-OP (byte-identical)" and rewrote nothing. The cap and tie
+  handling are therefore NOT order-dependent.
+THE YIELD, one build rule, one artifact:
+  pre-cap (all distinct-composite pairs)          285
+  after the <=4/prompt cap                        231   (54 dropped — matches R3-3b's read-only 231)
+  after D33's templated_seq cap (<=35% of final)   84   (147 dropped)
+  FINAL pairs.jsonl                                84 pairs over 30 contributing problems
+  per_source original 55 / templated_seq 29 (seq share 34.52%); adjacent 17 / distant 60 / same_rung
+  7; pairs from prompts with NO passing candidate 15; prompts dropped for no signal 2; overlap guard
+  ok. Per-problem pair histogram (pairs -> problems) {1:6, 3:18, 4:6} = 6+54+24 = 84 over 30
+  problems. Rung transitions {0->0:5, 2->0:28, 3->0:32, 3->2:17, 3->3:2}. templated_seq cap:
+  pre 176 -> post 29 (max allowed 29), 147 dropped.
+STEP 7 THE GATE (the TWO criteria, and nothing else) -> sft/runs/r3_pairs/r3_pair_yield_result.json
+  YIELD_MIN_PAIRS    observed 84  threshold 100  **FAIL**
+  YIELD_MIN_PROBLEMS observed 30  threshold  20  pass
+  **"admitted": false.** DEGENERATE_MAX and DIVERSITY_MIN_MEDIAN_DISTINCT are listed under
+  struck_from_gating with NO verdict attached, per the amendment.
+  REPORT-ONLY (never gating, D36/D72): empty_completion_rate 0.0;
+  median_distinct_completions_per_problem 8.0; median_pairs_per_contributing_problem 3.0;
+  adjacent_rung_pair_count 17; both_fail_problem_count 6; tie_dropped_prompt_count 2;
+  cap_dropped_pair_count 54.
+WHAT ACTUALLY BINDS: not the composite rule and not the <=4 cap — the binding constraint is D33's
+  OTHER cap, pool.TEMPLATED_SEQ_CAP = 0.35, which threw away 147 of the 231 pairs because the
+  82-problem pool is 61 templated_seq to 21 original. Under the cap's own arithmetic, 55 original
+  pairs admit at most floor(0.35/0.65 * 55) = 29 templated_seq pairs. The remedy named by the
+  contract's on_fail and by the amendment is MORE POOL SESSIONS (more `original` problems), not a
+  relaxed cap. Nothing was rebuilt to move this number.
+GATES: python scripts/check_state.py -> STATE OK, both registries green, NINE candidate entries.
+  uv run --frozen python -m pytest tests/test_r3_pair_build.py -q -> 12 passed, 0 skipped.
+  uv run --frozen python -m pytest -q -> 689 passed, 779 skipped (was 677 passed; +12 new).
+  bash scripts/unit_gate.sh (UNCHANGED — already the R3-3a whole-suite hermetic command, no
+  path-level skip list) -> 1459 passed, 3 skipped, 6 deselected.
+  Post-unit shas re-derived: sft/pref/build_pairs.py f9b535bc3ffe.., sft/eval/r3_verdict.py
+  c8a2a6b80132.. (still UNRUN), docs/specs/r3_pair_yield_contract.json 2ffae5052157.. — all three
+  identical to their STEP 0 values. No base@4bit artifact was opened.
+DoD: items 1-7 met, including item 5 (re-run leaves pairs.jsonl byte-identical) and item 6
+  (r3_pair_yield_result.json exists and its `admitted` is computed from the two gating criteria
+  only). This is a REJECT, not a failure of the unit: the artifact is kept, nothing further was
+  built, no training was run, r3_verdict.py stays UNRUN. DECISIONS D85, D86, D87.

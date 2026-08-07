@@ -36,3 +36,10 @@ tests/fixtures/r3_grade_fixture_preds.jsonl text eol=lf
 docs/specs/r3_grade_contract.json text eol=lf
 sft/runs/r3_pairs/verdicts.jsonl text eol=lf
 sft/runs/r3_pairs/grade_receipt.json text eol=lf
+# R3-3c: the pair artifacts and the pre-registration that rules them. pair_build_receipt.json and
+# r3_pair_yield_result.json record the BINARY sha256 of pairs.jsonl, of the pair-yield contract and
+# of its amendment, so all five need the same eol pin the R3-2y/R3-3a artifacts got.
+sft/runs/r3_pairs/*.jsonl text eol=lf
+sft/runs/r3_pairs/*.json text eol=lf
+docs/specs/r3_pair_yield_contract.json text eol=lf
+docs/specs/r3_pair_yield_amendment_01.json text eol=lf

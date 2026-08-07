@@ -1,0 +1,146 @@
+{
+  "amendment": {
+    "amendment_id": "r3_pair_yield_amendment_01",
+    "path": "docs/specs/r3_pair_yield_amendment_01.json",
+    "sha256": "9b3240f6cc01375688bf69de4aa6df908193385e9cc491480ca54be097ae6d45"
+  },
+  "build_pairs_report": {
+    "adjacent_vs_distant": {
+      "adjacent": 17,
+      "adjacent_share": 0.2208,
+      "distant": 60,
+      "same_rung": 7
+    },
+    "fixture": false,
+    "overlap_guard": {
+      "exact_duplicate_count": 0,
+      "exact_duplicates": [],
+      "n_pool": 82,
+      "ok": true,
+      "splits": {
+        "held": {
+          "max_overlap": 0.0263,
+          "mean_overlap": 0.0007
+        },
+        "public": {
+          "max_overlap": 0.0395,
+          "mean_overlap": 0.002
+        }
+      }
+    },
+    "pair_count": 84,
+    "pairs_from_no_pass_note": "pairs whose prompt had NO candidate reach tests_passed \u2014 preference learns from partial progress where SFT required a full correct trace.",
+    "pairs_from_no_pass_prompts": 15,
+    "per_family": {
+      "arbiter_priority": 6,
+      "arithmetic": 14,
+      "combinational_gates": 7,
+      "comparators": 10,
+      "counters": 33,
+      "edge_pulse_datapath": 1,
+      "fsm": 7,
+      "mux_decoder_encoder": 3,
+      "shift_registers": 3
+    },
+    "per_prompt_pair_distribution": {
+      "1": 6,
+      "3": 18,
+      "4": 6
+    },
+    "per_source": {
+      "original": 55,
+      "templated_seq": 29
+    },
+    "prompts_dropped_no_signal": 2,
+    "rung_transition_histogram": {
+      "0->0": 5,
+      "2->0": 28,
+      "3->0": 32,
+      "3->2": 17,
+      "3->3": 2
+    },
+    "seed": 20260729,
+    "templated_seq_cap": {
+      "applied": true,
+      "dropped": 147,
+      "limit": 0.35,
+      "max_templated_seq_allowed": 29,
+      "post_cap_templated_seq": 29,
+      "pre_cap_templated_seq": 176
+    },
+    "templated_seq_share": 0.3452
+  },
+  "claim": "R3-3 PREFERENCE PAIRS under D33 as ruled by the pre-registered amendment \u2014 an INPUT to preference training, NOT an R3 number and NOT compared to any referent",
+  "contributing_problem_count": 30,
+  "final_pair_count": 84,
+  "inputs": {
+    "r3_cand_preds.jsonl": "e377dad5dece76b956baa6dbba6b1a7cce78803e8951eb4f96a555e19fb7ae78",
+    "verdicts.jsonl": "48fac24096a9ada48b4aa98dc2639b04b53687ce57ff5794c6b0f31804ca65d7"
+  },
+  "n_candidates": 656,
+  "n_problems": 82,
+  "pairs_per_problem": {
+    "aoi22": 1,
+    "avg8u": 4,
+    "cmp4s": 4,
+    "cnt_down_18376a14": 4,
+    "cnt_down_630b431d": 3,
+    "cnt_down_943fcd18": 3,
+    "cnt_modn_tc_0087f281": 4,
+    "cnt_modn_tc_97429174": 3,
+    "cnt_modn_tc_ac3968c3": 3,
+    "cnt_up_d82a88fb": 3,
+    "cnt_up_fcaeca1d": 3,
+    "cnt_updown_1bf9ec91": 3,
+    "dec8": 4,
+    "downcnt8": 3,
+    "fulladder1": 3,
+    "imply2": 3,
+    "iszero8": 3,
+    "loadcnt8": 1,
+    "magcmp8": 3,
+    "mod3fsm": 4,
+    "onehot2bin4": 3,
+    "prioenc4": 3,
+    "prioenc8": 3,
+    "redge_det": 1,
+    "rotl8": 3,
+    "seqdet101": 1,
+    "seqdet1101": 1,
+    "subborrow8": 3,
+    "tlc3": 1,
+    "xorreduce6": 3
+  },
+  "pairs_sha256": "575ad17f0e39255b6035f936e83992a924fade261b260097300b77b83a3879d9",
+  "per_problem_pair_histogram": {
+    "1": 6,
+    "3": 18,
+    "4": 6
+  },
+  "post_cap_pair_count": 231,
+  "pre_cap_pair_count": 285,
+  "report_only": {
+    "adjacent_rung_pair_count": 17,
+    "both_fail_problem_count": 6,
+    "cap_dropped_pair_count": 54,
+    "empty_completion_rate": 0.0,
+    "median_distinct_completions_per_problem": 8.0,
+    "median_pairs_per_contributing_problem": 3.0,
+    "status": "REPORT-ONLY under D36 and D72 \u2014 never a pass/fail criterion, here or later",
+    "tie_dropped_prompt_count": 2
+  },
+  "rule_module": {
+    "consumed": "UNMODIFIED",
+    "path": "sft/pref/build_pairs.py",
+    "sha256": "f9b535bc3ffe106f4987b9d79d9ba358a74231541b847c94758394c686bce58d"
+  },
+  "templated_seq_cap": {
+    "applied": true,
+    "dropped": 147,
+    "limit": 0.35,
+    "max_templated_seq_allowed": 29,
+    "post_cap_templated_seq": 29,
+    "pre_cap_templated_seq": 176
+  },
+  "unit": "R3-3c"
+}

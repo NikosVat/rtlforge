@@ -1,0 +1,46 @@
+{
+  "amendment_id": "r3_pair_yield_amendment_01",
+  "dated_utc": "2026-08-07",
+  "amends": "docs/specs/r3_pair_yield_contract.json",
+  "amends_sha256": "2ffae50521574301526fa79c987b26ac662d0560627080010d86c2cba8cb217e",
+  "authored_by": "planning chat, pre-registration ruling, fixed before any pair artifact exists",
+  "authority": ["D33", "D36", "D66", "D72", "D74", "D83", "D84"],
+  "ruling_1_pairing_rule": {
+    "governs": "D33",
+    "rule": "strictly-different composite over the lexicographic ladder (rung > synthesizes > no-latch); ties dropped; at most 4 pairs per prompt; adjacent-rung pairs RETAINED on purpose",
+    "implemented_by": "sft/pref/build_pairs.py, consumed UNMODIFIED",
+    "pass_times_fail_rule": "REJECTED; D33 is NOT amended",
+    "rationale": [
+      "D33 is LOCKED and its implementation predates the data; the competing rule appeared in a later brief.",
+      "The two candidate yields (620 pairs / 53 problems vs 231 pairs / 80 problems) are already known, so amending D33 now would be a rule chosen with knowledge of its outcome, which D66 and D74 exist to forbid.",
+      "PASS x FAIL collapses the frozen 5-signal ladder into a binary and discards all 29 zero-PASS problems, i.e. exactly the both_fail tail the R3 thesis exists to reach; graded partial credit IS the programmatic grounding under test.",
+      "PASS x FAIL is uncapped, so a handful of balanced problems would dominate the training set; the <=4/prompt cap keeps per-problem contribution bounded."
+    ]
+  },
+  "ruling_2_criteria": {
+    "gating_criteria": {"YIELD_MIN_PAIRS": 100, "YIELD_MIN_PROBLEMS": 20},
+    "struck_from_gating": ["DEGENERATE_MAX", "DIVERSITY_MIN_MEDIAN_DISTINCT"],
+    "struck_rationale": [
+      "Neither key has a numerator, denominator, or domain in the contract, in D74, or in any module (D83).",
+      "The nearest available text is D36's five REPORT-ONLY diagnostics, which D36 froze so none could become a post-hoc pass/fail criterion and which D72 restates as reported and never gating; so the only reachable reading is itself forbidden to gate on.",
+      "Any definition written now would be authored after the data and with both values already observed, so the honest move is to strike, not to define."
+    ],
+    "report_only": {
+      "status": "REPORT-ONLY under D36 and D72; may never be converted into a pass/fail criterion in this or any later unit",
+      "fields": [
+        "empty_completion_rate: completions of zero length after strip, over all 656 candidate rows",
+        "median_distinct_completions_per_problem: median over the 82 problems of the count of distinct completion strings among that problem's 8 candidates",
+        "median_pairs_per_contributing_problem",
+        "adjacent_rung_pair_count",
+        "both_fail_problem_count: problems contributing >=1 pair where NO candidate reached tests_passed",
+        "tie_dropped_prompt_count: problems contributing 0 pairs because all candidates share one composite",
+        "cap_dropped_pair_count: pairs discarded by the <=4/prompt cap"
+      ]
+    }
+  },
+  "gate_semantics": {
+    "applies_to": "the FINAL committed sft/runs/r3_pairs/pairs.jsonl, after the <=4/prompt cap",
+    "admit_iff": "pair_count >= 100 AND contributing_problem_count >= 20",
+    "on_reject": "record admitted=false in the result file, build nothing further, return to the planning chat; do NOT rebuild under altered settings"
+  }
+}
