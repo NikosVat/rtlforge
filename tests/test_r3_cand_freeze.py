@@ -28,9 +28,41 @@ IGNORE = ("__pycache__", "*.pyc", "archive", "logs", "dataset", ".push",
           "checkpoint-*", "*.safetensors", "*.bin", "*.pt", "*.gguf")
 
 
-# The NINE entries as they stood at R3-3c, sha for sha. R3-3d adds a TENTH as a sibling and
-# re-pins NOTHING, so these literals are the negative control on that claim: a "sibling" addition
-# that quietly moved an existing pin fails HERE rather than in the next paper draft.
+# The ELEVEN entries as they stand at R3-3f, sha for sha — the literal MIRROR of
+# r3_cand_protocol.FROZEN_SHAS. Every entry appears here, so the registry and this file can never
+# diverge unnoticed: R3-3e found the registry holding ten pins while this file still carried the
+# nine pre-R3-3d literals, and nothing was red. test_every_registry_entry_matches_the_literal_here
+# below is what makes that impossible now.
+PINNED_AT_R3_3F = {
+    "docs/specs/r3_cand_contract.md@R3-2v":
+        "3bc0cdad816eeb16f95e2ff89582b7eff0c9baff266e653e0c5172e657544b56",
+    "scripts/r3_cand_ingest.py@R3-2v":
+        "986660965f7e8b734eb49881df89c986b535e19ac91f29ddbf95d52ff849f6ea",
+    "sft/kaggle/cand_rows.py@R3-2v":
+        "60fe405e45ed3bfc31b4f3ad484402db9bb62f1e082cba718f0ddd6a19f7192f",
+    # RE-PINNED at R3-3f (D94): the baked SEGMENT_FLAG_LINE, one line, default literal unchanged.
+    # Was f8bdd655a8fb575fc9486ca805030d686aaaa3511c24e8d713732557139338c8 at R3-2w-a.
+    "sft/kaggle/kernel_r3_cand.py@R3-3f":
+        "45b63c521f390f7b8c734f8b6263ffe367a7092631afdbbab27a64259ee5863d",
+    "sft/data/r3_cand_selected_ids.json@R3-2v":
+        "0d58020c145734e0035a3e2fefb9aa2f99f94d5b9f54520199dc46875dc2e9a7",
+    "docs/specs/r3_pair_yield_contract.json@R3-2w":
+        "2ffae50521574301526fa79c987b26ac662d0560627080010d86c2cba8cb217e",
+    "docs/specs/r3_cand_shard_amendment.json@R3-2w-a":
+        "cd431ab0c53a910c38076f953b979153ef788acdbbdf4dc08b297be47a7c81c2",
+    "docs/specs/r3_grade_contract.json@R3-3a":
+        "d6a9bdb9b6d27a234e8cf7fe9206e9a32d40c57eaaaec0b14502502d08b43ea1",
+    "docs/specs/r3_pair_yield_amendment_01.json@R3-3c":
+        "9b3240f6cc01375688bf69de4aa6df908193385e9cc491480ca54be097ae6d45",
+    "docs/specs/r3_pool_growth_amendment_01.json@R3-3d":
+        "b2eba3a696bebc6ccfb1c69d2152398fb4933d14fe3d264a5bf8ebf07e1f85dd",
+    "sft/data/r3_pool_growth_01_selected_ids.json@R3-3f":
+        "f79bfff76d904bbf787d2886b39dd4cd3fcff97dc38638ace42fab9d1a707c60",
+}
+
+# The NINE entries as they stood at R3-3c, sha for sha. Kept as the negative control on every
+# later "this is a SIBLING addition" claim: R3-3d's tenth entry moved none of them, and R3-3f moved
+# exactly ONE — the kernel — which is the whole content of D94 and is asserted below by name.
 NINE_AT_R3_3C = {
     "docs/specs/r3_cand_contract.md@R3-2v":
         "3bc0cdad816eeb16f95e2ff89582b7eff0c9baff266e653e0c5172e657544b56",
@@ -53,14 +85,15 @@ NINE_AT_R3_3C = {
 }
 
 
-def test_all_ten_artifacts_are_pinned():
+def test_all_eleven_artifacts_are_pinned():
     # R3-3a added the GRADING contract (the 8th); R3-3c added the PAIRING RULING amendment (the
     # 9th), pinned before any pair artifact existed; R3-3d added the POOL-GROWTH ruling (the 10th),
-    # pinned before a single segment-2 problem was chosen. The count and the name set are spelled
-    # out rather than derived, so that ADDING a pre-registration is a visible edit here and
-    # DROPPING one can never pass quietly.
+    # pinned before a single segment-2 problem was chosen; R3-3f added the SEGMENT-2 ids artifact
+    # (the 11th), pinned before any staging or generation could consume it. The count and the name
+    # set are spelled out rather than derived, so that ADDING a pre-registration is a visible edit
+    # here and DROPPING one can never pass quietly.
     assert set(C.FROZEN_PATHS) == set(C.FROZEN_SHAS)
-    assert len(C.FROZEN_SHAS) == 10
+    assert len(C.FROZEN_SHAS) == 11
     named = {k.split("@")[0] for k in C.FROZEN_SHAS}
     assert named == {"docs/specs/r3_cand_contract.md", "scripts/r3_cand_ingest.py",
                      "sft/kaggle/cand_rows.py", "sft/kaggle/kernel_r3_cand.py",
@@ -69,19 +102,45 @@ def test_all_ten_artifacts_are_pinned():
                      "docs/specs/r3_cand_shard_amendment.json",
                      "docs/specs/r3_grade_contract.json",
                      "docs/specs/r3_pair_yield_amendment_01.json",
-                     "docs/specs/r3_pool_growth_amendment_01.json"}
+                     "docs/specs/r3_pool_growth_amendment_01.json",
+                     "sft/data/r3_pool_growth_01_selected_ids.json"}
 
 
-def test_the_nine_prior_pins_were_not_touched_by_the_tenth():
-    """R3-3d's whole freeze claim: the tenth entry is a SIBLING. Every prior key must still be
-    present under its ORIGINAL freeze-unit tag and its ORIGINAL sha — including the pair-yield
-    contract's 2ffae5052157.. — and the tenth must be the only key that is new."""
+def test_every_registry_entry_matches_the_literal_here():
+    """THE DIVERGENCE GUARD (R3-3f). The registry and this file must agree entry for entry, both
+    ways — a pin added, dropped, re-keyed or re-valued in scripts/r3_cand_protocol.py without the
+    matching literal edit here fails RIGHT HERE.
+
+    It exists because that divergence actually happened and nothing caught it: R3-3d pinned a tenth
+    artifact, this file kept asserting only the nine pre-R3-3d literals, and R3-3e had to notice by
+    reading. `==` on the whole dict, not a loop over one side, so a MISSING literal is as red as a
+    wrong one."""
+    assert C.FROZEN_SHAS == PINNED_AT_R3_3F
+
+
+def test_only_the_kernel_moved_and_it_moved_deliberately():
+    """R3-3f's freeze claim, split in two.
+
+    SIBLINGS: the eight non-kernel R3-3c pins are still present under their ORIGINAL freeze-unit
+    tag and their ORIGINAL sha — including the pair-yield contract's 2ffae5052157.. and segment 1's
+    selection 0d58020c1457.., which D90 requires to be byte-identical to its R3-2v freeze.
+
+    THE ONE RE-PIN: the kernel is deliberately re-keyed @R3-2w-a -> @R3-3f under D94, so its old
+    key must be GONE and its new sha must be the one D94 records. Asserting the old key's absence
+    is what stops a re-pin from being smuggled in as an eleventh sibling."""
     for key, sha in NINE_AT_R3_3C.items():
+        if key.startswith("sft/kaggle/kernel_r3_cand.py"):
+            continue
         assert key in C.FROZEN_SHAS, f"{key} vanished from the registry"
         assert C.FROZEN_SHAS[key] == sha, (f"{key} was RE-PINNED: {sha[:12]}.. -> "
                                            f"{C.FROZEN_SHAS[key][:12]}..")
+    assert "sft/kaggle/kernel_r3_cand.py@R3-2w-a" not in C.FROZEN_SHAS
+    assert C.FROZEN_SHAS["sft/kaggle/kernel_r3_cand.py@R3-3f"] == (
+        "45b63c521f390f7b8c734f8b6263ffe367a7092631afdbbab27a64259ee5863d")
     assert set(C.FROZEN_SHAS) - set(NINE_AT_R3_3C) == {
-        "docs/specs/r3_pool_growth_amendment_01.json@R3-3d"}
+        "docs/specs/r3_pool_growth_amendment_01.json@R3-3d",
+        "sft/data/r3_pool_growth_01_selected_ids.json@R3-3f",
+        "sft/kaggle/kernel_r3_cand.py@R3-3f"}
 
 
 def test_freeze_holds_right_now():

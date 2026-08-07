@@ -147,7 +147,7 @@ from sft.r3_config import GEN_MAX_NEW_TOKENS  # noqa: E402
 os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 
 POOL_NAME = "r3_prompt_pool.jsonl"
-SELECTED_NAME = "r3_cand_selected_ids.json"        # sha-pinned selection (scripts/r3_cand_budget.py)
+SELECTED_NAME = "r3_cand_selected_ids.json"  # SEGMENT_FLAG_LINE
 OUT_NAME = "r3_cand_preds.jsonl"
 SMOKE_OUT_NAME = "r3_cand_preds.SMOKE.jsonl"       # NEVER the real artifact's path (R3-2f)
 ENV_NAME = "r3_cand_env.json"

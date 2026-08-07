@@ -67,29 +67,61 @@ def _refuse(what: str, msg: str):
         "REFUSING: no partial merge, no repair, no re-stamp (D60). NO merged file was written.")
 
 
+SEGMENT_DIR = "sft/runs/r3_pool_growth"
+
+
 @dataclass(frozen=True)
 class CandShardPaths:
     """Contract section 1 paths with a `.shard{N}` infix, plus the merged targets. Tests point this
-    at a tmpdir; nothing else may invent a path."""
+    at a tmpdir; nothing else may invent a path.
+
+    R3-3f — SEGMENT NAMESPACING. Segment 2 pulls back the SAME four artifact kinds as segment 1, and
+    until now they carried the SAME repo-side names: pulling shard 0 of pool_growth_01 would have
+    landed on sft/data/r3_cand_preds.shard0.jsonl and overwritten the segment-1 half whose sha every
+    downstream artifact records. `segment` moves the whole set under sft/runs/r3_pool_growth/ AND
+    infixes the segment name, so the two segments cannot collide even by accident; segment=None
+    reproduces segment 1's four names EXACTLY."""
     root: Path
     n_shards: int = 2
+    segment: str | None = None
 
-    def shard(self, i: int) -> dict[str, Path]:
+    def shard(self, i: int, segment: str | None = None) -> dict[str, Path]:
+        seg = self.segment if segment is None else segment
+        if seg is None:
+            return {
+                "preds": self.root / f"sft/data/r3_cand_preds.shard{i}.jsonl",
+                "env": self.root / f"sft/runs/r3_cand/cand_env.shard{i}.json",
+                "banner": self.root / f"sft/runs/r3_cand/cand_banner.shard{i}.txt",
+                "pip_freeze": self.root / f"sft/runs/r3_cand/cand_pip_freeze.shard{i}.txt",
+            }
+        d = self.root / SEGMENT_DIR
         return {
-            "preds": self.root / f"sft/data/r3_cand_preds.shard{i}.jsonl",
-            "env": self.root / f"sft/runs/r3_cand/cand_env.shard{i}.json",
-            "banner": self.root / f"sft/runs/r3_cand/cand_banner.shard{i}.txt",
-            "pip_freeze": self.root / f"sft/runs/r3_cand/cand_pip_freeze.shard{i}.txt",
+            "preds": d / f"r3_cand_preds.{seg}.shard{i}.jsonl",
+            "env": d / f"cand_env.{seg}.shard{i}.json",
+            "banner": d / f"cand_banner.{seg}.shard{i}.txt",
+            "pip_freeze": d / f"cand_pip_freeze.{seg}.shard{i}.txt",
         }
 
     @property
     def merged(self) -> dict[str, Path]:
+        # The merged targets are namespaced too. Leaving them shared would move the collision one
+        # step downstream: a segment-2 merge would land on sft/data/r3_cand_preds.jsonl, the frozen
+        # 656-row segment-1 pool that verdicts.jsonl and every recorded sha describe.
+        if self.segment is None:
+            return {
+                "preds": self.root / "sft/data/r3_cand_preds.jsonl",
+                "env": self.root / "sft/runs/r3_cand/cand_env.json",
+                "banner": self.root / "sft/runs/r3_cand/cand_banner.txt",
+                "pip_freeze": self.root / "sft/runs/r3_cand/cand_pip_freeze.txt",
+                "report": self.root / "sft/runs/r3_cand/merge_report.json",
+            }
+        d = self.root / SEGMENT_DIR
         return {
-            "preds": self.root / "sft/data/r3_cand_preds.jsonl",
-            "env": self.root / "sft/runs/r3_cand/cand_env.json",
-            "banner": self.root / "sft/runs/r3_cand/cand_banner.txt",
-            "pip_freeze": self.root / "sft/runs/r3_cand/cand_pip_freeze.txt",
-            "report": self.root / "sft/runs/r3_cand/merge_report.json",
+            "preds": d / f"r3_cand_preds.{self.segment}.jsonl",
+            "env": d / f"cand_env.{self.segment}.json",
+            "banner": d / f"cand_banner.{self.segment}.txt",
+            "pip_freeze": d / f"cand_pip_freeze.{self.segment}.txt",
+            "report": d / f"merge_report.{self.segment}.json",
         }
 
 
@@ -122,6 +154,23 @@ def _packages(text: str) -> set[str]:
 
 
 # --- preconditions -----------------------------------------------------------------------------
+
+def _precheck_absent(paths: CandShardPaths) -> None:
+    """R3-3f — NEVER OVERWRITE. A merge landing on an existing destination is either a re-run of a
+    merge already recorded or one segment writing over another segment's pool. Both are findings,
+    and neither is worth a file whose sha256 a downstream artifact already names — segment 1's
+    merged preds is the 656-row pool verdicts.jsonl was graded from.
+
+    FIRST precondition, ahead of even reading the shards: the cheapest check that can condemn the
+    whole run should be the one that runs first, and refusing here leaves the tree untouched."""
+    existing = sorted(f"{k}: {p}" for k, p in paths.merged.items() if p.exists())
+    if existing:
+        _refuse("destination_exists",
+                "the merged destination(s) already exist:\n  " + "\n  ".join(existing)
+                + "\n  Overwriting would destroy an artifact whose sha256 is already recorded. "
+                  "Move them aside deliberately, or pass a segment that names its own namespace "
+                  f"under {SEGMENT_DIR}/.")
+
 
 def _precheck_present(paths: CandShardPaths) -> None:
     absent = []
@@ -254,6 +303,7 @@ def merge(paths: CandShardPaths, *, ids=None, eval_ids=None) -> dict:
     ev = OV.eval_ids() if eval_ids is None else list(eval_ids)
     plan = SP.build_plan(ids, paths.n_shards)
 
+    _precheck_absent(paths)
     _precheck_present(paths)
     rows_by_shard, envs, banners, freezes = [], [], [], []
     for i in range(paths.n_shards):
@@ -353,9 +403,12 @@ def main(argv=None) -> int:
                     help="the default and only mode; accepted so the DoD command reads explicitly")
     ap.add_argument("--shards", type=int, default=2)
     ap.add_argument("--root", default=str(ROOT))
+    ap.add_argument("--segment", default=None,
+                    help="namespace every artifact under " + SEGMENT_DIR + " (e.g. pool_growth_01);"
+                         " omit for segment 1's original names")
     args = ap.parse_args(argv)
 
-    rep = merge(CandShardPaths(Path(args.root), args.shards))
+    rep = merge(CandShardPaths(Path(args.root), args.shards, args.segment))
     print(f"CAND MERGE OK — {rep['merged']['n_rows']} rows over "
           f"{rep['merged']['n_problems']} problems x k={rep['merged']['k']}")
     for s in rep["shards"]:

@@ -1,0 +1,31 @@
+{
+  "ids": [
+    "accum8",
+    "adder8u",
+    "addsub8",
+    "alu4",
+    "arb4_fixed",
+    "clkdiv2",
+    "clr_lsb8",
+    "clz8",
+    "ctz8",
+    "dec3to8",
+    "demux1to4",
+    "demux1to8",
+    "encnt6",
+    "eq6",
+    "eqconst8",
+    "fedge_det",
+    "gt4u",
+    "gte8",
+    "inc8",
+    "inrange8",
+    "inv8",
+    "lsb_isolate8",
+    "lutrom8",
+    "maj3"
+  ],
+  "n_selected": 24,
+  "pool_sha256": "0f6f7de84e3134b715f71735a79fa6202788ec3e3421df720177158bcd06163d",
+  "selection_seed": null
+}

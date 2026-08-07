@@ -3331,3 +3331,127 @@ GATES: python scripts/check_state.py -> STATE OK, both freeze registries green, 
 No source file was modified, so host and hermetic results are HEAD's: 732 passed host, 1502 passed /
 2 skipped / 6 deselected hermetic. NO generation ran, NO pair was rebuilt, NO R3 number was computed.
 TEMPLATED_SEQ_CAP stays 0.35, POOL_CAP stays 82, and both are READ ONLY in this unit. DECISION D93.
+
+## 2026-08-07 — R3-3f RULED RE-PIN + SEGMENT-2 WIRING — **THE KERNEL MOVED, DELIBERATELY, BY ONE LINE**
+The planning chat ruled D93 option (a). This unit performed the same-commit re-pin, derived and pinned
+the segment-2 ids artifact BEFORE anything could consume it, baked SEGMENT into staging, and closed the
+pull-back name collision. NO generation ran, NO pair was rebuilt, NO R3 number exists.
+
+STEP 0  PRE-FLIGHT
+  git status --porcelain -> clean; git rev-parse HEAD -> 6fc61e57f35503651b4058a8809279d7096000d4
+  python scripts/check_state.py -> STATE OK
+  python scripts/r3_cand_protocol.py --check -> CAND FREEZE OK, 10 artifacts
+  BOTH registries printed via the symbols check_state.py imports:
+    sft/eval/r3_p1_protocol.FROZEN_SHAS   — 3 entries, drift none
+    scripts/r3_cand_protocol.FROZEN_SHAS  — 10 entries, drift none
+    13 pins total, 0 moved.
+  sha256(sft/kaggle/kernel_r3_cand.py) = f8bdd655a8fb.. (the R3-2w-a pin) CONFIRMED; copied verbatim to
+  /tmp/kernel_pre.py and re-hashed there (text AND bytes) — identical.
+  BYTE-UNCHANGED BASELINE captured (text + bytes) for the four artifacts that stay untouched all unit:
+    sft/runs/r3_pairs/pairs.jsonl                575ad17f0e39..
+    sft/runs/r3_pairs/verdicts.jsonl             48fac24096a9..
+    sft/runs/r3_pool_growth/selection.json       94017e96980e..
+    sft/runs/r3_pairs/r3_pair_yield_result.json  ce9056b75f08..
+
+STEP 1  THE RULING, RECORDED FIRST. D94 appended to docs/DECISIONS.md BEFORE any edit — the kernel is
+  re-pinned deliberately and in one line, admissible only under the inertness condition proved in STEP 3,
+  with (i) payload-name substitution, (ii) env-var selection, (iii) a sibling kernel and (iv) "generate
+  segment 2 some other way" each rejected with its reason. "The banner" is the STAGING banner
+  (build_and_push.sh, UNPINNED); the kernel's MODE_BANNER is PINNED on both sides and was not touched.
+
+STEP 2  THE SEGMENT-2 IDS ARTIFACT — DERIVED, ASSERTED, PINNED ELEVENTH
+  sft/runs/r3_pool_growth/selection.json opened READ-ONLY (and re-hashed unchanged at close).
+  Segment 1's ids artifact located by "git ls-files | grep r3_cand_selected_ids.json" ->
+  sft/data/r3_cand_selected_ids.json, schema {ids, n_selected, pool_sha256, selection_seed}. The new file
+  is written BESIDE it — sft/data/ is the directory sft/kaggle/payload.py stages the selection from —
+  under a NEW name, never segment 1's:
+    NEW  scripts/r3_pool_growth_ids.py   (deterministic, read-only inputs, decides nothing)
+    OUT  sft/data/r3_pool_growth_01_selected_ids.json   text sha256
+         f79bfff76d904bbf787d2886b39dd4cd3fcff97dc38638ace42fab9d1a707c60
+  Same 4-key schema; selection_seed is null BECAUSE D89's rule is seedless (sort ascending, take 24) —
+  copying segment 1's 20260806 would name a seed that selected different problems. The schema is
+  load-bearing, not cosmetic: the kernel's [select] banner formats sel['pool_sha256'][:12] and
+  sel['selection_seed'], and r3_cand_ingest.check_id_set copies both into the receipt.
+  ASSERTIONS, all green: 24 ids; source=original for all 24 (read from scripts/r3_cand_overlap.POOL);
+  0 overlap with the 82 segment-1 ids (scripts/r3_shard_plan.selected_ids); 0 overlap with the 197
+  LEG_A_SPLITS ids (scripts/r3_cand_overlap.eval_ids); the id list == selection.json's exactly, in the
+  pinned 12/12 partition order (shard 0's 12 then shard 1's 12), which is also ascending — asserted, not
+  assumed. LF endings and a trailing newline asserted on the raw bytes.
+  python scripts/r3_pool_growth_ids.py + two re-derivations into temp paths -> all three BYTE-IDENTICAL.
+  PINNED as the ELEVENTH candidate-registry entry (key sft/data/r3_pool_growth_01_selected_ids.json@R3-3f)
+  BEFORE any staging or generation could read it.
+  python scripts/r3_cand_protocol.py --check -> CAND FREEZE OK, 11 artifacts.
+
+STEP 3  THE ONE-LINE KERNEL EDIT + THE INERTNESS PROOF
+  line 150, before: SELECTED_NAME = "r3_cand_selected_ids.json"        # sha-pinned selection (scripts/r3_cand_budget.py)
+  line 150, after:  SELECTED_NAME = "r3_cand_selected_ids.json"  # SEGMENT_FLAG_LINE
+  (a) diff /tmp/kernel_pre.py vs the edited file -> line count identical, changed lines == [150]. EXACTLY
+      one changed line and it IS line 150.
+  (b) both files parsed with ast: SELECTED_NAME is the identical string 'r3_cand_selected_ids.json' in
+      both. _resolve_work UNCHANGED — same ast.dump, same source text, still at line 219.
+  (c) SEGMENT_FLAG_LINE occurs EXACTLY once in the kernel source.
+  Each condition hard-fails on deviation; none did.
+  RE-PIN, THIS COMMIT, annotated @R3-3f:
+    sft/kaggle/kernel_r3_cand.py  f8bdd655a8fb.. -> 45b63c521f390f7b8c734f8b6263ffe367a7092631afdbbab27a64259ee5863d
+    key sft/kaggle/kernel_r3_cand.py@R3-2w-a -> sft/kaggle/kernel_r3_cand.py@R3-3f
+  updated in BOTH scripts/r3_cand_protocol.py and the literal in tests/test_r3_cand_freeze.py.
+  NEW DIVERGENCE GUARD — tests/test_r3_cand_freeze.py now carries PINNED_AT_R3_3F, a literal mirror of ALL
+  ELEVEN registry entries, and test_every_registry_entry_matches_the_literal_here asserts
+  C.FROZEN_SHAS == PINNED_AT_R3_3F (whole-dict equality, both directions). This is the exact gap R3-3e
+  found by reading: the registry held ten pins while the test file still asserted nine, and nothing was
+  red. test_only_the_kernel_moved_and_it_moved_deliberately additionally asserts the OLD key is GONE, so a
+  re-pin can never be smuggled in as an extra sibling.
+
+STEP 4  STAGING — sft/kaggle/build_and_push.sh (UNPINNED)
+  New optional SEGMENT, inside the CAND=1 path. Exercised for real, all five paths:
+    CAND=1 SEGMENT=pool_growth_01 SHARD=0/2 bash sft/kaggle/build_and_push.sh
+      [stage] SELECTED_NAME = "r3_pool_growth_01_selected_ids.json"  # SEGMENT_FLAG_LINE
+      [push] SEGMENT=pool_growth_01 SELECTED_NAME=r3_pool_growth_01_selected_ids.json -> 12 problems this
+             session (of 24 in the segment), 12 x k=8 = 96 sampled candidates.   rc=0
+    ... SHARD=1/2 -> the same banner, 12 problems this session. rc=0
+    CAND=1 SEGMENT=bogus  ... -> rc=2, "SEGMENT=bogus is not a known segment"
+    SEGMENT=pool_growth_01 with no CAND -> rc=2, "requires CAND=1" (it would otherwise be silently ignored)
+    SEGMENT UNSET -> [push] SEGMENT=(none, segment 1) SELECTED_NAME=r3_cand_selected_ids.json -> 41
+      problems this session (of 82). Staged kernel differs from the repo kernel at lines [30, 31, 32]
+      ONLY (CAND, SHARD, PINNED_MANIFEST_SHA — the three markers it already rewrote). Line 150 UNTOUCHED:
+      today's behaviour, byte for byte.
+  The SEGMENT path asserts the marker (assert_one_marker, exit 3 if absent), rewrites it, reads the STAGED
+  file back (assert_readback), and asserts the named ids artifact is present in the ASSEMBLED payload
+  (exit 3 if not) — the one failure that would otherwise surface on the GPU, after the session is spent.
+  SEGMENT_FLAG_LINE added to the "what will run" grep, so every push prints what it baked.
+  PAYLOAD: sft/kaggle/payload.py gained the segment-2 tuple; python sft/kaggle/payload.py freeze ->
+  "froze 21 files" (was 20), and git diff on payload_manifest.json shows 5 insertions and 0 deletions —
+  segment 1's entry and every other sha unchanged.
+
+STEP 5  THE PULL-BACK COLLISION — scripts/r3_cand_merge.py (UNPINNED)
+  CandShardPaths gains segment; shard(i, segment=None) namespaces all four artifacts under
+  sft/runs/r3_pool_growth/ with a .pool_growth_01.shard{i}. infix. The MERGED targets are namespaced too —
+  leaving them shared would only move the collision downstream onto sft/data/r3_cand_preds.jsonl, the
+  frozen 656-row pool verdicts.jsonl was graded from.
+  NEW PRECONDITION _precheck_absent: a merged destination that already exists is a HARD FAIL
+  [destination_exists], evaluated FIRST, before the shards are even read, so a refusal leaves the tree
+  untouched (D60). It guards segment 1's names as loudly as segment 2's. main() gained --segment.
+  NEW tests/test_r3_segment_namespacing.py (10 tests): segment=None reproduces segment 1's four per-shard
+  names and five merged names EXACTLY; the segment argument and the field agree; segment 2 intersects
+  NOTHING in segment 1's path set for either shard; every path differs pairwise; the overwrite guard fires
+  and the guarded bytes survive verbatim, for both segments. Pure Python — bash is unresolvable in the R0
+  image (D62), so the staging contract is asserted by READING build_and_push.sh rather than running it,
+  which is why the gate's skip count did not move.
+
+GATES
+  python scripts/check_state.py                  -> STATE OK
+  uv run --frozen pytest -q                      -> 743 passed, 778 skipped, 0 failed
+                                                    (was 732 passed / 778 skipped at R3-3e: +11 passed,
+                                                     SKIP COUNT UNCHANGED — no new skips)
+  bash scripts/unit_gate.sh (LEFT VERBATIM)      -> 1513 passed, 2 skipped, 6 deselected in 275.12s
+                                                    (was 1502 / 2 / 6; the new test file was collected
+                                                     automatically, skips and deselects unchanged)
+  REGISTRIES AT CLOSE: 3 + 11 = 14 pins, drift none in either. Exactly ONE pin moved —
+  sft/kaggle/kernel_r3_cand.py, f8bdd655a8fb.. -> 45b63c521f39.., the sha D94 records. Every other pin is
+  byte-identical to what it was at 6fc61e5.
+  BYTE-UNCHANGED AT CLOSE, re-verified against the STEP 0 baseline (text AND bytes): pairs.jsonl
+  575ad17f0e39.., verdicts.jsonl 48fac24096a9.., r3_pair_yield_result.json ce9056b75f08..,
+  selection.json 94017e96980e.. . TEMPLATED_SEQ_CAP stays 0.35, POOL_CAP stays 82,
+  sft/data/r3_cand_selected_ids.json stays 0d58020c1457.. (D90), tests/test_r3_shard_abort_paths.py
+  untouched, SHARD_BOUNDS NOT clamped, scripts/unit_gate.sh NOT edited.
+DECISIONS D94.

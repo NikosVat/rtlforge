@@ -43,7 +43,7 @@ FROZEN_PATHS = {
     "docs/specs/r3_cand_contract.md@R3-2v": ROOT / "docs/specs/r3_cand_contract.md",
     "scripts/r3_cand_ingest.py@R3-2v": ROOT / "scripts/r3_cand_ingest.py",
     "sft/kaggle/cand_rows.py@R3-2v": ROOT / "sft/kaggle/cand_rows.py",
-    "sft/kaggle/kernel_r3_cand.py@R3-2w-a": ROOT / "sft/kaggle/kernel_r3_cand.py",
+    "sft/kaggle/kernel_r3_cand.py@R3-3f": ROOT / "sft/kaggle/kernel_r3_cand.py",
     "sft/data/r3_cand_selected_ids.json@R3-2v": ROOT / "sft/data/r3_cand_selected_ids.json",
     "docs/specs/r3_pair_yield_contract.json@R3-2w": ROOT / "docs/specs/r3_pair_yield_contract.json",
     "docs/specs/r3_cand_shard_amendment.json@R3-2w-a":
@@ -63,6 +63,11 @@ FROZEN_PATHS = {
     # pairing rule nor the yield gate it exists to clear. NOTHING above is re-pinned.
     "docs/specs/r3_pool_growth_amendment_01.json@R3-3d":
         ROOT / "docs/specs/r3_pool_growth_amendment_01.json",
+    # R3-3f: the SEGMENT-2 ids artifact, derived from the frozen selection and pinned BEFORE any
+    # staging or generation could consume it. A SIBLING of the R3-2v selection above, never a
+    # replacement — sft/data/r3_cand_selected_ids.json stays byte-identical to its own freeze (D90).
+    "sft/data/r3_pool_growth_01_selected_ids.json@R3-3f":
+        ROOT / "sft/data/r3_pool_growth_01_selected_ids.json",
 }
 
 FROZEN_SHAS = {
@@ -72,10 +77,15 @@ FROZEN_SHAS = {
         "986660965f7e8b734eb49881df89c986b535e19ac91f29ddbf95d52ff849f6ea",
     "sft/kaggle/cand_rows.py@R3-2v":
         "60fe405e45ed3bfc31b4f3ad484402db9bb62f1e082cba718f0ddd6a19f7192f",
-    # RE-PINNED at R3-2w-a (D77): the baked SHARD_FLAG_LINE. Was
-    # 0ed8ae0f304cf50e2f6eebd34f5f9609d7720d49d4d852b661b52d75b20156b1 at R3-2v.
-    "sft/kaggle/kernel_r3_cand.py@R3-2w-a":
-        "f8bdd655a8fb575fc9486ca805030d686aaaa3511c24e8d713732557139338c8",
+    # RE-PINNED TWICE, both times deliberately and in the same commit as their DECISIONS line:
+    #   R3-2v   0ed8ae0f304cf50e2f6eebd34f5f9609d7720d49d4d852b661b52d75b20156b1
+    #   R3-2w-a f8bdd655a8fb575fc9486ca805030d686aaaa3511c24e8d713732557139338c8  baked SHARD_FLAG_LINE (D77)
+    #   R3-3f   the line below                                                    baked SEGMENT_FLAG_LINE (D94)
+    # R3-3f is INERT by proof, not by claim: the diff is exactly one line (150), `ast` gives the
+    # IDENTICAL SELECTED_NAME string on both sides, and _resolve_work is unchanged — so an unstaged
+    # kernel still behaves exactly as f8bdd655a8fb.. did and segment 1 stays reproducible from it.
+    "sft/kaggle/kernel_r3_cand.py@R3-3f":
+        "45b63c521f390f7b8c734f8b6263ffe367a7092631afdbbab27a64259ee5863d",
     "sft/data/r3_cand_selected_ids.json@R3-2v":
         "0d58020c145734e0035a3e2fefb9aa2f99f94d5b9f54520199dc46875dc2e9a7",
     "docs/specs/r3_pair_yield_contract.json@R3-2w":
@@ -88,6 +98,8 @@ FROZEN_SHAS = {
         "9b3240f6cc01375688bf69de4aa6df908193385e9cc491480ca54be097ae6d45",
     "docs/specs/r3_pool_growth_amendment_01.json@R3-3d":
         "b2eba3a696bebc6ccfb1c69d2152398fb4933d14fe3d264a5bf8ebf07e1f85dd",
+    "sft/data/r3_pool_growth_01_selected_ids.json@R3-3f":
+        "f79bfff76d904bbf787d2886b39dd4cd3fcff97dc38638ace42fab9d1a707c60",
 }
 
 

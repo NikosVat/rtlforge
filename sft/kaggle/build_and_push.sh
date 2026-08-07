@@ -199,7 +199,51 @@ if [ "$CAND" = "1" ]; then
   assert_one_marker SHARD_FLAG_LINE
   sed -i -E "s|^SHARD = \".*\".*# SHARD_FLAG_LINE|SHARD = \"${SHARD}\"   # SHARD_FLAG_LINE|" "$STAGE/$CODE_FILE"
   assert_readback SHARD_FLAG_LINE "SHARD = \"${SHARD}\"   # SHARD_FLAG_LINE"
+  # R3-3f: SEGMENT picks WHICH pinned ids artifact the kernel reads (D94). BAKED for the third
+  # time and for the third identical reason — a Kaggle session inherits no operator environment
+  # (R3-2q-b), so a segment chosen in this shell has to arrive as kernel SOURCE or not at all.
+  #
+  # SEGMENT UNSET STAGES EXACTLY WHAT IT STAGED BEFORE THIS BLOCK EXISTED: no marker is asserted,
+  # no sed runs, so the segment-1 bytes cannot be perturbed by the mere existence of segment 2.
+  # Each known SEGMENT names its ids artifact AND its problem count; the count is what the banner
+  # below turns into an expected-problem claim the operator can check against the run's own output.
+  case "${SEGMENT:-}" in
+    "")             SELECTED_NAME="r3_cand_selected_ids.json";            SEG_N=82 ;;
+    pool_growth_01) SELECTED_NAME="r3_pool_growth_01_selected_ids.json";  SEG_N=24 ;;
+    *) echo "[stage] SEGMENT=${SEGMENT} is not a known segment — expected 'pool_growth_01' or" \
+            "empty (segment 1). Refusing to push a kernel whose selection cannot be named." >&2
+       exit 2 ;;
+  esac
+  if [ -n "${SEGMENT:-}" ]; then
+    assert_one_marker SEGMENT_FLAG_LINE
+    sed -i -E "s|^SELECTED_NAME = \".*\".*# SEGMENT_FLAG_LINE|SELECTED_NAME = \"${SELECTED_NAME}\"  # SEGMENT_FLAG_LINE|" "$STAGE/$CODE_FILE"
+    assert_readback SEGMENT_FLAG_LINE "SELECTED_NAME = \"${SELECTED_NAME}\"  # SEGMENT_FLAG_LINE"
+    # The rewrite only changes which NAME the kernel opens; if the payload does not carry that
+    # file the run dies on the GPU, after the session is spent. Assert it in the ASSEMBLED payload.
+    [ -f "$OUT/$SELECTED_NAME" ] || {
+      echo "[stage] SEGMENT=${SEGMENT} selects ${SELECTED_NAME}, which is NOT in the assembled" \
+           "payload at $OUT — add it to sft/kaggle/payload.py FILES and re-freeze the manifest" \
+           "(python sft/kaggle/payload.py freeze). Refusing to push a kernel that would open a" \
+           "file that will not be there." >&2
+      exit 3
+    }
+  fi
+  # Problems this session will actually generate: the shard slice of SEG_N, same arithmetic as
+  # scripts/r3_shard_plan.shard_bounds. Unsharded means the whole segment.
+  if [ -n "$SHARD" ]; then
+    SEG_I="${SHARD%%/*}"; SEG_NS="${SHARD##*/}"
+    EXPECT_N=$(( (SEG_I + 1) * SEG_N / SEG_NS - SEG_I * SEG_N / SEG_NS ))
+  else
+    EXPECT_N="$SEG_N"
+  fi
 else
+  # A SEGMENT asked for on a non-CAND push would be silently ignored — the exact no-op-that-
+  # reports-success class this script exists to close. Name it instead.
+  if [ -n "${SEGMENT:-}" ]; then
+    echo "[stage] SEGMENT=${SEGMENT} requires CAND=1: only the sampled candidate kernel carries" \
+         "SEGMENT_FLAG_LINE, so this SEGMENT would be silently ignored." >&2
+    exit 2
+  fi
   assert_one_marker SCREEN_N_LINE
   sed -i -E "s/^SCREEN_N = [0-9]+.*# SCREEN_N_LINE/SCREEN_N = ${SCREEN_N}   # SCREEN_N_LINE/" "$STAGE/$CODE_FILE"
   # UNCONDITIONAL readback (R3-2q-b). The old assertion was short-circuited by `[ "$SCREEN_N" = "0" ]`,
@@ -223,6 +267,10 @@ if [ "$CAND" = "1" ]; then
        "sha-pinned selection). Writes r3_cand_preds*.jsonl + r3_cand_env*.json +" \
        "r3_cand_banner*.txt + pip_freeze*.txt. NOT evaluated by P1-P4, produces no R3 number" \
        "(docs/specs/r3_cand_contract.md + docs/specs/r3_cand_shard_amendment.json)."
+  # WHICH problems, in one line the operator can check the run's own output against (D94).
+  echo "[push] SEGMENT=${SEGMENT:-(none, segment 1)} SELECTED_NAME=${SELECTED_NAME}" \
+       "-> ${EXPECT_N} problems this session (of ${SEG_N} in the segment), ${EXPECT_N} x k=8 =" \
+       "$((EXPECT_N * 8)) sampled candidates."
 elif [ "$SMOKE" = "1" ]; then
   echo "[push] MODE: SMOKE -> 2-row probe into r3_baseline_preds.SMOKE.jsonl (NOT gradeable)."
 elif [ "$SCREEN_N" != "0" ]; then
@@ -237,7 +285,7 @@ fi
 # but that is a sed-build detail, not a guarantee — make it explicit.
 python -c "import sys;p=sys.argv[1];b=open(p,'rb').read();open(p,'wb').write(b.replace(b'\r\n',b'\n').replace(b'\r',b'\n'))" "$STAGE/$CODE_FILE"
 echo "staged $CODE_FILE -> $STAGE (kernel $KERNEL_ID)"
-grep -n "SMOKE_FLAG_LINE\|SCREEN_N_LINE\|ARM_FLAG_LINE\|CAND_FLAG_LINE\|SHARD_FLAG_LINE\|PINNED_MANIFEST_SHA_LINE" "$STAGE/$CODE_FILE"   # what will run — read this
+grep -n "SMOKE_FLAG_LINE\|SCREEN_N_LINE\|ARM_FLAG_LINE\|CAND_FLAG_LINE\|SHARD_FLAG_LINE\|SEGMENT_FLAG_LINE\|PINNED_MANIFEST_SHA_LINE" "$STAGE/$CODE_FILE"   # what will run — read this
 grep -q "^PINNED_MANIFEST_SHA = \"${MAN_SHA}\"" "$STAGE/$CODE_FILE" \
   || { echo "FAILED to pin the manifest sha in $CODE_FILE (missing PINNED_MANIFEST_SHA_LINE?)" >&2; exit 3; }
 

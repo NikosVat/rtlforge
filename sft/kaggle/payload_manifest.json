@@ -32,6 +32,11 @@
       "sha256": "0d58020c145734e0035a3e2fefb9aa2f99f94d5b9f54520199dc46875dc2e9a7"
     },
     {
+      "src": "sft/data/r3_pool_growth_01_selected_ids.json",
+      "dst": "r3_pool_growth_01_selected_ids.json",
+      "sha256": "f79bfff76d904bbf787d2886b39dd4cd3fcff97dc38638ace42fab9d1a707c60"
+    },
+    {
       "src": "sft/configs/qlora_t4.yaml",
       "dst": "sft/configs/qlora_t4.yaml",
       "sha256": "198818ce5b7246f19ad8d83b4634a82f6919c0e5cfb69fd290fb642cb0e5250a"

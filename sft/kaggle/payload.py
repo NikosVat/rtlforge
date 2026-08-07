@@ -46,6 +46,10 @@ FILES: list[tuple[str, str]] = [
     # it from the payload — the pool cap is decided offline, before a session is spent, so the
     # kernel must never re-derive which problems to sample.
     ("sft/data/r3_cand_selected_ids.json", "r3_cand_selected_ids.json"),
+    # R3-3f: the SEGMENT-2 selection (D94). Ships ALONGSIDE segment 1's, never instead of it — the
+    # kernel's SELECTED_NAME picks which one it reads, and build_and_push.sh refuses to push a
+    # SEGMENT whose ids artifact is absent from the assembled payload.
+    ("sft/data/r3_pool_growth_01_selected_ids.json", "r3_pool_growth_01_selected_ids.json"),
     # configs (hyperparameters + smoke)
     ("sft/configs/qlora_t4.yaml", "sft/configs/qlora_t4.yaml"),
     ("sft/configs/qlora_smoke.yaml", "sft/configs/qlora_smoke.yaml"),
