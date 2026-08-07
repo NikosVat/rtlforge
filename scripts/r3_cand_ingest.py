@@ -35,6 +35,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import r3_cand_merge as MG  # noqa: E402  — the SEGMENT map, the merged names, and the sentinel
 import r3_cand_overlap as OV  # noqa: E402  — the eval-id reader, not a second declaration
 from sft.kaggle import cand_rows as CR  # noqa: E402  — the WRITER's row shape + engagement
 from sft.r3_config import R3_ARM_LOAD_CONFIG  # noqa: E402
@@ -44,6 +45,11 @@ MIN_PIP_FREEZE_LINES = 100
 # The named checks, in evaluation order. The receipt keys and the selftest table both read this.
 CHECKS = ("row_count", "sample_idx", "id_set", "eval_disjoint", "run_id", "banner", "env",
           "pip_freeze", "engagement")
+
+# R3-3h — THE SAME sentinel r3_cand_merge.merge() requires its `ids` through, imported rather than
+# re-declared so the two scripts cannot end up with two different notions of "unspecified". None is
+# the MEANINGFUL key for segment 1 (MG.SEGMENT_SELECTIONS), so it can never double as "missing".
+_SEGMENT_REQUIRED = MG._IDS_REQUIRED
 
 
 class CandIngestError(SystemExit):
@@ -58,18 +64,32 @@ class CandPaths:
     pip_freeze: Path
     selected: Path
     receipt: Path
+    segment: str | None = None
 
     @staticmethod
-    def under(root: Path) -> "CandPaths":
+    def under(root: Path, segment: str | None = None) -> "CandPaths":
         """Contract section 1 paths, resolved under `root`. Tests point this at a tmpdir; nothing
-        else may invent a path."""
+        else may invent a path.
+
+        R3-3h — SEGMENT. The same word r3_cand_merge uses, resolved through the same two maps, so
+        one name reaches the ROWS and the pinned IDS together. The four artifact names are READ from
+        the writer (MG.CandShardPaths.merged) instead of being re-spelled here — reader and writer
+        drifting apart is the failure this whole namespace exists to prevent — and the selection is
+        MG.SEGMENT_SELECTIONS re-rooted, so a segment can never be shape-checked against the other
+        segment's pool. segment=None reproduces segment 1's six paths EXACTLY."""
+        if segment not in MG.SEGMENT_SELECTIONS:
+            _refuse("segment", f"{segment!r} is not a known candidate segment — expected one of "
+                               f"{sorted(s or '(None = segment 1)' for s in MG.SEGMENT_SELECTIONS)}")
+        m = MG.CandShardPaths(root, segment=segment).merged
         return CandPaths(
-            preds=root / "sft/data/r3_cand_preds.jsonl",
-            env=root / "sft/runs/r3_cand/cand_env.json",
-            banner=root / "sft/runs/r3_cand/cand_banner.txt",
-            pip_freeze=root / "sft/runs/r3_cand/cand_pip_freeze.txt",
-            selected=root / "sft/data/r3_cand_selected_ids.json",
-            receipt=root / "sft/runs/r3_cand/ingest_receipt.json",
+            preds=m["preds"],
+            env=m["env"],
+            banner=m["banner"],
+            pip_freeze=m["pip_freeze"],
+            selected=root / MG.SEGMENT_SELECTIONS[segment].relative_to(MG.ROOT),
+            receipt=m["report"].parent / ("ingest_receipt.json" if segment is None
+                                          else f"ingest_receipt.{segment}.json"),
+            segment=segment,
         )
 
     def artifacts(self) -> dict[str, Path]:
@@ -233,7 +253,25 @@ def precheck(paths: CandPaths) -> dict[str, str]:
     return {n: _sha256(p) for n, p in paths.artifacts().items()}
 
 
-def ingest(paths: CandPaths = DEFAULT, *, eval_ids=None) -> dict:
+def ingest(paths: CandPaths | None = None, *, segment=_SEGMENT_REQUIRED, eval_ids=None) -> dict:
+    """R3-3h — `segment` is REQUIRED when no paths are given, through merge()'s own sentinel. It
+    used to default to segment 1 by accident of the argument default, which is how
+    `python scripts/r3_cand_ingest.py --strict` came to be printed as the next step after a
+    SEGMENT-2 merge: it re-ingested the 656 and said nothing about the 192."""
+    if paths is None:
+        if segment is _SEGMENT_REQUIRED:
+            _refuse("segment_unspecified",
+                    "ingest() was called without a segment. There are TWO candidate segments and "
+                    "this call names neither: segment 1 (segment=None -> the 82 in "
+                    f"{MG.SEGMENT_SELECTIONS[None].relative_to(ROOT).as_posix()}) and segment 2 "
+                    "(segment='pool_growth_01' -> the 24 in "
+                    f"{MG.SEGMENT_SELECTIONS['pool_growth_01'].relative_to(ROOT).as_posix()}). "
+                    "None is segment 1's MEANINGFUL key, so it cannot also mean 'unspecified'.")
+        paths = CandPaths.under(ROOT, segment)
+    elif segment is not _SEGMENT_REQUIRED and segment != paths.segment:
+        _refuse("segment", f"segment={segment!r} but the paths name segment {paths.segment!r} — "
+                           "one call cannot ingest two segments")
+
     shas = precheck(paths)
     rows = _read_jsonl(paths.preds)
     selected = json.loads(paths.selected.read_text(encoding="utf-8"))
@@ -421,13 +459,24 @@ def main(argv=None) -> int:
                     help="the default and only mode; accepted so the DoD command reads explicitly")
     ap.add_argument("--selftest", action="store_true",
                     help="run the conforming + one-per-check failure suite in a tmpdir")
-    ap.add_argument("--out", default=str(DEFAULT.receipt))
+    ap.add_argument("--segment", default=None,
+                    help="ingest the segment namespaced under " + MG.SEGMENT_DIR + " (e.g. "
+                         "pool_growth_01); omit for segment 1's original names")
+    ap.add_argument("--out", default=None,
+                    help="receipt destination; defaults to the SEGMENT's own receipt path")
     args = ap.parse_args(argv)
     if args.selftest:
         return selftest()
 
-    rec = ingest()
-    out = Path(args.out)
+    # EXPLICIT, as in r3_cand_merge.main: the segment that names the paths also names the ids.
+    paths = CandPaths.under(ROOT, args.segment)
+    out = Path(args.out) if args.out else paths.receipt
+    if args.segment is not None and out.resolve() == DEFAULT.receipt.resolve():
+        _refuse("receipt_collision",
+                f"--segment {args.segment} would write its receipt onto segment 1's frozen "
+                f"{DEFAULT.receipt} — those bytes are the record of the 656-row pool every "
+                "downstream artifact describes. Drop --out and the segment names its own.")
+    rec = ingest(paths)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(rec, indent=2, sort_keys=True) + "\n",
                    encoding="utf-8", newline="\n")

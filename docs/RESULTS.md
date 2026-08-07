@@ -3582,3 +3582,76 @@ ONE TRANSIENT, RECORDED NOT REPAIRED: the FIRST whole-suite container run failed
   randomly), so the ordering was identical across all three. Recorded as a FLAKE on the SHARED,
   bind-mounted sft/kaggle/.push stage dir, which every staging test rm -rf's and recreates. Nothing
   was changed to make it green. If it recurs, suspect that shared path, not the marker logic.
+
+## 2026-08-07 — R3-3h  SEGMENT-AWARE INGEST (the merge's `next:` line was pointing at the wrong pool)
+Offline, no GPU, no generation, no pair work. Segment 2 was already merged (192 rows, 24 problems,
+run_id merge:8bc3c559-0e51-520d-9598-3b4f3257bf18, shards a240f5f1.. + 7e861df0..), but nothing could
+ingest it: scripts/r3_cand_ingest.py had no segment vocabulary, so the bare `--strict` the merge
+printed re-ingested segment 1's 656 rows and said nothing about the 192.
+
+THE INVARIANT FIRST, AND IT HELD.
+  pre-edit   python scripts/r3_cand_ingest.py --strict --out <tmp>/baseline_receipt.json
+             -> sha256 0c30c780543af6af0d37f8cfd3b97453c99aeb9ce2d3cb6c5e49bc002692da03, IDENTICAL
+                to the on-disk sft/runs/r3_cand/ingest_receipt.json
+  post-edit  same command -> the SAME 0c30c780543a.., and the on-disk receipt re-written in place
+             is byte-for-byte what it was. Pinned as a LITERAL in
+             tests/test_r3_cand_ingest_segment.py::test_frozen_bytes_segment_1_receipt_is_byte_identical
+             so a future drift is RED, never a rebaseline.
+
+THE RE-PIN (D95). scripts/r3_cand_ingest.py is a frozen candidate-registry entry; it moves
+  986660965f7e.. @R3-2v -> 5d4d2f0caa33.. @R3-3h, in this commit, with D95 appended BEFORE the edit.
+  The registry and its literal mirror in tests/test_r3_cand_freeze.py are updated together (the
+  R3-3f divergence guard), and the mirror now enumerates BOTH recorded re-pins by name — the kernel
+  @R3-3f (D94) and the ingest @R3-3h (D95) — with each superseded key asserted ABSENT. Still ELEVEN
+  entries; the other nine are byte-unchanged, including segment 1's selection 0d58020c1457.. (D90).
+
+COMMANDS RUN
+  python -m pytest tests/test_r3_cand_ingest_segment.py -q      -> 15 passed
+  python scripts/r3_cand_ingest.py --strict                     -> 656 rows / 82 problems,
+                                                                   run_id merge:04fe4275..,
+                                                                   receipt 0c30c780543a.. UNCHANGED
+  python scripts/r3_cand_ingest.py --strict --segment pool_growth_01
+                                                                -> 192 rows / 24 problems / k=8,
+                                                                   run_id merge:8bc3c559..,
+                                                                   engaged 24/24 = 1.0,
+                                                                   distinct_ratio 1.0 (REPORTED ONLY),
+                                                                   env 12 measured keys, banner ok,
+                                                                   pip freeze 934 lines, parity match,
+                                                                   eval intersection 0 -> wrote
+                                                                   sft/runs/r3_pool_growth/ingest_receipt.pool_growth_01.json
+  uv run --frozen pytest -q                                     -> 762 passed, 778 skipped
+                                                                   (747 + the 15 new; the same skip
+                                                                   count for the fourth unit running)
+  bash scripts/unit_gate.sh                                     -> 1532 passed, 2 skipped,
+                                                                   6 deselected (1517 + 15); both
+                                                                   collection guards green; NO flake
+                                                                   this time, first run clean
+  python scripts/check_state.py                                 -> STATE OK
+  python scripts/r3_cand_protocol.py --check                    -> CAND FREEZE OK, 11 artifacts
+
+WHAT THE SHAPE IS, MEASURED
+  segment 1 656 rows / 82 problems   segment 2 192 rows / 24 problems   UNION 848 rows / 106 problems
+  intersection 0 (D90). The 24 come back in the PINNED partition order, asserted as a LIST not a set
+  against MG.segment_ids("pool_growth_01") — the one reader, r3_shard_plan.selected_ids(path).
+  PROVENANCE SURVIVES: both shard run_ids are present per-row as shard_run_id, every row carries the
+  derived merge run_id, and merged_run_id(the two shard ids) recomputes to the recorded
+  merge:8bc3c559.. rather than to something new.
+
+WHAT MOVED, AND WHAT DID NOT
+  MOVED: scripts/r3_cand_ingest.py (segment vocabulary + the sentinel + the receipt-collision guard),
+  scripts/r3_cand_merge.py (ingest_command(), so the printed `next:` line AND merge_report's
+  ingest_next both echo `--segment <name>`; UNPINNED), scripts/r3_cand_protocol.py and
+  tests/test_r3_cand_freeze.py (the re-pin and its mirror), + the new test file.
+  NOT MOVED: scripts/unit_gate.sh LEFT VERBATIM for the third unit running; SHARD_BOUNDS still
+  unclamped (fourth recording, fourth non-repair); pairs.jsonl, verdicts.jsonl,
+  r3_pair_yield_result.json, selection.json and the segment-2 merged artifacts all untouched; the
+  84-pair REJECT still stands; no pair rebuilt, no grading run, no model loaded, nothing pushed.
+
+ONE OBSERVATION, NOT A DEFECT: segment 2's selection artifact carries selection_seed=null, so the
+  ingest prints `selection: 24 ids, seed None`. That is D89 by construction — the 24 are a
+  deterministic sort-and-take with no seed to record — and the artifact is pinned at f79bfff76d90..,
+  so the null is frozen. check_id_set reports the field and never gates on it.
+
+RECONCILED, NOT REWRITTEN (D96): D93 and the R3-3e block above both put `_resolve_work` at kernel
+  line 224; `ast` puts it at 219 and STATE carries 219. Both files are APPEND-ONLY and stay exactly
+  as written; D96 is the pointer that supersedes the stale reading. 219 is authoritative.

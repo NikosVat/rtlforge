@@ -28,16 +28,18 @@ IGNORE = ("__pycache__", "*.pyc", "archive", "logs", "dataset", ".push",
           "checkpoint-*", "*.safetensors", "*.bin", "*.pt", "*.gguf")
 
 
-# The ELEVEN entries as they stand at R3-3f, sha for sha — the literal MIRROR of
+# The ELEVEN entries as they stand at R3-3h, sha for sha — the literal MIRROR of
 # r3_cand_protocol.FROZEN_SHAS. Every entry appears here, so the registry and this file can never
 # diverge unnoticed: R3-3e found the registry holding ten pins while this file still carried the
 # nine pre-R3-3d literals, and nothing was red. test_every_registry_entry_matches_the_literal_here
 # below is what makes that impossible now.
-PINNED_AT_R3_3F = {
+PINNED_AT_R3_3H = {
     "docs/specs/r3_cand_contract.md@R3-2v":
         "3bc0cdad816eeb16f95e2ff89582b7eff0c9baff266e653e0c5172e657544b56",
-    "scripts/r3_cand_ingest.py@R3-2v":
-        "986660965f7e8b734eb49881df89c986b535e19ac91f29ddbf95d52ff849f6ea",
+    # RE-PINNED at R3-3h (D95): segment-aware `--segment`, proved inert on its OUTPUT bytes.
+    # Was 986660965f7e8b734eb49881df89c986b535e19ac91f29ddbf95d52ff849f6ea at R3-2v.
+    "scripts/r3_cand_ingest.py@R3-3h":
+        "5d4d2f0caa33ab8f731bd9530fa2bc968ddcc2586b67f11a3bb2eca59bcce624",
     "sft/kaggle/cand_rows.py@R3-2v":
         "60fe405e45ed3bfc31b4f3ad484402db9bb62f1e082cba718f0ddd6a19f7192f",
     # RE-PINNED at R3-3f (D94): the baked SEGMENT_FLAG_LINE, one line, default literal unchanged.
@@ -115,32 +117,48 @@ def test_every_registry_entry_matches_the_literal_here():
     artifact, this file kept asserting only the nine pre-R3-3d literals, and R3-3e had to notice by
     reading. `==` on the whole dict, not a loop over one side, so a MISSING literal is as red as a
     wrong one."""
-    assert C.FROZEN_SHAS == PINNED_AT_R3_3F
+    assert C.FROZEN_SHAS == PINNED_AT_R3_3H
 
 
-def test_only_the_kernel_moved_and_it_moved_deliberately():
-    """R3-3f's freeze claim, split in two.
+RE_PINNED = {
+    # file prefix -> (the key it must now carry, the sha D94/D95 record). EXACTLY TWO artifacts have
+    # ever moved, each in the same commit as its DECISIONS line and each under a proof: the kernel
+    # (D94, one line, identical ast value for SELECTED_NAME) and the ingest (D95, segment-aware,
+    # identical receipt bytes for segment 1).
+    "sft/kaggle/kernel_r3_cand.py": (
+        "sft/kaggle/kernel_r3_cand.py@R3-3f",
+        "45b63c521f390f7b8c734f8b6263ffe367a7092631afdbbab27a64259ee5863d"),
+    "scripts/r3_cand_ingest.py": (
+        "scripts/r3_cand_ingest.py@R3-3h",
+        "5d4d2f0caa33ab8f731bd9530fa2bc968ddcc2586b67f11a3bb2eca59bcce624"),
+}
 
-    SIBLINGS: the eight non-kernel R3-3c pins are still present under their ORIGINAL freeze-unit
-    tag and their ORIGINAL sha — including the pair-yield contract's 2ffae5052157.. and segment 1's
+
+def test_only_the_two_recorded_re_pins_moved_and_both_moved_deliberately():
+    """The freeze claim, split in two.
+
+    SIBLINGS: the seven other R3-3c pins are still present under their ORIGINAL freeze-unit tag and
+    their ORIGINAL sha — including the pair-yield contract's 2ffae5052157.. and segment 1's
     selection 0d58020c1457.., which D90 requires to be byte-identical to its R3-2v freeze.
 
-    THE ONE RE-PIN: the kernel is deliberately re-keyed @R3-2w-a -> @R3-3f under D94, so its old
-    key must be GONE and its new sha must be the one D94 records. Asserting the old key's absence
-    is what stops a re-pin from being smuggled in as an eleventh sibling."""
+    THE RE-PINS: the kernel is re-keyed @R3-2w-a -> @R3-3f under D94 and the ingest @R3-2v ->
+    @R3-3h under D95, so each old key must be GONE and each new sha must be the one its DECISIONS
+    line records. Asserting the old key's absence is what stops a re-pin from being smuggled in as
+    an extra sibling."""
     for key, sha in NINE_AT_R3_3C.items():
-        if key.startswith("sft/kaggle/kernel_r3_cand.py"):
+        if key.split("@")[0] in RE_PINNED:
+            assert key not in C.FROZEN_SHAS, f"{key} is a superseded key and must be GONE"
             continue
         assert key in C.FROZEN_SHAS, f"{key} vanished from the registry"
         assert C.FROZEN_SHAS[key] == sha, (f"{key} was RE-PINNED: {sha[:12]}.. -> "
                                            f"{C.FROZEN_SHAS[key][:12]}..")
-    assert "sft/kaggle/kernel_r3_cand.py@R3-2w-a" not in C.FROZEN_SHAS
-    assert C.FROZEN_SHAS["sft/kaggle/kernel_r3_cand.py@R3-3f"] == (
-        "45b63c521f390f7b8c734f8b6263ffe367a7092631afdbbab27a64259ee5863d")
+    for key, sha in RE_PINNED.values():
+        assert C.FROZEN_SHAS[key] == sha
     assert set(C.FROZEN_SHAS) - set(NINE_AT_R3_3C) == {
         "docs/specs/r3_pool_growth_amendment_01.json@R3-3d",
         "sft/data/r3_pool_growth_01_selected_ids.json@R3-3f",
-        "sft/kaggle/kernel_r3_cand.py@R3-3f"}
+        "sft/kaggle/kernel_r3_cand.py@R3-3f",
+        "scripts/r3_cand_ingest.py@R3-3h"}
 
 
 def test_freeze_holds_right_now():

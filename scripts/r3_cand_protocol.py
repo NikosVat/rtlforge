@@ -41,7 +41,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # re-pin to make a red guard go green. Its contract, ingest, row module and selection are untouched.
 FROZEN_PATHS = {
     "docs/specs/r3_cand_contract.md@R3-2v": ROOT / "docs/specs/r3_cand_contract.md",
-    "scripts/r3_cand_ingest.py@R3-2v": ROOT / "scripts/r3_cand_ingest.py",
+    "scripts/r3_cand_ingest.py@R3-3h": ROOT / "scripts/r3_cand_ingest.py",
     "sft/kaggle/cand_rows.py@R3-2v": ROOT / "sft/kaggle/cand_rows.py",
     "sft/kaggle/kernel_r3_cand.py@R3-3f": ROOT / "sft/kaggle/kernel_r3_cand.py",
     "sft/data/r3_cand_selected_ids.json@R3-2v": ROOT / "sft/data/r3_cand_selected_ids.json",
@@ -73,8 +73,13 @@ FROZEN_PATHS = {
 FROZEN_SHAS = {
     "docs/specs/r3_cand_contract.md@R3-2v":
         "3bc0cdad816eeb16f95e2ff89582b7eff0c9baff266e653e0c5172e657544b56",
-    "scripts/r3_cand_ingest.py@R3-2v":
-        "986660965f7e8b734eb49881df89c986b535e19ac91f29ddbf95d52ff849f6ea",
+    # RE-PINNED at R3-3h (D95): `--segment` now names the artifact paths AND the pinned id list,
+    # so segment 2 is reachable at all. Was 986660965f7e.. at R3-2v. The INERTNESS condition is the
+    # OUTPUT, and it is proved rather than asserted: segment 1's receipt
+    # sft/runs/r3_cand/ingest_receipt.json re-derives to the identical 0c30c780543a.. across this
+    # edit, pinned as a literal in tests/test_r3_cand_ingest_segment.py::test_frozen_bytes*.
+    "scripts/r3_cand_ingest.py@R3-3h":
+        "5d4d2f0caa33ab8f731bd9530fa2bc968ddcc2586b67f11a3bb2eca59bcce624",
     "sft/kaggle/cand_rows.py@R3-2v":
         "60fe405e45ed3bfc31b4f3ad484402db9bb62f1e082cba718f0ddd6a19f7192f",
     # RE-PINNED TWICE, both times deliberately and in the same commit as their DECISIONS line:

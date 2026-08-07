@@ -1,0 +1,148 @@
+{
+  "checks": {
+    "banner": {
+      "line": "[mode] SCREEN_N=0 path=cand kernel_script=kernel_r3_cand.py run_id=merge:8bc3c559-0e51-520d-9598-3b4f3257bf18",
+      "run_id_matches_rows": true
+    },
+    "engagement": {
+      "distinct_ratio": 1.0,
+      "engaged_frac": 1.0,
+      "gated_on": "engaged_frac only; distinct_ratio and per_problem_distinct are REPORTED",
+      "min_distinct_required": 2,
+      "min_engaged_frac": 0.9,
+      "n_engaged": 24,
+      "n_problems": 24,
+      "ok": true,
+      "per_problem_distinct": {
+        "accum8": 8,
+        "adder8u": 8,
+        "addsub8": 8,
+        "alu4": 8,
+        "arb4_fixed": 8,
+        "clkdiv2": 8,
+        "clr_lsb8": 8,
+        "clz8": 8,
+        "ctz8": 8,
+        "dec3to8": 8,
+        "demux1to4": 8,
+        "demux1to8": 8,
+        "encnt6": 8,
+        "eq6": 8,
+        "eqconst8": 8,
+        "fedge_det": 8,
+        "gt4u": 8,
+        "gte8": 8,
+        "inc8": 8,
+        "inrange8": 8,
+        "inv8": 8,
+        "lsb_isolate8": 8,
+        "lutrom8": 8,
+        "maj3": 8
+      }
+    },
+    "env": {
+      "load_config": {
+        "compute_dtype": "float16",
+        "device_map": "{'': 0}",
+        "double_quant": false,
+        "dtype": "float16",
+        "load_in_4bit": true,
+        "quant_type": "nf4",
+        "revision": null
+      },
+      "load_config_parity": "match",
+      "measured_keys": [
+        "accelerate",
+        "bitsandbytes",
+        "cuda",
+        "kaggle_kernel_slug",
+        "kernel_script",
+        "model_revision",
+        "run_id",
+        "run_started_utc",
+        "screen_n",
+        "tokenizers",
+        "torch",
+        "transformers"
+      ],
+      "n_measured": 12
+    },
+    "eval_disjoint": {
+      "eval_ids_n": 197,
+      "intersection_n": 0
+    },
+    "id_set": {
+      "n_ids": 24,
+      "pool_sha256": "0f6f7de84e3134b715f71735a79fa6202788ec3e3421df720177158bcd06163d",
+      "selection_seed": null
+    },
+    "pip_freeze": {
+      "lines": 934,
+      "sha256": "318deefd35ff5b09830ca37f19bfa634e33b92b37b2eb116486153a315a056fe"
+    },
+    "row_count": {
+      "k": 8,
+      "n_selected": 24,
+      "rows": 192
+    },
+    "run_id": {
+      "run_id": "merge:8bc3c559-0e51-520d-9598-3b4f3257bf18",
+      "ties_env": true
+    },
+    "sample_idx": {
+      "n_problems": 24,
+      "per_problem_samples": 8
+    }
+  },
+  "checks_run": [
+    "row_count",
+    "sample_idx",
+    "id_set",
+    "eval_disjoint",
+    "run_id",
+    "banner",
+    "env",
+    "pip_freeze",
+    "engagement"
+  ],
+  "contract": "docs/specs/r3_cand_contract.md",
+  "not_evaluated_by_p1p4": true,
+  "note": "This artifact is NOT evaluated by P1-P4, is NOT compared to the referent, and produces no R3 number. It is an input to R3-3 (contract section 0).",
+  "reported_not_gated": {
+    "distinct_ratio": 1.0,
+    "per_problem_distinct": {
+      "accum8": 8,
+      "adder8u": 8,
+      "addsub8": 8,
+      "alu4": 8,
+      "arb4_fixed": 8,
+      "clkdiv2": 8,
+      "clr_lsb8": 8,
+      "clz8": 8,
+      "ctz8": 8,
+      "dec3to8": 8,
+      "demux1to4": 8,
+      "demux1to8": 8,
+      "encnt6": 8,
+      "eq6": 8,
+      "eqconst8": 8,
+      "fedge_det": 8,
+      "gt4u": 8,
+      "gte8": 8,
+      "inc8": 8,
+      "inrange8": 8,
+      "inv8": 8,
+      "lsb_isolate8": 8,
+      "lutrom8": 8,
+      "maj3": 8
+    }
+  },
+  "run_id": "merge:8bc3c559-0e51-520d-9598-3b4f3257bf18",
+  "sha256": {
+    "cand_banner": "975de0201fbec3bff370e0db8e4ec6c35dce7e84cff3b9ce3e6acf27dac81097",
+    "cand_env": "7d079553247b0befdbae86937842ddd8fc958c811cf0196e34ff749c8d86ba0c",
+    "cand_pip_freeze": "318deefd35ff5b09830ca37f19bfa634e33b92b37b2eb116486153a315a056fe",
+    "cand_preds": "5dbc626eedd5420f9cd1ccd15d63985b875c00072de2b015bf94b627753a3d5c"
+  },
+  "unit": "R3-2v"
+}

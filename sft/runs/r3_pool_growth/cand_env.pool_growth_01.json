@@ -1,0 +1,48 @@
+{
+  "accelerate": "1.14.0",
+  "bitsandbytes": "0.49.2",
+  "cuda": "12.8",
+  "kaggle_kernel_slug": "rtlforge-r3-2v-r3-cand",
+  "kernel_script": "kernel_r3_cand.py",
+  "model_revision": "c03e6d358207e414f1eca0bb1891e29f1db0e242",
+  "run_id": "merge:8bc3c559-0e51-520d-9598-3b4f3257bf18",
+  "run_started_utc": "2026-08-07T17:59:33Z",
+  "screen_n": 192,
+  "shard_env": [
+    {
+      "accelerate": "1.14.0",
+      "bitsandbytes": "0.49.2",
+      "cuda": "12.8",
+      "kaggle_kernel_slug": "rtlforge-r3-2v-r3-cand",
+      "kernel_script": "kernel_r3_cand.py",
+      "model_revision": "c03e6d358207e414f1eca0bb1891e29f1db0e242",
+      "run_id": "a240f5f1-2ddc-4c6b-881d-8770254795eb",
+      "run_started_utc": "2026-08-07T17:59:33Z",
+      "screen_n": 96,
+      "tokenizers": "0.22.2",
+      "torch": "2.10.0+cu128",
+      "transformers": "5.14.1"
+    },
+    {
+      "accelerate": "1.14.0",
+      "bitsandbytes": "0.49.2",
+      "cuda": "12.8",
+      "kaggle_kernel_slug": "rtlforge-r3-2v-r3-cand",
+      "kernel_script": "kernel_r3_cand.py",
+      "model_revision": "c03e6d358207e414f1eca0bb1891e29f1db0e242",
+      "run_id": "7e861df0-d0cd-4740-84a0-57cb1a1a8b6b",
+      "run_started_utc": "2026-08-07T18:53:48Z",
+      "screen_n": 96,
+      "tokenizers": "0.22.2",
+      "torch": "2.10.0+cu128",
+      "transformers": "5.14.1"
+    }
+  ],
+  "shard_run_ids": [
+    "a240f5f1-2ddc-4c6b-881d-8770254795eb",
+    "7e861df0-d0cd-4740-84a0-57cb1a1a8b6b"
+  ],
+  "tokenizers": "0.22.2",
+  "torch": "2.10.0+cu128",
+  "transformers": "5.14.1"
+}

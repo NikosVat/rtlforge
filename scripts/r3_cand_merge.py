@@ -315,6 +315,15 @@ def segment_ids(segment: str | None) -> list[str]:
     return SP.selected_ids(SEGMENT_SELECTIONS[segment])
 
 
+def ingest_command(segment: str | None) -> str:
+    """The command that ingests THIS merge. R3-3h: it used to be the bare `--strict` whatever the
+    segment was, so a segment-2 merge advertised the command that re-ingests segment 1's 656 rows
+    and does nothing for the 192 just written. One function, so the printed line and the line
+    recorded in merge_report.json can never say different things."""
+    seg = f" --segment {segment}" if segment is not None else ""
+    return f"python scripts/r3_cand_ingest.py --strict{seg}"
+
+
 def merge(paths: CandShardPaths, *, ids=_IDS_REQUIRED, eval_ids=None) -> dict:
     """Every precondition first, THEN the writes. A refusal leaves the tree untouched.
 
@@ -422,7 +431,7 @@ def merge(paths: CandShardPaths, *, ids=_IDS_REQUIRED, eval_ids=None) -> dict:
         "parity": parity,
         "merged_run_id_rule": "derived uuid5 of the sorted shard run_ids; every row keeps "
                               "shard_run_id; the merged env carries shard_run_ids + shard_env",
-        "ingest_next": "python scripts/r3_cand_ingest.py --strict  (script byte-unchanged)",
+        "ingest_next": ingest_command(paths.segment),
         "not_evaluated_by_p1p4": True,
     }
     m["report"].write_text(json.dumps(report, indent=2, sort_keys=True) + "\n",
@@ -453,7 +462,8 @@ def main(argv=None) -> int:
           f"{len(rep['parity']['row_keys'])} row keys + k + seed band + "
           f"{rep['parity']['pip_freeze_packages']} pip packages — ALL MATCH")
     print(f"  merged  : run_id {rep['merged']['run_id']} (derived; per-row shard_run_id kept)")
-    print("  next    : python scripts/r3_cand_ingest.py --strict   # frozen, byte-unchanged")
+    print(f"  next    : {ingest_command(args.segment)}   # the SAME segment, or it ingests the "
+          "other one")
     return 0
 
 
