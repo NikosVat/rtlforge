@@ -3230,3 +3230,104 @@ docs/specs/r3_pair_yield_amendment_01.json, sft/runs/r3_pairs/pairs.jsonl,
 sft/runs/r3_pairs/verdicts.jsonl, sft/runs/r3_pairs/r3_pair_yield_result.json. pool.TEMPLATED_SEQ_CAP
 stays 0.35 and POOL_CAP stays 82. NO generation ran, NO pair was rebuilt, NO R3 number was computed.
 DECISIONS D88, D89, D90, D91, D92.
+
+## 2026-08-07 — R3-3e SHIP THE SEGMENT-2 SELECTION IN THE PAYLOAD — **STOPPED AT STEP 0.3** (and again at STEP 7)
+The unit's own pre-flight refused it. STEP 0 is titled "INVENTORY AND STOP CONDITIONS (before writing
+any code)" and 0.3 says: if any file the later steps must MODIFY is a pinned path in either byte-freeze
+registry, STOP — do not edit it, do not re-pin it, do not add a sibling that moves it. It is. NO code was
+written, NO file was created, NO registry entry was added, NO artifact was derived. Working tree clean at
+19281a7649719828cab29035694e31e2111414c1 before and after.
+
+STEP 0.1  git rev-parse HEAD -> 19281a7649719828cab29035694e31e2111414c1; git diff --quiet HEAD -> clean.
+STEP 0.2  BOTH registries printed via the symbols check_state.py imports, no drift in either:
+  sft/eval/r3_p1_protocol.FROZEN_SHAS      — 3 entries, drift none
+    docs/specs/r3_arm_artifact_spec_v1.md@4ce8163  12929a7b7c0a..
+    scripts/r3_p1p4.py@f2bbb10                     bc369748f16b..
+    tests/test_r3_p1p4.py@f2bbb10                  09633a73bbde..
+  scripts/r3_cand_protocol.FROZEN_SHAS     — 10 entries, drift none
+    docs/specs/r3_cand_contract.md@R3-2v                  3bc0cdad816e..
+    scripts/r3_cand_ingest.py@R3-2v                       986660965f7e..
+    sft/kaggle/cand_rows.py@R3-2v                         60fe405e45ed..
+    sft/kaggle/kernel_r3_cand.py@R3-2w-a                  f8bdd655a8fb..
+    sft/data/r3_cand_selected_ids.json@R3-2v              0d58020c1457..
+    docs/specs/r3_pair_yield_contract.json@R3-2w          2ffae5052157..
+    docs/specs/r3_cand_shard_amendment.json@R3-2w-a       cd431ab0c53a..
+    docs/specs/r3_grade_contract.json@R3-3a               d6a9bdb9b6d2..
+    docs/specs/r3_pair_yield_amendment_01.json@R3-3c      9b3240f6cc01..
+    docs/specs/r3_pool_growth_amendment_01.json@R3-3d     b2eba3a696be..
+  13 pins total, 0 moved. python scripts/check_state.py -> STATE OK, both registries green.
+
+STEP 0.3  THE MODIFICATION SET, RESOLVED BY READING THE CALL PATHS — not by guess.
+  UNPINNED, would have been safe: scripts/r3_cand_segments.py (new), tests/test_r3_cand_segments.py (new),
+  tests/test_r3_segment2_staging.py (new), scripts/r3_cand_launch_check.py (new), the derived segment-2
+  ids artifact (new), scripts/r3_cand_protocol.py, tests/test_r3_cand_freeze.py,
+  sft/kaggle/build_and_push.sh, sft/kaggle/payload.py, sft/kaggle/payload_manifest.json,
+  scripts/r3_cand_merge.py, scripts/r3_shard_plan.py, scripts/unit_gate.sh, .gitattributes.
+  PINNED, AND STEP 4 CANNOT BE DONE WITHOUT IT:
+    sft/kaggle/kernel_r3_cand.py  pinned f8bdd655a8fb575fc9486ca805030d686aaaa3511c24e8d713732557139338c8
+      as the key sft/kaggle/kernel_r3_cand.py@R3-2w-a in scripts/r3_cand_protocol.FROZEN_SHAS.
+      Needed by STEP 4 clause 2, "the kernel reads it". The kernel's read path is the module constant
+      SELECTED_NAME = "r3_cand_selected_ids.json" (line 150), consumed by _resolve_work (line 224) as
+      the dataset-relative join. STEP 2 requires the segment-2 ids to be a NEW FILE beside the frozen one
+      "so the kernel's read path changes by filename only" — that constant IS the read path, and changing
+      it is an edit to a pinned file.
+      AND THE ENV DODGE IS CLOSED BY THIS REPO'S OWN RULE. SELECTED_NAME has no env override, and adding
+      one would not help: a Kaggle session inherits no operator environment (R3-2q-b, restated at
+      kernel_r3_cand.py lines 53-60 and enforced for CAND and SHARD), so a segment must be BAKED by a
+      marker rewrite exactly like CAND_FLAG_LINE / SHARD_FLAG_LINE. build_and_push.sh's assert_one_marker
+      requires the marker line to ALREADY EXIST in the kernel source and exits 3 when it does not. Baking
+      a SEGMENT therefore means adding a SEGMENT_FLAG_LINE to the pinned kernel. Same edit, same pin.
+  PINNED, NEEDED ONLY UNDER ONE READING OF STEP 4 clause 3:
+    sft/kaggle/cand_rows.py  pinned 60fe405e45ed3bfc31b4f3ad484402db9bb62f1e082cba718f0ddd6a19f7192f.
+      If "the banner" means the KERNEL's MODE_BANNER, the SEGMENT token cannot be added: that string is
+      composed in kernel_r3_cand.py (line 70) and cross-asserted against the cand_rows banner builder
+      (cand_rows.py line 83) by main()'s equality assert — both files pinned, and one side alone would
+      break the assert. The reading this unit takes is that STEP 4 means the STAGING banner, because it
+      names CAND_FLAG_LINE and "MODE: CAND SHARD=i/N", which are build_and_push.sh lines 189 and 222
+      (UNPINNED). Recorded so the planning chat rules on it rather than a coding session choosing the
+      convenient reading.
+  NOT A BLOCKER, contrary to first appearance: STEP 4's four artifact names are the REPO-SIDE pull-back
+    names in the shard() method of scripts/r3_cand_merge.py (lines 77-83) — r3_cand_preds.shard{i}.jsonl,
+    cand_env.shard{i}.json, cand_banner.shard{i}.txt, cand_pip_freeze.shard{i}.txt. That module is
+    UNPINNED, so cand_artifact_name and the merge threading were buildable. The KERNEL's own
+    /kaggle/working names (r3_cand_env.json, r3_cand_banner.txt, pip_freeze.txt) are per-session and
+    never collide. THE COLLISION STEP 4 NAMES IS REAL AND IS STILL OPEN: the STATE HUMAN ACTION checklist
+    tells the operator to pull segment 2's files back under segment 1's four names, over the preserved
+    segment-1 run. Not repaired here — it is inside the blocked step.
+
+STEP 0.4  BASELINE CAPTURED BEFORE ANY EDIT (and it is still the post-unit state, since nothing changed).
+  PUSH=0 was ALREADY a stage-only mode — build_and_push.sh lines 244-248 print the SKIPPED line and exit 0
+  before the first kaggle call; no change was needed to make it one.
+  CAND=1 SHARD=0/2 PUSH=0 bash sft/kaggle/build_and_push.sh -> 20 payload files staged,
+  the CAND = True marker line, the SHARD = "0/2" marker line,
+  PINNED_MANIFEST_SHA e190c3137e4f38e2fe6122449ad836a9f55ce1c787f3155892496a15fb898187,
+  kernel nvatopoulos/rtlforge-r3-2v-r3-cand. 24 staged files hashed to
+  /tmp/payload_manifest_before.txt; the staged r3_cand_selected_ids.json ships 0d58020c1457.. — the
+  frozen 82-id artifact, unchanged. Both staging dirs are gitignored; git status --porcelain stayed empty.
+
+STEP 7 IS A SECOND, INDEPENDENT STOP. Its own text: "If this disturbs any existing test, STOP and report
+rather than adjusting that test." It does. tests/test_r3_shard_abort_paths.py line 113 calls
+shard_bounds(len(IDS), 2, 2) — i=2, N=2, i >= N — and asserts it returns a past-the-end range that slices
+to the empty list rather than raising; the test's docstring documents the unclamped behaviour
+deliberately, and the surrounding assertions are what prove() then catches. Making shard_bounds raise on
+i >= N turns that call into an exception and the test red, and STEP 6 forbids modifying that file. The
+only other callers (build_plan in scripts/r3_shard_plan.py, scripts/r3_select_pool_growth.py line 118,
+tests/test_r3_pool_growth_selection.py line 203, tests/test_r3_shard_and_merge.py line 153) all pass
+i < N and would be unaffected. This is the same gap D92 recorded and declined to repair.
+
+NOT DONE, AND WHY — every remaining step is downstream of the blocked decision.
+  STEP 1/2/3 (segment registry, the derived ids artifact, the ELEVENTH pin) were not built: the artifact's
+    FILENAME and the schema the kernel would read are decided by the read path that is blocked, and pinning
+    an artifact whose consumption contract is undecided would buy a re-pin later — the one act
+    scripts/r3_cand_protocol.py's own docstring says must never be made to turn a guard green.
+  STEP 5/8 (regression proof, preflight) have nothing to prove or check without STEP 4.
+  STEP 6 (segment-aware staging guard) needs the segment registry and the naming rule from STEP 4.
+  STEP 9 NOT applied: scripts/unit_gate.sh keeps its R3-2s hermetic invocation and its R3-3d two-file
+    collection assertion VERBATIM. Adding the two unwritten test files to it would have made the gate red.
+  The pool-growth selection artifact was re-hashed READ-ONLY as
+  94017e96980eab5b20627167bc5b014b57093970c01d98eaae98229f6e43cf1d — the value STEP 2 would have asserted.
+
+GATES: python scripts/check_state.py -> STATE OK, both freeze registries green, 13 pins, 0 moved.
+No source file was modified, so host and hermetic results are HEAD's: 732 passed host, 1502 passed /
+2 skipped / 6 deselected hermetic. NO generation ran, NO pair was rebuilt, NO R3 number was computed.
+TEMPLATED_SEQ_CAP stays 0.35, POOL_CAP stays 82, and both are READ ONLY in this unit. DECISION D93.
