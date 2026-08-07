@@ -39,23 +39,96 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts"))
 
+import r3_cand_merge as MG  # noqa: E402 — the ONE segment map; no path is re-spelled here
 from sft.pref import build_pairs as BP   # noqa: E402  the LOCKED D33 rule, imported not reimplemented
 from sft.pref import pool as poolmod     # noqa: E402
 
-VERDICTS = ROOT / "sft/runs/r3_pairs/verdicts.jsonl"
-PREDS = ROOT / "sft/data/r3_cand_preds.jsonl"
-OUT_DIR = ROOT / "sft/runs/r3_pairs"
 CONTRACT = ROOT / "docs/specs/r3_pair_yield_contract.json"
 AMENDMENT = ROOT / "docs/specs/r3_pair_yield_amendment_01.json"
+
+# The three FROZEN output names. R3-3k: segment 1 alone must keep resolving to exactly these, so
+# they are file NAMES joined onto a directory the map yields — never a re-spelled sft/runs literal.
+PAIRS_NAME = "pairs.jsonl"
+RECEIPT_NAME = "pair_build_receipt.json"
+YIELD_NAME = "r3_pair_yield_result.json"
+UNION_PREFIX = "union_"
 
 VERDICTS_SHA256 = "48fac24096a9ada48b4aa98dc2639b04b53687ce57ff5794c6b0f31804ca65d7"
 PREDS_SHA256 = "e377dad5dece76b956baa6dbba6b1a7cce78803e8951eb4f96a555e19fb7ae78"
 BUILD_PAIRS_SHA256 = "f9b535bc3ffe106f4987b9d79d9ba358a74231541b847c94758394c686bce58d"
 AMENDMENT_SHA256 = "9b3240f6cc01375688bf69de4aa6df908193385e9cc491480ca54be097ae6d45"
 
+# Per-segment input pins. Segment 1's two artifacts are pinned BY BYTES (R3-3c). Segment 2 has no
+# pin and gets none here: no registry frozen one segment earlier can carry one, and inventing one
+# now would be this unit pinning its own input. Its bytes are OBSERVED into the receipt instead —
+# the D98 precedent, where segment-2 admissibility was resolved in the DRIVER, not by amending a
+# frozen contract.
+SEGMENT_PINS: dict[str | None, dict[str, str]] = {
+    None: {"verdicts": VERDICTS_SHA256, "preds": PREDS_SHA256},
+}
+
 # The keys build_pairs reads off a candidate row. `signals` is added from the verdicts.
 PROJECTED_KEYS = ("prompt_id", "candidate_idx", "seed", "completion", "source", "family")
+
+
+# --- segment resolution (the ONE map, never a literal) ------------------------
+
+def segment_key(name):
+    """A CLI token -> the map's own key. Segment 1's key IS the sentinel `None`; `--segment None`
+    spells that sentinel with the map's own repr rather than introducing a second alias for it."""
+    return None if name == "None" else name
+
+
+def inputs_for(segment):
+    """(verdicts, preds) for a NAMED segment, both off r3_cand_merge's map: the `graded` slot R3-3j
+    added and the `merged` slot the writer already owned. An unknown segment REFUSES in
+    MG.segment_ids rather than falling back to segment 1."""
+    MG.segment_ids(segment)                                   # refuses an unknown name
+    p = MG.CandShardPaths(ROOT, segment=segment)
+    return p.graded["verdicts"], p.merged["preds"]
+
+
+def pairs_for(segments, out_root=None) -> dict:
+    """The output triple for a SET of segments — the one derivation, on the same map.
+
+      * exactly [None] (segment 1)  -> the FROZEN names, so R3-3c stays exactly reproducible.
+      * len > 1                     -> a `union_` stem suffix over the SORTED segment names, so
+                                       argument ORDER cannot change the output name.
+
+    The directory comes from the map (segment 1's grading dir is the pair dir); `out_root` moves the
+    whole tree so a determinism pass can write OUTSIDE the repo. Promotion is a copy after
+    agreement, never a write-in-place during a trial pass."""
+    segs = sorted(dict.fromkeys(segments), key=str)
+    for s in segs:
+        MG.segment_ids(s)
+    root = Path(out_root).resolve() if out_root else ROOT
+    base = MG.CandShardPaths(root).graded["verdicts"].parent
+    if segs == [None]:
+        suffix = ""
+    elif len(segs) == 1:
+        suffix = "." + str(segs[0])
+    else:
+        suffix = "." + UNION_PREFIX + "_".join(sorted(str(s) for s in segs))
+    out = {"pairs": base / f"{Path(PAIRS_NAME).stem}{suffix}.jsonl",
+           "receipt": base / f"{Path(RECEIPT_NAME).stem}{suffix}.json",
+           "yield": base / f"{Path(YIELD_NAME).stem}{suffix}.json"}
+    refuse_frozen_collision(segs, out)
+    return out
+
+
+def refuse_frozen_collision(segs, out) -> None:
+    """The hard assert. Anything but segment 1 alone that lands on pairs.jsonl or
+    r3_pair_yield_result.json is refused BEFORE a byte is written: those two are the preserved
+    record of a REJECTED gate application (D91) and are never edited."""
+    if list(segs) == [None]:
+        return
+    if out["pairs"].name == PAIRS_NAME or out["yield"].name == YIELD_NAME:
+        raise SystemExit(
+            f"PAIR OUTPUT REFUSED — segments {segs} resolved to the FROZEN segment-1 names "
+            f"{out['pairs'].name} / {out['yield'].name}. Those two artifacts are the preserved "
+            "record of a REJECTED gate application (D91) and are never edited. No file was written.")
 
 
 def sha_bin(path) -> str:
@@ -74,14 +147,20 @@ def _read_jsonl(path) -> list[dict]:
 
 # --- pins --------------------------------------------------------------------
 
-def assert_pins(verdicts: Path, preds: Path, *, verdicts_sha: str, preds_sha: str) -> dict:
-    """Every pin, before anything is read. A mismatch is a different measurement, not an update."""
+def assert_pins(items: list[dict]) -> dict:
+    """Every pin, before anything is read. A mismatch is a different measurement, not an update.
+
+    `items` is one entry per input segment: {segment, verdicts, preds, verdicts_sha, preds_sha}.
+    A sha of None means OBSERVED-NOT-PINNED — the segment has no pin anywhere and this unit does not
+    mint one; the bytes it actually read still land in the receipt."""
     checked = {
-        str(verdicts): (sha_bin(verdicts), verdicts_sha),
-        str(preds): (sha_bin(preds), preds_sha),
         "sft/pref/build_pairs.py": (sha_text(ROOT / "sft/pref/build_pairs.py"), BUILD_PAIRS_SHA256),
         "docs/specs/r3_pair_yield_amendment_01.json": (sha_text(AMENDMENT), AMENDMENT_SHA256),
     }
+    for it in items:
+        for kind in ("verdicts", "preds"):
+            if it[f"{kind}_sha"] is not None:
+                checked[str(it[kind])] = (sha_bin(it[kind]), it[f"{kind}_sha"])
     bad = [f"{name}: {got[:12]}.. != pinned {want[:12]}.."
            for name, (got, want) in checked.items() if got != want]
     if bad:
@@ -227,7 +306,8 @@ def _write(path: Path, blob: bytes) -> bool:
 
 # --- the gate ----------------------------------------------------------------
 
-def apply_gate(amendment: dict, pair_count: int, problem_count: int, report_only: dict) -> dict:
+def apply_gate(amendment: dict, pair_count: int, problem_count: int, report_only: dict,
+               artifact: str = PAIRS_NAME, segments=(None,)) -> dict:
     """The TWO pre-registered criteria and nothing else. DEGENERATE_MAX and
     DIVERSITY_MIN_MEDIAN_DISTINCT are STRUCK (amendment ruling 2) and carry no verdict."""
     contract = json.loads(CONTRACT.read_text(encoding="utf-8"))
@@ -244,7 +324,9 @@ def apply_gate(amendment: dict, pair_count: int, problem_count: int, report_only
         "contract": {"path": "docs/specs/r3_pair_yield_contract.json", "sha256": sha_bin(CONTRACT)},
         "amendment": {"path": "docs/specs/r3_pair_yield_amendment_01.json",
                       "amendment_id": amendment["amendment_id"], "sha256": sha_bin(AMENDMENT)},
-        "artifact": {"path": "sft/runs/r3_pairs/pairs.jsonl"},
+        # segment 1 alone keeps R3-3c's exact one-key block, so its REJECT stays byte-reproducible.
+        "artifact": ({"path": artifact} if list(segments) == [None] else
+                     {"path": artifact, "segments": [str(s) for s in segments]}),
         "gating_criteria": per_criterion,
         "admitted": all(c["pass"] for c in per_criterion.values()),
         "admit_iff": amendment["gate_semantics"]["admit_iff"],
@@ -258,12 +340,55 @@ def apply_gate(amendment: dict, pair_count: int, problem_count: int, report_only
 
 # --- driver ------------------------------------------------------------------
 
-def run(verdicts=VERDICTS, preds=PREDS, out_dir=OUT_DIR, *,
-        verdicts_sha: str = VERDICTS_SHA256, preds_sha: str = PREDS_SHA256) -> dict:
-    verdicts, preds, out_dir = Path(verdicts), Path(preds), Path(out_dir)
-    amendment = assert_pins(verdicts, preds, verdicts_sha=verdicts_sha, preds_sha=preds_sha)
+def _resolve_inputs(verdicts, preds, out_dir, verdicts_sha, preds_sha, segments, out_root):
+    """Either an EXPLICIT input triple (the fixture tests hand-build one) or a SEGMENT SET resolved
+    through the map. Never a mix: an explicit path plus a segment name is two answers to one
+    question."""
+    if verdicts is not None or preds is not None or out_dir is not None:
+        if segments is not None or out_root is not None:
+            raise SystemExit("explicit --verdicts/--preds/--out-dir and --segment/--out-root are "
+                             "two ways to name the same input; pass one or the other")
+        d = Path(out_dir)
+        return ([{"segment": None, "verdicts": Path(verdicts), "preds": Path(preds),
+                  "verdicts_sha": verdicts_sha, "preds_sha": preds_sha}],
+                {"pairs": d / PAIRS_NAME, "receipt": d / RECEIPT_NAME, "yield": d / YIELD_NAME},
+                [None])
+    # CANONICAL ORDER, once, here. `pairs_for` already sorts for the NAME, but the segment list also
+    # reaches the receipt and the gate's artifact block, and the read order reaches the projected
+    # file — so sorting only the name would leave two passes that differ by argument order agreeing
+    # on pairs.jsonl and disagreeing on the yield result. Observed, then fixed.
+    segs = sorted(dict.fromkeys(segments if segments is not None else [None]), key=str)
+    items = []
+    for s in segs:
+        v, p = inputs_for(s)
+        pin = SEGMENT_PINS.get(s, {})
+        items.append({"segment": s, "verdicts": v, "preds": p,
+                      "verdicts_sha": pin.get("verdicts"), "preds_sha": pin.get("preds")})
+    return items, pairs_for(segs, out_root), segs
 
-    cands = project(_read_jsonl(verdicts), _read_jsonl(preds))
+
+def run(verdicts=None, preds=None, out_dir=None, *,
+        verdicts_sha: str = VERDICTS_SHA256, preds_sha: str = PREDS_SHA256,
+        segments=None, out_root=None) -> dict:
+    items, out, segs = _resolve_inputs(verdicts, preds, out_dir, verdicts_sha, preds_sha,
+                                       segments, out_root)
+    amendment = assert_pins(items)
+
+    # UNION = concatenation, checked. The segments are disjoint by construction (D90) and the
+    # projection is 1:1 within each, so the only way a union can be wrong is an id colliding across
+    # segments — which would make one problem's candidates span two pools. That is a finding.
+    cands: list[dict] = []
+    seen_keys: dict[tuple, str] = {}
+    for it in items:
+        for c in project(_read_jsonl(it["verdicts"]), _read_jsonl(it["preds"])):
+            key = (c["prompt_id"], c["candidate_idx"])
+            if key in seen_keys:
+                raise SystemExit(
+                    f"segment {it['segment']!r} repeats candidate {key}, already contributed by "
+                    f"segment {seen_keys[key]!r} — the segments are not disjoint and their union "
+                    "is not a pool. No pair was written.")
+            seen_keys[key] = it["segment"]
+            cands.append(c)
 
     with tempfile.TemporaryDirectory() as td:
         cpath = Path(td) / "r3_cand_projected.jsonl"
@@ -296,7 +421,8 @@ def run(verdicts=VERDICTS, preds=PREDS, out_dir=OUT_DIR, *,
                  "INPUT to preference training, NOT an R3 number and NOT compared to any referent",
         "amendment": {"path": "docs/specs/r3_pair_yield_amendment_01.json",
                       "amendment_id": amendment["amendment_id"], "sha256": sha_bin(AMENDMENT)},
-        "inputs": {verdicts.name: sha_bin(verdicts), preds.name: sha_bin(preds)},
+        "inputs": {it["verdicts"].name: sha_bin(it["verdicts"]) for it in items}
+                  | {it["preds"].name: sha_bin(it["preds"]) for it in items},
         "rule_module": {"path": "sft/pref/build_pairs.py",
                         "sha256": sha_text(ROOT / "sft/pref/build_pairs.py"),
                         "consumed": "UNMODIFIED"},
@@ -313,13 +439,26 @@ def run(verdicts=VERDICTS, preds=PREDS, out_dir=OUT_DIR, *,
         "report_only": report_only,
         "pairs_sha256": hashlib.sha256(blob).hexdigest(),
     }
-    result = apply_gate(amendment, len(rows), len(per_problem), report_only)
+    if segs != [None]:                  # segment 1 keeps R3-3c's exact receipt key set
+        receipt["segments"] = [str(s) for s in segs]
+        receipt["inputs_pinned"] = {str(it["segment"]): it["verdicts_sha"] is not None
+                                    for it in items}
+    # The recorded artifact path is REPO-relative and derived off the map, so it is the same string
+    # whether the pass wrote into the repo or into a temp --out-root. Otherwise the determinism
+    # control would byte-differ purely because it ran somewhere else.
+    art_rel = (MG.CandShardPaths(ROOT).graded["verdicts"].parent.relative_to(ROOT).as_posix()
+               + "/" + out["pairs"].name)
+    result = apply_gate(amendment, len(rows), len(per_problem), report_only,
+                        artifact=art_rel, segments=segs)
 
-    out_dir.mkdir(parents=True, exist_ok=True)
-    changed = [_write(out_dir / "pairs.jsonl", blob),
-               _write(out_dir / "pair_build_receipt.json", _render_json(receipt)),
-               _write(out_dir / "r3_pair_yield_result.json", _render_json(result))]
+    for p in out.values():
+        p.parent.mkdir(parents=True, exist_ok=True)
+    changed = [_write(out["pairs"], blob),
+               _write(out["receipt"], _render_json(receipt)),
+               _write(out["yield"], _render_json(result))]
 
+    print(f"segments={[str(s) for s in segs]} -> {out['pairs']}")
+    print(f"                 -> {out['yield']}")
     print(f"pairs={len(rows)} problems={len(per_problem)} pre_cap={pre_cap} "
           f"post_cap={pre_cap - cap_dropped} "
           f"seq_cap_dropped={report['templated_seq_cap']['dropped']} "
@@ -334,11 +473,17 @@ def run(verdicts=VERDICTS, preds=PREDS, out_dir=OUT_DIR, *,
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Build R3-3 preference pairs under the D33 ruling")
-    ap.add_argument("--verdicts", default=str(VERDICTS))
-    ap.add_argument("--preds", default=str(PREDS))
-    ap.add_argument("--out-dir", default=str(OUT_DIR))
+    ap.add_argument("--segment", action="append", dest="segments", default=None,
+                    help="REPEATABLE. Each value resolves its verdicts, its preds and the output "
+                         "names through r3_cand_merge's map, exactly as the merge, the ingest and "
+                         "the grader resolve it. `None` names segment 1 (the map's own key). "
+                         "Omit entirely for segment 1 alone.")
+    ap.add_argument("--out-root", default=None,
+                    help="write the whole resolved tree under this root instead of the repo, so a "
+                         "determinism pass never writes in place")
     args = ap.parse_args(argv)
-    run(args.verdicts, args.preds, args.out_dir)
+    segs = None if args.segments is None else [segment_key(s) for s in args.segments]
+    run(segments=segs, out_root=args.out_root)
     return 0
 
 

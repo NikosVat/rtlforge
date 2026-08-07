@@ -3843,3 +3843,135 @@ GATES: python scripts/check_state.py -> STATE OK (both registries green, ELEVEN 
   byte-identical, third run NO-OP; unset control -> 48fac24096a9.. .
   wc -l sft/runs/r3_pool_growth/verdicts.pool_growth_01.jsonl -> 192.
   DECISIONS D98.
+
+## 2026-08-08 — R3-3k REBUILD THE PAIRS OVER THE UNION, THEN APPLY THE YIELD GATE ONCE
+
+Offline, hermetic, no GPU, pure Python over artifacts already on disk. FIRST pair set over 106
+problems and the SECOND-EVER application of the pre-registered yield gate. Nothing trained;
+base@4bit untouched; D33 not re-opened; sft/eval/r3_verdict.py still UNRUN.
+
+### STEP 0 — baseline before any edit (write-free)
+- ONE paths map: `scripts/r3_cand_merge.CandShardPaths(root, n_shards=2, segment=None)`, slots
+  `shard(i)`, `merged` (5 paths), `graded` (verdicts + receipt, added R3-3j). Resolution helper for a
+  segment NAME: `r3_cand_merge.segment_ids(segment)` over `SEGMENT_SELECTIONS`, which refuses an
+  unknown name. **The map's spelling for segment 1 is the sentinel `None`** (SEGMENT_SELECTIONS'
+  own key; its refusal message spells it `(None = segment 1)`). That spelling is reused verbatim —
+  the CLI token `--segment None`, mapped by `segment_key()`, and no new alias was invented.
+- scripts/r3_build_pairs.py path constants BEFORE the edit: line 46 VERDICTS = ROOT /
+  "sft/runs/r3_pairs/verdicts.jsonl", 47 PREDS = ROOT / "sft/data/r3_cand_preds.jsonl",
+  48 OUT_DIR = ROOT / "sft/runs/r3_pairs", 49 CONTRACT, 50 AMENDMENT; `grep -n "sft/runs"` gave
+  lines 46, 48 and 247 (the gate's hardcoded artifact string).
+- unit_gate.sh docker invocation, REUSED VERBATIM below: MSYS_NO_PATHCONV=1 docker run --rm
+  --network=none -v "${WD}":/w -w /w rtlforge-verifier:r0 sh -c ... .
+- 0.4 SEVEN protected artifacts, pre-edit sha256 into a temp file OUTSIDE the repo — all seven
+  prefixes MATCH: 48fac24096a9.. / 575ad17f0e39.. / ce9056b75f08.. / a3bc4a918021.. /
+  94017e96980e.. / 0c30c780543a.. / 8892aa76ba4f.. .
+- 0.5 `grep -rniE "chosen=PASS|rejected=FAIL|chosen_is_pass|rejected_is_fail" sft/ scripts/`
+  -> ZERO hits. D33 is not amended.
+- 0.6 registries ELEVEN (candidate) + THREE (P1-P4); mirror PINNED_AT_R3_3H asserts
+  `len(C.FROZEN_SHAS) == 11` and `C.FROZEN_SHAS == PINNED_AT_R3_3H`.
+
+### STEP 1 — build_pairs made union-aware through the ONE map
+- `--segment` is REPEATABLE (action="append"); each value resolves through CandShardPaths exactly
+  as the merge, the ingest and the grader resolve it. Unknown name REFUSES via MG.segment_ids.
+- `inputs_for(segment)` -> (graded["verdicts"], merged["preds"]). Lines 46/47/48 DELETED;
+  `grep -n "sft/runs" scripts/r3_build_pairs.py` now returns ONE hit, line 52, a COMMENT.
+- `pairs_for(segments, out_root=None)` — the one new derivation, on the same map. Resolved:
+    [None]                 -> pairs.jsonl | r3_pair_yield_result.json            (FROZEN)
+    [None, pool_growth_01] -> **sft/runs/r3_pairs/pairs.union_None_pool_growth_01.jsonl**
+                              **sft/runs/r3_pairs/r3_pair_yield_result.union_None_pool_growth_01.json**
+    [pool_growth_01, None] -> IDENTICAL (the tag is the SORTED names)
+  Neither union name equals a frozen name; `refuse_frozen_collision()` is a hard assert that refuses
+  the write if they ever do.
+- `--out-root` added (default = the repo location the map yields).
+- NOT TOUCHED: SHARD_BOUNDS (SEVENTH recording, SEVENTH non-repair), TEMPLATED_SEQ_CAP, the
+  <=4/prompt cap, the ladder, scripts/unit_gate.sh (SIXTH unit verbatim), sft/eval/r3_verdict.py.
+
+### STEP 2 — inertness control FIRST (D98 pattern), before any promotion
+    docker run --rm --network=none -v "${WD}":/w -v "${OUT}":/out -w /w rtlforge-verifier:r0 \
+        python scripts/r3_build_pairs.py --segment None --out-root /out
+-> pairs=84 problems=30 pre_cap=285 post_cap=231 seq_cap_dropped=147 admitted=False
+- pairs.jsonl **575ad17f0e39..** BYTE-IDENTICAL; r3_pair_yield_result.json **ce9056b75f08..**
+  BYTE-IDENTICAL, "admitted": false, 84 < 100. STRONGER THAN REQUIRED: pair_build_receipt.json
+  also reproduced byte-identically at **ea64e125939a..**, matching the repo copy.
+- Repo bytes untouched by the control (it wrote only under the temp out-root).
+
+### STEP 3 — two passes, promote, prove NO-OP
+- 3.1 FIRST attempt exposed a REAL ORDER-DEPENDENCE and it was FIXED, not worked around:
+  pairs.jsonl agreed (6fb32f3720e6..) but the receipt and the YIELD RESULT byte-DIFFERED between
+  `--segment None --segment pool_growth_01` (dc4a6d928e6f..) and the reverse order
+  (04e15997c897..), because the segment list order leaked into the recorded metadata. The segment
+  set is now canonicalised ONCE at resolution (sorted(dict.fromkeys(...), key=str)), so read
+  order, receipt and gate block are all order-independent.
+- 3.1 RE-RUN, two DIFFERENT temp --out-roots outside the repo, opposite argument orders, R0 image,
+  --network=none. **BOTH PASSES BYTE-IDENTICAL on all three artifacts:**
+    pairs.union_None_pool_growth_01.jsonl               **6fb32f3720e60274758f24b352f0000c5e1b2820f2e344c18fe5311e5e13294c**
+    r3_pair_yield_result.union_None_pool_growth_01.json **dc4a6d928e6f363d4e3308fb112a55eacaf69dc9794e31c3c0fd6f34a60647f7**
+    pair_build_receipt.union_None_pool_growth_01.json   **4faa502819d90abdaa90a2898c21812cb3eb5708a446a21f1bcfc2a1e2e7975c**
+  The STEP 2 control was RE-RUN after the fix and still gives 575ad17f0e39.. / ce9056b75f08.. /
+  ea64e125939a.. — the fix is inert on segment 1.
+- 3.2 promoted pass A under the resolved union names, all three destinations NEW, under a
+  never-overwrite precondition (refuse if a destination exists with different bytes).
+- 3.3 re-run over the promoted artifact -> **NO-OP (byte-identical)**, zero bytes changed.
+
+### STEP 4 — THE GATE, APPLIED ONCE
+    YIELD_MIN_PAIRS    observed 183, threshold 100 -> **pass**
+    YIELD_MIN_PROBLEMS observed  67, threshold  20 -> **pass**
+  **"admitted": true.** DEGENERATE_MAX and DIVERSITY_MIN_MEDIAN_DISTINCT appear ONLY in
+  `struck_from_gating`, never in `gating_criteria` and nowhere in apply_gate's logic (asserted).
+  STOPPED HERE: no training, no second gate application, no parameter change.
+
+### STEP 5 — measured checks
+- 5.1 LADDER
+    segment 1 (frozen record): 285 -> 231 -> **84** | dropped cap 54, seq_cap 147 | 30 problems |
+                               original 55 / templated_seq 29 = **34.52%**
+    UNION     (this unit)    : 355 -> 295 -> **183** | dropped cap 60, seq_cap 112 | 67 problems |
+                               original 119 / templated_seq 64 = **34.97%**
+    seq cap block: limit 0.35, pre_cap_templated_seq 176, max_allowed 64, post_cap 64, dropped 112.
+- 5.2 NESTING CHECK — **D91 IS CONTRADICTED, FLAGGED, NOT REPAIRED.** By pair identity
+  (problem_id, chosen_id, rejected_id): |old 84| = 84, |new| = 183, **|old INTERSECT new| = 84**,
+  **|old MINUS new| = 0** -> the new set IS a strict superset of the 84. MECHANISM MEASURED, not
+  guessed: `_apply_seq_cap` (sft/pref/build_pairs.py:154) keeps all originals and truncates a
+  deterministically sorted seq list to a PREFIX, max_seq = floor(cap/(1-cap)*n_orig). Segment 2 is
+  `original` ONLY, contributing 64 original and **0** templated_seq pairs, so n_orig 55 -> 119 and
+  max_seq 29 -> 64, and the old 29 kept-seq pairs are the EXACT PREFIX of the new 64 (asserted
+  True); every segment-1 original pair of the 84 also survives (asserted True). A lengthening
+  prefix cannot drop a member. RULING BELONGS TO THE PLANNING CHAT — see D99.
+- 5.3 PROVENANCE — graded union 82 + 24 = 106 problems, intersection 0; all 67 contributing
+  problems are inside the 106 (True). Per segment: **119 final pairs from segment 1's 82 problems
+  (over 44 problems)** and **64 from segment 2's 24 problems (over 23 problems)**; 119 + 64 = 183.
+  Receipt n_candidates 848 over 106 problems. By source: segment 2 contributed {original: 64},
+  segment 1 {original: 55, templated_seq: 64}.
+- 5.4 the SEVEN protected shas re-asserted post-write -> **ALL SEVEN BYTE-IDENTICAL** to the
+  STEP 0.4 baseline (diff against the out-of-repo file, exit 0).
+
+### STEP 6 — eol pin and the D97 count-tie (done BEFORE any receipt hashed bytes)
+- The R3-3c globs `sft/runs/r3_pairs/*.jsonl` and `sft/runs/r3_pairs/*.json` ALREADY cover the
+  resolved union paths. `git check-attr text eol` -> text: set + eol: lf on all three new files;
+  `git ls-files --eol sft/runs/r3_pairs/` -> **all `i/lf w/lf attr/text eol=lf`, zero `i/crlf`**.
+  **.gitattributes CHANGED NOTHING** (`git diff --quiet HEAD` clean) and tests/test_eol_pins.py
+  asserts the coverage from the filesystem.
+- D97 COUNT-TIE SAFE: `ingest_receipt*.json` still exactly {r3_cand, r3_pool_growth} and
+  `grade_receipt*.json` unchanged; pair_build_receipt.union_None_pool_growth_01.json matches
+  NEITHER pattern (verified by fnmatch, both False).
+
+### STEP 7 — tests
+tests/test_r3_build_pairs_union.py, **17 tests, pure Python, no bash subprocess (D62)**: (a) repeat
+`--segment` + order-invariant name + duplicate collapse; (b) no multi-segment resolution reaches the
+frozen names + the guard refuses a forced collision naming D91; (c) unknown segment refuses,
+`segment_key` maps only the map's own spelling ("none" is NOT the sentinel); (d) [None] -> the two
+frozen names, inputs come from the map slots, --out-root moves the tree; (e) zero non-comment
+`sft/runs` literals and VERDICTS/PREDS/OUT_DIR gone from the module; (f) TEMPLATED_SEQ_CAP == 0.35,
+gate constants 100/20 in BOTH contract and amendment, struck keys absent from apply_gate's logic
+and from `gating_criteria`; plus the committed union artifact and the untouched frozen 84.
+
+### Definition of Done
+- `uv run --frozen pytest -q` (host) -> **787 passed, 779 skipped** (was 770/779; +17 = exactly the
+  new file, **skips UNMOVED**).
+- STEP 2 control reproduced **575ad17f0e39..** and **ce9056b75f08..** byte-identically. YES.
+- The two STEP 3 passes agree byte-for-byte; the third run printed **NO-OP**. YES.
+- The seven STEP 0.4 shas re-assert byte-identical; registries still **ELEVEN + THREE**, ZERO
+  re-pins (CAND FREEZE OK — 11 artifacts; protocol files + mirror byte-unchanged).
+- `bash scripts/unit_gate.sh` -> **1557 passed, 3 skipped, 6 deselected** (was 1540; +17), first
+  run, no flake. **unit_gate.sh LEFT VERBATIM** (sixth unit), as were r3_verdict.py,
+  build_pairs.py, pool.py and .gitattributes (all `git diff --quiet HEAD` clean).
