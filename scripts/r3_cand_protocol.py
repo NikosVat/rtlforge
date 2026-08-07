@@ -58,6 +58,11 @@ FROZEN_PATHS = {
     # byte-identical to its R3-2w freeze. Nothing else is re-pinned.
     "docs/specs/r3_pair_yield_amendment_01.json@R3-3c":
         ROOT / "docs/specs/r3_pair_yield_amendment_01.json",
+    # R3-3d: the POOL-GROWTH ruling, pinned BEFORE a single segment-2 problem was chosen. Another
+    # sibling — it governs the composition of the NEXT candidate segment and touches neither the
+    # pairing rule nor the yield gate it exists to clear. NOTHING above is re-pinned.
+    "docs/specs/r3_pool_growth_amendment_01.json@R3-3d":
+        ROOT / "docs/specs/r3_pool_growth_amendment_01.json",
 }
 
 FROZEN_SHAS = {
@@ -81,6 +86,8 @@ FROZEN_SHAS = {
         "d6a9bdb9b6d27a234e8cf7fe9206e9a32d40c57eaaaec0b14502502d08b43ea1",
     "docs/specs/r3_pair_yield_amendment_01.json@R3-3c":
         "9b3240f6cc01375688bf69de4aa6df908193385e9cc491480ca54be097ae6d45",
+    "docs/specs/r3_pool_growth_amendment_01.json@R3-3d":
+        "b2eba3a696bebc6ccfb1c69d2152398fb4933d14fe3d264a5bf8ebf07e1f85dd",
 }
 
 

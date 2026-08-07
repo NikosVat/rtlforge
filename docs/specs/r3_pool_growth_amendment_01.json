@@ -1,0 +1,46 @@
+{
+  "id": "r3_pool_growth_amendment_01",
+  "supersedes": null,
+  "amends": null,
+  "status": "PRE-REGISTERED_BLIND",
+  "governs": "the composition and size of the SECOND candidate-generation segment only",
+  "does_not_touch": [
+    "D33 pairing rule", "pool.TEMPLATED_SEQ_CAP=0.35", "POOL_CAP=82",
+    "YIELD_MIN_PAIRS=100", "YIELD_MIN_PROBLEMS=20", "k=8", "SAMPLING_SEED band",
+    "docs/specs/r3_pair_yield_amendment_01.json", "sft/pref/build_pairs.py",
+    "base@4bit referent 46/155, 6/12, 8/30"
+  ],
+  "D88_target": {
+    "rule": "the second segment is sized to a TARGET of 160 FINAL pairs, not to the gate's 100",
+    "reason": "100 is a pre-registered admission floor, not a training-adequacy number; sizing to the floor buys an admitted but underpowered preference set and risks a second failed session",
+    "ceiling_arithmetic": "once the 0.35 seq cap binds, final = original_pairs / 0.65; 160 final requires 104 original pairs against the 55 now held",
+    "seq_supply_check": "176 seq pairs already survive the <=4/prompt cap; a 181-pair ceiling admits 63, so NO new templated_seq problems are required and none are selected"
+  },
+  "D89_source_rule": {
+    "select": "original ONLY",
+    "reason": "extra templated_seq problems cannot raise the ceiling (D87); only original pairs move final_pairs",
+    "N_NEW_ORIGINAL_PROBLEMS": 24,
+    "sizing_formula": "ceil((104 - 55) / (OBSERVED_YIELD / MARGIN))",
+    "OBSERVED_YIELD": 2.619,
+    "OBSERVED_YIELD_provenance": "55 original pairs from 21 original problems in segment 1; ONE run, n=21, wide uncertainty, NOT a guarantee",
+    "MARGIN": 1.25,
+    "clearance_check": "at 2.6 pairs/problem 24 new originals give 181 final; at 1.0 they give 121; at 0.5 they give 103; the gate clears across that whole band"
+  },
+  "D90_segment_is_disjoint": {
+    "rule": "POOL_CAP=82 is NOT mutated and its pin is NOT re-pinned; the new problems form a SEPARATE, DISJOINT segment pool_growth_01 carrying its own literal problem-id list",
+    "consequence": "the pair build later consumes the UNION of segment-1 and segment-2 verdicts; segment-1's 656 rows and their verdicts.jsonl stay byte-frozen and are NOT regenerated"
+  },
+  "D91_pairs_are_not_nested": {
+    "rule": "the rebuilt pairs.jsonl will NOT contain the current 84 pairs as a subset, because the seq cap re-selects globally; the current 84-pair artifact and its REJECT verdict are kept as the record of a rejected gate application (D87) and are never edited"
+  },
+  "D92_order_of_operations": {
+    "rule": "R3-2x steps F and G are exercised BEFORE any segment-2 staging; a missing guard stops the session rather than being repaired in flight"
+  },
+  "hard_fail_conditions": [
+    "fewer than 24 unpooled problems carry source=original",
+    "any selected problem already appears in the 82-problem segment 1",
+    "any selected problem appears in LEG_A_SPLITS",
+    "the selection is not reproducible byte-for-byte across two runs"
+  ],
+  "on_fail": "STOP and return to the planning chat; do not relax the source rule, the target, or TEMPLATED_SEQ_CAP"
+}

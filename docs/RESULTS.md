@@ -3140,3 +3140,93 @@ DoD: items 1-7 met, including item 5 (re-run leaves pairs.jsonl byte-identical) 
   (r3_pair_yield_result.json exists and its `admitted` is computed from the two gating criteria
   only). This is a REJECT, not a failure of the unit: the artifact is kept, nothing further was
   built, no training was run, r3_verdict.py stays UNRUN. DECISIONS D85, D86, D87.
+
+## 2026-08-07 — R3-3d POOL-GROWTH PRE-FLIGHT: THE DEFERRED ABORT PATHS, THE BLIND RULING, THE 24
+Test debt first, then the pre-registration, then the selection. NO generation, NO pair rebuild, NO
+training. The yield gate's REJECT is untouched and so is every byte it rests on.
+
+PART A — R3-2x STEPS F AND G, EXERCISED (they had NO test run behind them for three units).
+  A1 DISCOVERY, not guesswork. The three greps (scripts/ sft/ --include=*.py) resolved:
+    shard/stage/abort/partition -> scripts/r3_cand_merge.py:44, scripts/r3_shard_plan.py:2,19,
+      sft/kaggle/kernel_r3.py:335 (_shard_pool), :364 (_abort_remediation), :390 (SystemExit)
+    cand/stage/abort           -> sft/kaggle/kernel_r3_cand.py:19,141 (_budget_or_abort),
+      sft/kaggle/kernel_r3.py:449, scripts/r3_shard_plan.py:4
+    merge/shard/parity/truncat -> scripts/r3_cand_merge.py (merged_run_id, merge, _check_*),
+      sft/pref/merge_candidates.py:15,58,93, scripts/r3_cand_attest.py:6,156
+  Every path docs/STATE.md's R3-2x/R3-2w-a lines name EXISTS; nothing was invented. The resolved
+  modules and functions are written into the new file's module docstring.
+  A2/A3 tests/test_r3_shard_abort_paths.py — 23 tests, 23 passed, ZERO skips by construction.
+    STEP F: _parse_shard rejects 2/2, 3/2, -1/2, 0/0, 1/0, banana, 0/, /2, 0/2/3 (9 cases) and
+      still ACCEPTS "" and 0/2 (the negative control); an out-of-range index becomes an EMPTY shard
+      that SP.prove refuses ("shard 2 is empty"); overlapping shards refused at plan level
+      ([disjoint]) and at artifact level ([shard_id_set], names "shard 1"); a CAND stage carrying a
+      problem outside its segment refused naming BOTH the unplanned and the absent id; a problem in
+      no segment at all refused; a straddled problem (counts still 24/24) refused.
+    STEP G: mid-row truncation refused [read] naming r3_cand_preds.shard1.jsonl; clean-row-boundary
+      truncation short of the declared count refused [shard_row_count] naming "shard 0" and printing
+      the n_problems x k=8 arithmetic; truncation to zero rows refused [artifacts]; a conforming
+      pair still merges (positive control); and merge-then-delete-then-truncate proves the refusal
+      precedes every write (D77).
+    EVERY refusal is asserted to leave the staging tree BYTE-FOR-BYTE unchanged and no merged file.
+  FINDING, NOT A REPAIR: NO guard was missing. One arithmetic gap is recorded instead —
+  r3_shard_plan.shard_bounds is UNCLAMPED (i >= N yields a past-the-end range that slices to
+  nothing, not an error). prove() catches the resulting empty shard, so the guard exists; the
+  arithmetic itself does not. Carried in STATE Open risks, NOT changed.
+
+PART B — THE RULING, PINNED BEFORE ANY PROBLEM WAS CHOSEN.
+  docs/specs/r3_pool_growth_amendment_01.json written verbatim from the planning chat, LF, 3067
+  bytes, status PRE-REGISTERED_BLIND. text sha256 b2eba3a696bebc6ccfb1c69d2152398fb4933d14fe3d264
+  a5bf8ebf07e1f85dd, registered as the TENTH entry of the candidate byte-freeze registry
+  (scripts/r3_cand_protocol.py, key docs/specs/r3_pool_growth_amendment_01.json@R3-3d).
+  RE-PINNED: NOTHING. The nine prior entries are now carried as LITERALS in
+  tests/test_r3_cand_freeze.NINE_AT_R3_3C and asserted key-by-key and sha-by-sha, including the
+  pair-yield contract's R3-2w pin 2ffae5052157.. — so a "sibling" addition that quietly moved an
+  existing pin fails in the tests rather than in a later paper draft. The registry set difference is
+  asserted to be exactly {the tenth key}.
+  python scripts/r3_cand_protocol.py --check -> CAND FREEZE OK, 10 artifacts.
+  .gitattributes gained eol=lf pins for the amendment and sft/runs/r3_pool_growth/*.json, the same
+  reason the R3-2y/R3-3a/R3-3c artifacts got theirs: selection.json records shas of both.
+
+PART C — THE SELECTION (deterministic, from the pinned formula only).
+  scripts/r3_select_pool_growth.py. NO path literal of its own: the corpus comes from
+  r3_cand_overlap.POOL and segment 1 from r3_shard_plan.SELECTED, both recorded with their sha256
+  in the artifact, and a test asserts neither filename appears in the script's code.
+  UNPOOLED COMPOSITION, REPORTED: 268 of 350 — original 59, templated_seq 209. The hard fail
+  "fewer than 24 unpooled problems carry source=original" therefore does NOT fire (59 >= 24), and
+  it is proven to fire on a 23-original corpus.
+  SELECTED 24, source=original ONLY, by sort-ascending-take-first-24 (order-independent; asserted
+  against a shuffled corpus):
+    accum8 adder8u addsub8 alu4 arb4_fixed clkdiv2 clr_lsb8 clz8 ctz8 dec3to8 demux1to4 demux1to8
+    encnt6 eq6 eqconst8 fedge_det gt4u gte8 inc8 inrange8 inv8 lsb_isolate8 lutrom8 maj3
+  N=24 is READ from the amendment, not baked: moving it to 7 in the ruling moves the selection to 7.
+  C2 CONTAMINATION — the EXISTING audit, called not re-implemented. scripts/r3_cand_overlap.audit()
+  and .eval_ids() run UNMODIFIED: 0 of the 24 appear in the 197 LEG_A ids, corpus-wide
+  intersection_n 0, and the audit's own canonical report is hashed into selection.json
+  (report_sha256, re-derived in a test). Proven to fire when a real LEG_A id is injected.
+  C3 PARTITION (D76) via scripts/r3_shard_plan.shard_bounds: [0:12] and [12:24], 12/12, 96+96
+  completions, expected rows 24 x k=8 = 192. Asserted a DISJOINT COVER of exactly the 24 ids, in
+  order, and the cover property re-checked for n_shards in {1,2,3,4,5,6,8,12,24}.
+  C5 IDEMPOTENCE: two consecutive runs -> sft/runs/r3_pool_growth/selection.json sha256
+  94017e96980eab5b20627167bc5b014b57093970c01d98eaae98229f6e43cf1d BOTH TIMES.
+  C4 tests/test_r3_pool_growth_selection.py — 18 tests, all passed, no skips.
+
+PART D — HUMAN ACTION rewritten as the 4-step segment-2 checklist (2 shards, the attestation string,
+192 expected rows, the four artifacts per shard). It is marked STAGED and BLOCKED: the sampled
+kernel reads the FROZEN 82-id segment-1 selection, and nothing ships the segment-2 ids in the
+payload yet. That wiring is a code unit this one was told not to do; it is STATE's NEXT ACTION.
+
+UNIT GATE — scripts/unit_gate.sh keeps its R3-2s hermetic full-suite invocation verbatim and adds
+one assertion ahead of it: each of the two new files is run ALONE inside the image and must report
+`passed` with NO `skipped`, NO `deselected`, no `no tests ran` and no `error`, else exit 5. Counts
+are deliberately NOT hardcoded — the claim is "fully collected", not "still 41".
+
+GATES: uv run --frozen pytest -q -> 732 passed, 778 skipped, 0 failed (was 689 passed at R3-3c).
+tests/test_r3_shard_abort_paths.py + tests/test_r3_pool_growth_selection.py -> 41 passed.
+python scripts/r3_select_pool_growth.py twice -> identical sha 94017e96980e.. .
+bash scripts/unit_gate.sh -> 1502 passed, 2 skipped, 6 deselected in 252s; the pre-flight reported
+`23 passed` and `18 passed` for the two new files first, i.e. fully collected in the image. python scripts/check_state.py -> STATE OK, both freeze registries green.
+BYTE-UNCHANGED, ASSERTED BY `git diff --quiet HEAD`: sft/pref/build_pairs.py, scripts/r3_build_pairs.py,
+docs/specs/r3_pair_yield_amendment_01.json, sft/runs/r3_pairs/pairs.jsonl,
+sft/runs/r3_pairs/verdicts.jsonl, sft/runs/r3_pairs/r3_pair_yield_result.json. pool.TEMPLATED_SEQ_CAP
+stays 0.35 and POOL_CAP stays 82. NO generation ran, NO pair was rebuilt, NO R3 number was computed.
+DECISIONS D88, D89, D90, D91, D92.

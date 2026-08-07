@@ -43,3 +43,7 @@ sft/runs/r3_pairs/*.jsonl text eol=lf
 sft/runs/r3_pairs/*.json text eol=lf
 docs/specs/r3_pair_yield_contract.json text eol=lf
 docs/specs/r3_pair_yield_amendment_01.json text eol=lf
+# R3-3d: the pool-growth ruling. selection.json records its sha256, so it needs the same eol
+# pin its nine sibling pre-registrations have.
+docs/specs/r3_pool_growth_amendment_01.json text eol=lf
+sft/runs/r3_pool_growth/*.json text eol=lf

@@ -1,0 +1,150 @@
+{
+  "amendment": {
+    "file": "docs/specs/r3_pool_growth_amendment_01.json",
+    "registry": "scripts/r3_cand_protocol.FROZEN_SHAS, 10th entry",
+    "status": "PRE-REGISTERED_BLIND",
+    "text_sha256": "b2eba3a696bebc6ccfb1c69d2152398fb4933d14fe3d264a5bf8ebf07e1f85dd"
+  },
+  "disjointness": {
+    "contamination_audit": {
+      "intersection_n": 0,
+      "report_sha256": "19227cb8bc41776645f265a0c57d93d5660e7ff6dc98696719acf5357a893f8b",
+      "script": "scripts/r3_cand_overlap.py (called UNMODIFIED, not re-implemented)"
+    },
+    "vs_leg_a_splits": {
+      "eval_ids_n": 197,
+      "n_intersection": 0
+    },
+    "vs_segment_1": {
+      "n_intersection": 0,
+      "segment_1_n": 82
+    }
+  },
+  "does_not_touch": [
+    "D33 pairing rule",
+    "pool.TEMPLATED_SEQ_CAP=0.35",
+    "POOL_CAP=82",
+    "YIELD_MIN_PAIRS=100",
+    "YIELD_MIN_PROBLEMS=20",
+    "k=8",
+    "SAMPLING_SEED band",
+    "docs/specs/r3_pair_yield_amendment_01.json",
+    "sft/pref/build_pairs.py",
+    "base@4bit referent 46/155, 6/12, 8/30"
+  ],
+  "inputs": {
+    "corpus": {
+      "n_problems": 350,
+      "path": "sft/data/r3_prompt_pool.jsonl",
+      "resolved_from": "scripts/r3_cand_overlap.POOL",
+      "sha256": "0f6f7de84e3134b715f71735a79fa6202788ec3e3421df720177158bcd06163d"
+    },
+    "eval_ids": {
+      "n": 197,
+      "resolved_from": "scripts/r3_cand_overlap.eval_ids",
+      "source": "sft/data/r3_baseline_preds.jsonl rows where leg==A_4bit_nf4"
+    },
+    "segment_1": {
+      "n_problems": 82,
+      "path": "sft/data/r3_cand_selected_ids.json",
+      "resolved_from": "scripts/r3_shard_plan.SELECTED",
+      "sha256": "0d58020c145734e0035a3e2fefb9aa2f99f94d5b9f54520199dc46875dc2e9a7"
+    }
+  },
+  "not_evaluated_by_p1p4": true,
+  "partition": {
+    "expected_rows": 192,
+    "k": 8,
+    "n_shards": 2,
+    "rule": "D76 \u2014 contiguous ranges over the selection order via scripts/r3_shard_plan.shard_bounds; boundaries fall on PROBLEM boundaries",
+    "shards": [
+      {
+        "id": 0,
+        "index_range": [
+          0,
+          12
+        ],
+        "n_completions": 96,
+        "n_problems": 12,
+        "prompt_ids": [
+          "accum8",
+          "adder8u",
+          "addsub8",
+          "alu4",
+          "arb4_fixed",
+          "clkdiv2",
+          "clr_lsb8",
+          "clz8",
+          "ctz8",
+          "dec3to8",
+          "demux1to4",
+          "demux1to8"
+        ]
+      },
+      {
+        "id": 1,
+        "index_range": [
+          12,
+          24
+        ],
+        "n_completions": 96,
+        "n_problems": 12,
+        "prompt_ids": [
+          "encnt6",
+          "eq6",
+          "eqconst8",
+          "fedge_det",
+          "gt4u",
+          "gte8",
+          "inc8",
+          "inrange8",
+          "inv8",
+          "lsb_isolate8",
+          "lutrom8",
+          "maj3"
+        ]
+      }
+    ]
+  },
+  "segment": "pool_growth_01",
+  "selection": {
+    "ids": [
+      "accum8",
+      "adder8u",
+      "addsub8",
+      "alu4",
+      "arb4_fixed",
+      "clkdiv2",
+      "clr_lsb8",
+      "clz8",
+      "ctz8",
+      "dec3to8",
+      "demux1to4",
+      "demux1to8",
+      "encnt6",
+      "eq6",
+      "eqconst8",
+      "fedge_det",
+      "gt4u",
+      "gte8",
+      "inc8",
+      "inrange8",
+      "inv8",
+      "lsb_isolate8",
+      "lutrom8",
+      "maj3"
+    ],
+    "n": 24,
+    "rule": "sort the unpooled source=original task_ids ascending, take the first N \u2014 order-independent, so a re-serialized corpus selects the same problems",
+    "source_rule": "original ONLY"
+  },
+  "unit": "R3-3d",
+  "unpooled": {
+    "composition": {
+      "original": 59,
+      "templated_seq": 209
+    },
+    "n": 268,
+    "rule": "every corpus problem NOT in segment 1"
+  }
+}
