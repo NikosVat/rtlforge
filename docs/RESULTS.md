@@ -3655,3 +3655,15 @@ ONE OBSERVATION, NOT A DEFECT: segment 2's selection artifact carries selection_
 RECONCILED, NOT REWRITTEN (D96): D93 and the R3-3e block above both put `_resolve_work` at kernel
   line 224; `ast` puts it at 219 and STATE carries 219. Both files are APPEND-ONLY and stay exactly
   as written; D96 is the pointer that supersedes the stale reading. 219 is authoritative.
+
+CORRECTION, SAME UNIT, APPENDED NOT REWRITTEN: the suite counts quoted above (762 passed / 778
+  skipped host, 1532 passed / 2 skipped gate) were measured BEFORE docs/STATE.md's HUMAN ACTION
+  section was rewritten to the no-op form. tests/test_state_human_action.py:114 SKIPS when STATE
+  carries `HUMAN ACTION: none` ("no push guide to check"), so closing this unit moves exactly one
+  test from passed to skipped. The CLOSING numbers, and the ones report_back.py records, are:
+      host  761 passed, 779 skipped   (uv run --frozen pytest -q)
+      gate  1531 passed, 3 skipped, 6 deselected
+  Collection is IDENTICAL either way — 1540 host tests before and after — and the skip is the
+  guard correctly reporting that there is no operator guide to validate. The 778 -> 779 skip count
+  in this unit is therefore EXPECTED and attributable, not the silent-skip drift the gate exists to
+  catch. FLAGS: none.
