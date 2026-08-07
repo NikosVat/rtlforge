@@ -24,7 +24,10 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import json  # noqa: E402
+
 import r3_cand_merge as MG  # noqa: E402
+import r3_shard_plan as SP  # noqa: E402
 
 SEGMENT = "pool_growth_01"
 PUSH_SH = ROOT / "sft/kaggle/build_and_push.sh"
@@ -120,6 +123,64 @@ def test_segment_1_paths_are_guarded_too(tmp_path):
         MG.merge(paths, ids=["a"], eval_ids=[])
     assert "destination_exists" in str(e.value)
     assert victim.read_text(encoding="utf-8") == "656 ROWS\n"
+
+
+# --- R3-3g: the id set is NAMED, never inherited -------------------------------------------------
+# The papercut this closes: merge() defaulted `ids` to segment 1's 82, so `--segment pool_growth_01`
+# namespaced the PATHS while the shape checks still described the other segment's pool. It hard-
+# failed on shard shape rather than producing a wrong pool — but the two GPU sessions it sits behind
+# are unrecoverable, and a caller must not be able to reach that failure by omission.
+
+# main()'s return shape, so the CLI can be driven without a merge running.
+FAKE_REPORT = {
+    "merged": {"n_rows": 0, "n_problems": 0, "k": 8, "run_id": "merge:fake"},
+    "shards": [],
+    "parity": {"env_keys": [], "row_keys": [], "pip_freeze_packages": 0},
+}
+
+
+def test_merge_refuses_when_no_id_set_is_named(tmp_path):
+    with pytest.raises(MG.CandMergeError) as e:
+        MG.merge(MG.CandShardPaths(tmp_path, 2, SEGMENT))
+    msg = str(e.value)
+    assert "ids_unspecified" in msg
+    # BOTH segments are named, so the message tells the operator what to pass, not just what broke.
+    assert "sft/data/r3_cand_selected_ids.json" in msg
+    assert "sft/data/r3_pool_growth_01_selected_ids.json" in msg
+    assert SEGMENT in msg
+
+
+def test_each_segment_resolves_to_its_own_pinned_id_list():
+    seg1, seg2 = MG.segment_ids(None), MG.segment_ids(SEGMENT)
+    assert len(seg1) == 82, "segment 1 must still resolve to the 82"
+    assert len(seg2) == 24, "pool_growth_01 must resolve to the 24"
+    assert not set(seg1) & set(seg2), "the segments are disjoint (D90)"
+    assert seg1 == SP.selected_ids(), "segment 1 is the same list the shard plan reads"
+    pinned = json.loads(MG.SEGMENT_SELECTIONS[SEGMENT].read_text(encoding="utf-8"))
+    assert seg2 == pinned["ids"], "the 24 must come back in the PINNED partition order"
+
+
+def test_an_unknown_segment_is_refused_not_defaulted():
+    with pytest.raises(MG.CandMergeError) as e:
+        MG.segment_ids("pool_growth_02")
+    assert "not a known candidate segment" in str(e.value)
+
+
+def test_the_cli_names_the_same_segment_for_paths_and_ids(monkeypatch):
+    """--segment must reach BOTH surfaces. One word, one segment, or the guarantee is half a
+    guarantee."""
+    seen = {}
+
+    def spy(paths, *, ids, eval_ids=None):
+        seen.update(paths_segment=paths.segment, ids=ids)
+        return FAKE_REPORT
+
+    monkeypatch.setattr(MG, "merge", spy)
+    MG.main(["--segment", SEGMENT])
+    assert seen == {"paths_segment": SEGMENT, "ids": SEGMENT}
+    seen.clear()
+    MG.main([])
+    assert seen == {"paths_segment": None, "ids": None}, "the segment-1 call site still names it"
 
 
 # --- the staging flag (read, never run — see the module docstring) ------------------------------

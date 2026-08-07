@@ -69,6 +69,15 @@ def _refuse(what: str, msg: str):
 
 SEGMENT_DIR = "sft/runs/r3_pool_growth"
 
+# R3-3g — WHICH ids artifact each candidate segment is shape-checked against. `segment` is the SAME
+# vocabulary CandShardPaths uses (None = segment 1), so one word names the paths AND the id list and
+# they cannot be given different segments by accident.
+SEGMENT_SELECTIONS: dict[str | None, Path] = {
+    None: SP.SELECTED,                                                         # segment 1 — the 82
+    "pool_growth_01": ROOT / "sft/data/r3_pool_growth_01_selected_ids.json",   # segment 2 — the 24
+}
+_IDS_REQUIRED = object()   # not None: None is a MEANINGFUL segment key above
+
 
 @dataclass(frozen=True)
 class CandShardPaths:
@@ -297,9 +306,33 @@ def _check_merged(rows: list[dict], ids: list[str], eval_ids) -> None:
 
 # --- driver ------------------------------------------------------------------------------------
 
-def merge(paths: CandShardPaths, *, ids=None, eval_ids=None) -> dict:
-    """Every precondition first, THEN the writes. A refusal leaves the tree untouched."""
-    ids = SP.selected_ids() if ids is None else list(ids)
+def segment_ids(segment: str | None) -> list[str]:
+    """The pinned id list for a NAMED segment, in its pinned order. Refuses an unknown name rather
+    than falling back to anything."""
+    if segment not in SEGMENT_SELECTIONS:
+        _refuse("segment", f"{segment!r} is not a known candidate segment — expected one of "
+                           f"{sorted(s or '(None = segment 1)' for s in SEGMENT_SELECTIONS)}")
+    return SP.selected_ids(SEGMENT_SELECTIONS[segment])
+
+
+def merge(paths: CandShardPaths, *, ids=_IDS_REQUIRED, eval_ids=None) -> dict:
+    """Every precondition first, THEN the writes. A refusal leaves the tree untouched.
+
+    `ids` is REQUIRED (R3-3g) and is either a segment key from SEGMENT_SELECTIONS or an explicit
+    id sequence. It used to default to segment 1's 82: `--segment pool_growth_01` namespaced the
+    PATHS but not the id list, so a segment-2 merge was shape-checked against the wrong pool. That
+    hard-failed on shard shape rather than producing a wrong pool, but a caller must not be able to
+    reach it by omission."""
+    if ids is _IDS_REQUIRED:
+        _refuse("ids_unspecified",
+                "merge() was called without an id set. There are TWO candidate segments and this "
+                "call names neither: segment 1 (ids=None -> the 82 in "
+                f"{SEGMENT_SELECTIONS[None].relative_to(ROOT).as_posix()}) and segment 2 "
+                "(ids='pool_growth_01' -> the 24 in "
+                f"{SEGMENT_SELECTIONS['pool_growth_01'].relative_to(ROOT).as_posix()}). Pass the "
+                "segment or an explicit id list; defaulting to either one silently is how a "
+                "segment-2 merge gets checked against segment 1's pool.")
+    ids = segment_ids(ids) if (ids is None or isinstance(ids, str)) else list(ids)
     ev = OV.eval_ids() if eval_ids is None else list(eval_ids)
     plan = SP.build_plan(ids, paths.n_shards)
 
@@ -408,7 +441,9 @@ def main(argv=None) -> int:
                          " omit for segment 1's original names")
     args = ap.parse_args(argv)
 
-    rep = merge(CandShardPaths(Path(args.root), args.shards, args.segment))
+    # EXPLICIT (R3-3g): the segment that names the paths also names the ids. Passing it here rather
+    # than letting merge() default is the whole point — one word, one segment, both surfaces.
+    rep = merge(CandShardPaths(Path(args.root), args.shards, args.segment), ids=args.segment)
     print(f"CAND MERGE OK — {rep['merged']['n_rows']} rows over "
           f"{rep['merged']['n_problems']} problems x k={rep['merged']['k']}")
     for s in rep["shards"]:

@@ -58,11 +58,15 @@ def _sha256_ids(ids) -> str:
     return hashlib.sha256("\n".join(ids).encode("utf-8")).hexdigest()
 
 
-def selected_ids() -> list[str]:
-    """The pinned selection, IN ITS PINNED ORDER. Never sorted, never re-shuffled."""
-    sel = json.loads(SELECTED.read_text(encoding="utf-8"))
+def selected_ids(path: Path = SELECTED) -> list[str]:
+    """The pinned selection, IN ITS PINNED ORDER. Never sorted, never re-shuffled.
+
+    `path` defaults to segment 1's artifact and exists so a SECOND segment's ids artifact — same
+    four-key schema by construction (scripts/r3_pool_growth_ids.py) — is read by THIS reader with
+    THIS self-count check, rather than by a second copy of it."""
+    sel = json.loads(path.read_text(encoding="utf-8"))
     if len(sel["ids"]) != sel["n_selected"]:
-        _fail("selection", f"{SELECTED.name}: n_selected={sel['n_selected']} but "
+        _fail("selection", f"{path.name}: n_selected={sel['n_selected']} but "
                            f"{len(sel['ids'])} ids listed — the selection miscounts itself")
     return list(sel["ids"])
 

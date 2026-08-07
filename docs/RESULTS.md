@@ -3467,3 +3467,118 @@ R3-3f ADDENDUM (same unit, follow-up commit) — the STATE AUTHORING GUARDS FIRE
   back to exactly 60 non-empty lines. FINAL: python scripts/check_state.py -> STATE OK;
   uv run --frozen pytest -q -> 743 passed, 778 skipped; bash scripts/unit_gate.sh -> 1513 passed,
   2 skipped, 6 deselected. The STEP 0-5 numbers above are unchanged — nothing but docs/STATE.md moved.
+
+## 2026-08-07 — R3-3g OFFLINE STAGING REHEARSAL + merge() SAFETY — **NO GPU, NO GENERATION, NOTHING FROZEN MOVED**
+
+WHY THIS UNIT EXISTS: the next event is two Kaggle sessions whose artifacts are unrecoverable if
+mis-staged (D78/D79). Everything a GPU session would do offline was done offline first.
+
+STEP 0  PRE-FLIGHT — all green, nothing written
+  git status --porcelain -> clean; git rev-parse HEAD -> 4aac766d6a74db2b695c9cfb01d70e7368a0eaf9
+  python scripts/check_state.py -> STATE OK
+  BOTH registries printed via the symbols check_state.py imports: r3_p1_protocol.FROZEN_SHAS 3 pins,
+  r3_cand_protocol.FROZEN_SHAS 11 pins = 14 total, drift NONE on either.
+  sha256(sft/kaggle/kernel_r3_cand.py)                 = 45b63c521f390f7b..  CONFIRMED
+  sha256(sft/data/r3_pool_growth_01_selected_ids.json) = f79bfff76d904bbf..  CONFIRMED
+  BYTE-UNCHANGED, asserted at open AND re-asserted at close:
+    sft/runs/r3_pairs/pairs.jsonl                575ad17f0e39255b..
+    sft/runs/r3_pairs/verdicts.jsonl             48fac24096a9ada4..
+    sft/runs/r3_pairs/r3_pair_yield_result.json  ce9056b75f0891d0..
+    sft/runs/r3_pool_growth/selection.json       94017e96980eab5b..
+    sft/data/r3_cand_preds.jsonl (the frozen 656-row pool)  e377dad5dece76b9..
+
+STEP 1  A STALE LINE NUMBER, CORRECTED — NOT A DRIFT EVENT
+  ast over the CURRENT sft/kaggle/kernel_r3_cand.py: _resolve_work lineno=219, end_lineno=235;
+  SELECTED_NAME lineno=150; MODE_BANNER lineno=70. R3-3f's own RESULTS already recorded 219 after the
+  edit, and the R3-3f diff was exactly line 150, so nothing shifted. The 224 survives in TWO
+  APPEND-ONLY places — docs/DECISIONS.md D93 and the R3-3e RESULTS block — and both are left
+  UNTOUCHED by rule. docs/STATE.md carried NO line number at all; it now carries the ast-derived 219,
+  labelled a stale reading rather than a move. No DECISIONS entry: nothing was decided.
+
+STEP 2  merge() NO LONGER DEFAULTS TO SEGMENT 1'S 82
+  scripts/r3_cand_merge.py: `ids` is now REQUIRED via a sentinel (_IDS_REQUIRED, NOT None — None is a
+  MEANINGFUL segment key, the same vocabulary CandShardPaths already uses). A missing `ids` raises
+  CandMergeError naming BOTH segments and BOTH artifacts:
+    "merge() was called without an id set. There are TWO candidate segments and this call names
+     neither: segment 1 (ids=None -> the 82 in sft/data/r3_cand_selected_ids.json) and segment 2
+     (ids='pool_growth_01' -> the 24 in sft/data/r3_pool_growth_01_selected_ids.json)..."
+  New SEGMENT_SELECTIONS maps segment -> ids artifact, and segment_ids() resolves it through the ONE
+  existing reader: scripts/r3_shard_plan.selected_ids gained an optional `path` (default unchanged),
+  so the second segment gets the same self-count check rather than a second copy of it. An unknown
+  segment REFUSES; it does not fall back. main() now passes ids=args.segment, so `--segment` names
+  the PATHS and the ID LIST with one word.
+  MEASURED: merge() with no ids -> refuses, message carries both artifact paths.
+            segment_ids(None) -> 82.   segment_ids("pool_growth_01") -> 24, in the pinned order.
+            segment_ids("pool_growth_02") -> refuses, "not a known candidate segment".
+  4 NEW TESTS in tests/test_r3_segment_namespacing.py, including a CLI spy asserting that
+  `--segment pool_growth_01` reaches paths AND ids, and that the bare CLI still names segment 1.
+  All 11 pre-existing MG.merge() call sites already passed ids= explicitly and were unaffected.
+
+STEP 3  STAGING REHEARSAL — PUSH=0, payload into temp dirs, assertions on the STAGED BYTES
+  CAND=1 SEGMENT=pool_growth_01 SHARD=0/2 PUSH=0 bash sft/kaggle/build_and_push.sh --out <tmp>  rc=0
+  CAND=1 SEGMENT=pool_growth_01 SHARD=1/2 PUSH=0 bash sft/kaggle/build_and_push.sh --out <tmp>  rc=0
+  BANNERS, VERBATIM (shard 0; shard 1 identical but for the shard number):
+    [stage] SMOKE = False   # SMOKE_FLAG_LINE
+    [stage] CAND = True   # CAND_FLAG_LINE
+    [stage] SHARD = "0/2"   # SHARD_FLAG_LINE
+    [stage] SELECTED_NAME = "r3_pool_growth_01_selected_ids.json"  # SEGMENT_FLAG_LINE
+    [stage] PINNED_MANIFEST_SHA = "a3a60ff8392bfd6606cdcd601e1e0aa2308a55dfa5c38f427d58ccb7bed41aa2"   # PINNED_MANIFEST_SHA_LINE
+    [push] MODE: CAND SHARD=0/2 -> SAMPLED candidate generation (k=8 over the sha-pinned selection). ...
+    [push] SEGMENT=pool_growth_01 SELECTED_NAME=r3_pool_growth_01_selected_ids.json -> 12 problems this session (of 24 in the segment), 12 x k=8 = 96 sampled candidates.
+  ASSERTED ON THE STAGED FILE, both shards: SELECTED_NAME (read with ast) ==
+  "r3_pool_growth_01_selected_ids.json"; the ASSEMBLED payload contains that file and its sha256 is
+  f79bfff76d904bbf.. (the pinned bytes, not a copy that drifted); SEGMENT_FLAG_LINE occurs EXACTLY
+  once; CAND_FLAG_LINE present as `CAND = True   # CAND_FLAG_LINE` — asserted, not assumed, because
+  that is the line R3-3f's first STATE rewrite silently dropped; SHARD baked to "i/2"; and the
+  MODE_BANNER assignment's SOURCE TEXT is byte-identical to the pinned repo kernel's on both sides.
+
+STEP 4  RESOLUTION PROOF ON THE STAGED KERNEL (imported in-process with importlib, from the temp dir)
+  Composition is main()'s exactly: _resolve_work(payload) -> the whole selection, then
+  _shard_work(work, _parse_shard(SHARD)) -> this session's slice.
+  shard 0: baked SHARD='0/2' sfx='.shard0'  _resolve_work -> 24, slice -> 12, 12 x k=8 = 96
+    accum8 adder8u addsub8 alu4 arb4_fixed clkdiv2 clr_lsb8 clz8 ctz8 dec3to8 demux1to4 demux1to8
+  shard 1: baked SHARD='1/2' sfx='.shard1'  _resolve_work -> 24, slice -> 12, 12 x k=8 = 96
+    encnt6 eq6 eqconst8 fedge_det gt4u gte8 inc8 inrange8 inv8 lsb_isolate8 lutrom8 maj3
+  The two sets are DISJOINT; their concatenation equals sft/data/r3_pool_growth_01_selected_ids.json
+  ids EXACTLY, in the pinned partition order; every id resolves to source=`original`; 96 + 96 = 192
+  expected rows. Both staged kernels resolved the SAME 24.
+
+STEP 5  SEGMENT-1 CONTROL — the marker rewrite is inert IN PRACTICE, not only by diff
+  env -u SEGMENT CAND=1 SHARD=0/2 PUSH=0 bash sft/kaggle/build_and_push.sh --out <tmp>   rc=0
+    [push] SEGMENT=(none, segment 1) SELECTED_NAME=r3_cand_selected_ids.json -> 41 problems this session (of 82 in the segment), 41 x k=8 = 328 sampled candidates.
+  Staged line 150 reads `SELECTED_NAME = "r3_cand_selected_ids.json"  # SEGMENT_FLAG_LINE` — segment
+  1's ORIGINAL literal. Imported: _resolve_work -> 82, shard 0/2 -> 41 problems, sfx '.shard0', and 0
+  overlap with the 24. MODE_BANNER unmoved here too.
+
+STEP 6  PULL-BACK DESTINATIONS — 13 paths, all proven
+  8 per-shard + 5 merged (preds, env, banner, pip_freeze, report), under sft/runs/r3_pool_growth/:
+  every one ABSENT today, and every one distinct from all 13 segment-1 paths, per-shard AND merged.
+  The never-overwrite guard was FIRED in a tmp fixture: a pre-created merged preds ->
+  CandMergeError [destination_exists], the pre-existing bytes survive VERBATIM, and merge_report.json
+  was never created.
+
+STEP 7  THE OPERATOR CHECKLIST, REISSUED FROM MEASURED OUTPUT
+  docs/STATE.md '## HUMAN ACTION' now quotes the STEP 3 banner strings verbatim and the STEP 4 counts
+  (12/12, 96/96, 192), adds the RUN-side `[shard] ... pool[0:12] of 24` / `[select] 12 problems x k=8`
+  lines, keeps SEGMENT=pool_growth_01 on both push commands, and states in bold that a session must
+  not be closed before all four of its artifacts are pulled back.
+
+DEFINITION OF DONE
+  python scripts/check_state.py                -> STATE OK
+  uv run --frozen pytest -q                    -> 747 passed, 778 skipped (743 + the 4 new tests;
+                                                  skip count UNCHANGED, no new skips)
+  bash scripts/unit_gate.sh (LEFT VERBATIM)    -> [gate] test_r3_shard_abort_paths.py 23 passed,
+                                                  [gate] test_r3_pool_growth_selection.py 18 passed,
+                                                  then 1517 passed, 2 skipped, 6 deselected
+  14 pins, 0 moved; the five frozen artifacts byte-unchanged; SHARD_BOUNDS NOT clamped;
+  tests/test_r3_shard_abort_paths.py NOT touched; scripts/unit_gate.sh NOT edited; nothing pushed;
+  no model loaded.
+
+ONE TRANSIENT, RECORDED NOT REPAIRED: the FIRST whole-suite container run failed a single test,
+  tests/test_push_guard.py::test_readback_mismatch_fails_even_though_the_cli_returned_zero, with
+  build_and_push.sh's assert_one_marker reporting 0 marker lines on the staged copy (1 failed, 1516
+  passed). That file run ALONE in the same image -> 20 passed; a repeat whole-suite run -> 1517
+  passed; the gate itself -> 1517 passed. No plugin randomises order (pytest 8.3.4, no xdist, no
+  randomly), so the ordering was identical across all three. Recorded as a FLAKE on the SHARED,
+  bind-mounted sft/kaggle/.push stage dir, which every staging test rm -rf's and recreates. Nothing
+  was changed to make it green. If it recurs, suspect that shared path, not the marker logic.
