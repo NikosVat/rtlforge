@@ -3667,3 +3667,90 @@ CORRECTION, SAME UNIT, APPENDED NOT REWRITTEN: the suite counts quoted above (76
   guard correctly reporting that there is no operator guide to validate. The 778 -> 779 skip count
   in this unit is therefore EXPECTED and attributable, not the silent-skip drift the gate exists to
   catch. FLAGS: none.
+
+## 2026-08-08 — R3-3i  EOL PIN FOR SEGMENT 2 — **INERT BY PROOF ON BOTH SIDES OF THE WRITE; NOTHING GRADED**
+
+Scope: close the CRLF hazard on sft/runs/r3_pool_growth/'s non-JSON artifacts BEFORE any receipt
+pins shas over them. The 192 were NOT graded, no pair was rebuilt, the yield gate, the kernel and
+the ingest were not touched, and scripts/unit_gate.sh was LEFT VERBATIM (fourth unit unchanged).
+
+STEP 0 — PRE-FLIGHT, HARD-FAIL
+  cmd: python scripts/check_state.py                  -> STATE OK
+  cmd: git status --porcelain                         -> EMPTY
+  cmd: git rev-parse HEAD                             -> c16c131a1e825b9b731cb02a43612e204c2bef97
+  cmd: sha256sum <38 artifacts> > /tmp/pre_r3_3i.sha256
+       38 lines: all of sft/runs/r3_pairs/, sft/runs/r3_cand/, sft/runs/r3_pool_growth/ and the
+       three segment-1 preds under sft/data/. Spot-checked against STATE:
+         sft/runs/r3_cand/ingest_receipt.json   0c30c780543af6af0d37f8cfd3b97453c99aeb9ce2d3cb6c5e49bc002692da03
+         sft/runs/r3_pairs/pairs.jsonl          575ad17f0e39255b6035f936e83992a924fade261b260097300b77b83a3879d9
+         sft/runs/r3_pairs/verdicts.jsonl       48fac24096a9ada48b4aa98dc2639b04b53687ce57ff5794c6b0f31804ca65d7
+  cmd: grep -rni "gitattributes" scripts/ sft/ tests/ docs/specs/
+       -> THREE hits, ALL PROSE: scripts/r3_build_pairs.py:13, docs/specs/r3_grade_contract.json:49
+       and :117. `.gitattributes` is NOT an entry in r3_cand_protocol.FROZEN_SHAS (11 entries), NOT
+       in r3_p1_protocol.FROZEN_SHAS (3), and NOT in tests/test_r3_cand_freeze.py's literal mirror
+       PINNED_AT_R3_3H. NO ruled re-pin was owed; the unit proceeded.
+
+STEP 1 — ENUMERATE: git ls-files -- sft/runs/r3_pool_growth/  -> 15 tracked files.
+  .json  = 6  (cand_env x3, ingest_receipt, merge_report, selection) — ALREADY pinned by R3-3d.
+  NON-.json = **EXACTLY 9**, suffix set **EXACTLY {.jsonl, .txt}**, no surprise suffix:
+    r3_cand_preds.pool_growth_01{,.shard0,.shard1}.jsonl
+    cand_banner.pool_growth_01{,.shard0,.shard1}.txt
+    cand_pip_freeze.pool_growth_01{,.shard0,.shard1}.txt
+
+STEP 2 — INERTNESS ON **INDEX** BYTES, BEFORE THE WRITE
+  cmd: git ls-files --eol -- sft/runs/r3_pool_growth/
+  -> all 9 report `i/lf  w/lf  attr/` (attr EMPTY, i.e. no pin in force yet). ZERO i/crlf, ZERO
+     i/mixed, so `eol=lf` cannot renormalize and cannot move a recorded sha. Had one read i/crlf
+     the unit would have STOPPED: renormalizing is a content change and was out of scope.
+
+STEP 3 — WRITE: .gitattributes, 6 lines appended after the R3-3d block — a 4-line comment naming
+  R3-3i and the hazard (mirroring the R3-2y comment convention) plus the two globs:
+    sft/runs/r3_pool_growth/*.jsonl text eol=lf
+    sft/runs/r3_pool_growth/*.txt text eol=lf
+
+STEP 4 — INERTNESS ON **OUTPUT** BYTES, AFTER THE WRITE
+  4a cmd: git add --renormalize -A && git diff --cached --name-only
+     -> `.gitattributes` and NOTHING ELSE. **ZERO artifacts in the staged diff.** (tests/test_eol_pins.py
+        was still untracked at that point — `--renormalize` restricts `-A` to tracked files — and was
+        staged explicitly afterwards, so the final staged set is the two files and only those two.)
+  4b cmd: git check-attr -a -- <each of the 9>
+     -> `text: set` AND `eol: lf` for ALL 9. 18/18 lines, no exception.
+  4c cmd: sha256sum -c /tmp/pre_r3_3i.sha256
+     -> **38 OK, 0 FAILED.** Segment 1's receipt still 0c30c780543a.., verdicts 48fac24096a9..,
+        pairs 575ad17f0e39.. . The pin changed attributes; it changed no byte.
+
+STEP 5 — DURABLE TEST: tests/test_eol_pins.py, 3 tests, PURE PYTHON (fnmatch + pathlib only; no
+  git, no subprocess, no new marker, no host_only site — deselected stayed 6).
+    test_every_artifact_has_an_eol_pin  — walks each SEGMENT_DIR and asserts every file fnmatches
+      some pattern carrying eol=lf; failure names the unpinned file.
+    test_segment_dirs_is_complete       — the dirs under sft/runs/ holding an ingest_receipt*.json
+      are exactly {sft/runs/r3_cand, sft/runs/r3_pool_growth} and there is one swept SEGMENT_DIR per
+      ingested segment, so segment 3 cannot land without extending the pin list.
+    test_new_globs_present              — the two STEP 3 lines are present verbatim.
+
+STEP 6 — VERIFY
+  cmd: uv run --frozen pytest -q     -> **764 passed, 779 skipped** in 66.41s
+       = 761 + 3 passed (T=3), skips UNMOVED at 779, collection 1543 = 1540 + 3. Nothing else moved.
+  cmd: bash scripts/unit_gate.sh     -> **1534 passed, 3 skipped, 6 deselected** in 252.70s
+       = 1531 + 3 passed, deselected UNCHANGED at 6, first run, no flake.
+  cmd: python scripts/check_state.py -> STATE OK
+
+WHAT MOVED, AND WHAT DID NOT
+  MOVED: .gitattributes (+6 lines, comment + 2 globs) and the new tests/test_eol_pins.py. That is
+  the entire diff.
+  NOT MOVED: **not one artifact byte** (38/38 sha OK); pairs.jsonl, verdicts.jsonl,
+  r3_pair_yield_result.json, selection.json, both receipts and all 8 segment-2 shard files
+  untouched; the 84-pair REJECT still stands; the 192 NOT graded; no pair rebuilt; both freeze
+  registries untouched (11 + 3 entries, zero re-pins this unit); scripts/unit_gate.sh VERBATIM for
+  the FOURTH unit running; SHARD_BOUNDS still unclamped (FIFTH recording, FIFTH non-repair).
+
+ONE DEPARTURE FROM THE UNIT SPEC, RECORDED NOT SMOOTHED OVER (see D97): STEP 5 specified that the
+  set of dirs holding an `ingest_receipt*.json` MUST EQUAL SEGMENT_DIRS. It cannot — segment 1's
+  receipt is at sft/runs/r3_cand/ingest_receipt.json, its GENERATION dir, while SEGMENT_DIRS names
+  sft/runs/r3_pairs (its GRADING dir). Written literally the test fails on a correct repo. The two
+  sets are therefore named separately and tied by COUNT, which keeps the stated tripwire ("segment 3
+  cannot be added without extending the pin list") exactly. Adding sft/runs/r3_cand to SEGMENT_DIRS
+  was rejected: it holds four deliberately unpinned planning artifacts (accelerator_attestation,
+  budget, locate, shard_plan) that the sweep would have demanded pins for — out of this unit's scope.
+
+FLAGS: none.

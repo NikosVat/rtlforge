@@ -47,3 +47,9 @@ docs/specs/r3_pair_yield_amendment_01.json text eol=lf
 # pin its nine sibling pre-registrations have.
 docs/specs/r3_pool_growth_amendment_01.json text eol=lf
 sft/runs/r3_pool_growth/*.json text eol=lf
+# R3-3i: only *.json was pinned above, so segment 2's 9 non-JSON artifacts (3 preds .jsonl + 3
+# banner .txt + 3 pip_freeze .txt) still had eol UNSPECIFIED — the same R3-2y hazard, one segment
+# later: a fresh clone under core.autocrlf=true checks them out CRLF and every sha the merge report
+# and the ingest receipt pin over them goes red. Pinned BEFORE any receipt hashes them.
+sft/runs/r3_pool_growth/*.jsonl text eol=lf
+sft/runs/r3_pool_growth/*.txt text eol=lf
