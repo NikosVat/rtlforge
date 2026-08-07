@@ -133,6 +133,23 @@ class CandShardPaths:
             "report": d / f"merge_report.{self.segment}.json",
         }
 
+    @property
+    def graded(self) -> dict[str, Path]:
+        """R3-3j — the GRADING slot, in this map for the same reason `merged` is: segment 1's
+        verdicts.jsonl is the frozen 656-row artifact pairs.jsonl and every recorded sha describe,
+        and a grading driver that spells its own output literals is one typo away from landing on
+        it. segment=None reproduces R3-3a's two paths EXACTLY."""
+        if self.segment is None:
+            return {
+                "verdicts": self.root / "sft/runs/r3_pairs/verdicts.jsonl",
+                "receipt": self.root / "sft/runs/r3_pairs/grade_receipt.json",
+            }
+        d = self.root / SEGMENT_DIR
+        return {
+            "verdicts": d / f"verdicts.{self.segment}.jsonl",
+            "receipt": d / f"grade_receipt.{self.segment}.json",
+        }
+
 
 def merged_run_id(shard_run_ids) -> str:
     """DERIVED, never invented: a pure, ORDER-INDEPENDENT function of the session identities, so

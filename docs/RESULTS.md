@@ -3754,3 +3754,92 @@ ONE DEPARTURE FROM THE UNIT SPEC, RECORDED NOT SMOOTHED OVER (see D97): STEP 5 s
   budget, locate, shard_plan) that the sweep would have demanded pins for — out of this unit's scope.
 
 FLAGS: none.
+
+## 2026-08-08 — R3-3j GRADE SEGMENT 2 (192 ROWS) TO A SEGMENT-NAMESPACED VERDICTS ARTIFACT
+Grading only. No pair rebuilt, the yield gate NOT re-applied, TEMPLATED_SEQ_CAP untouched at 0.35,
+sft/eval/r3_verdict.py still UNRUN (D80). Offline, hermetic, no GPU, no network. The counts below are
+DESCRIPTIVE over the candidate set: not an accuracy, not an R3 number, never beside base@4bit.
+
+STEP 0 — PRE-FLIGHT, all green before anything was written. HEAD d7da6eb, git status --porcelain
+  empty. Six pre-unit shas recorded, four against their known literals: ingest_receipt.json
+  0c30c780543a.., verdicts.jsonl 48fac24096a9.., pairs.jsonl 575ad17f0e39.., selection.json
+  94017e96980e.., plus r3_pair_yield_result.json ce9056b75f08.. and
+  ingest_receipt.pool_growth_01.json 8892aa76ba4f.. . check_state.py -> STATE OK;
+  uv run --frozen pytest -q tests/test_r3_cand_freeze.py -> 8 passed, so C.FROZEN_SHAS ==
+  PINNED_AT_R3_3H holds (ELEVEN + THREE) and docs/specs/r3_grade_contract.json is a pinned entry at
+  d6a9bdb9b6d2.., unchanged. DRIVER LOCATED, NOT ASSUMED: the grep over scripts/ sft/ tests/ for
+  "verdicts.jsonl|grade_problem" resolves to scripts/r3_grade_candidates.py:129,
+  "from eval.harness import SIGNAL_NAMES, grade_problem" — the row path is eval.harness.grade_problem
+  over rtlforge.verifier.core.evaluate (D80), and no r3_verdict import exists anywhere in it.
+  HOW SEGMENT 1 RAN, from the R3-3a block (RESULTS.md:2961): inside the R0 image under
+  docker run --network=none, no GPU — reproduced exactly here. EOL PRECONDITION (0e):
+  git check-attr text eol on BOTH target paths -> text: set + eol: lf on each, via R3-3i's two
+  globs; .gitattributes NOT edited and tests/test_eol_pins.py NOT loosened. NEVER-OVERWRITE (0f):
+  both targets asserted ABSENT immediately before promotion.
+STEP 1 — SEGMENT AWARENESS, IN R3-3h's SHAPE AND NO OTHER. The paths map had no grading slot, so one
+  was added THERE: r3_cand_merge.CandShardPaths.graded — segment=None -> R3-3a's two literals,
+  a named segment -> verdicts.<seg>.jsonl + grade_receipt.<seg>.json under sft/runs/r3_pool_growth/.
+  scripts/r3_grade_candidates.resolve(segment, preds, out_dir) returns (preds, vpath, rpath, ids):
+  the INPUT name is read off CandShardPaths.merged["preds"] (never re-spelled), the ids come through
+  the one reader MG.segment_ids -> SP.selected_ids(path), and None MEANS segment 1. A named segment
+  whose verdicts resolve into sft/runs/r3_pairs REFUSES, naming both segments and both paths, before
+  any work. An unknown segment name refuses rather than defaulting. Admissibility for a named segment
+  is the one map-derived path (D98) — the frozen contract was NOT amended and no registry entry moved.
+  A post-grading check refuses if the graded problem set != the pinned id set. eval/harness.py and
+  rtlforge/verifier/core.py were NOT opened for edit; the HARD BOUNDARY never came into play.
+STEP 2 — TESTS BEFORE THE RUN. tests/test_r3_grade_segment.py, 6 tests, pure Python, no bash, no
+  verifier (D62): unset resolves segment 1's three literals; pool_growth_01 resolves the namespaced
+  targets and equals CandShardPaths(...).graded; the refusal fires and names BOTH segments and both
+  paths; an unknown segment refuses; the resolved ids are the pinned 24 in PINNED order and disjoint
+  from segment 1's 82; 24 x K == 192 with K imported from the writer (sft.kaggle.cand_rows).
+STEP 3 — GRADED TWICE INTO TEMP DIRS, THEN PROMOTED. R0 image, --network none, out-dirs bind-mounted
+  OUTSIDE the repo so no partial artifact could land in the tree.
+  pass A: rows=192 problems=24 counts={PASS 110, FAIL 82, TIMEOUT 0, ERROR 0} wall 4739 ms
+  pass B: identical counts, wall 4350 ms
+  sha256(A/verdicts.pool_growth_01.jsonl) == sha256(B/...) ==
+  a3bc4a918021a7b21796180d7aedfa5ed4cff05aaa3f9e5dcf456fb7c8a6fa8f — BYTE-IDENTICAL. Receipts compare
+  EQUAL after deleting the single volatile key (D81). A PROMOTED, then a THIRD run with the default
+  out-dir printed "NO-OP — verdicts.pool_growth_01.jsonl already byte-identical" and rewrote nothing,
+  so the promoted bytes are exactly what the driver writes unaided.
+  UNSET-SEGMENT CONTROL, the inertness proof for D98: the same edited driver, --segment omitted,
+  regraded segment 1's 656 rows -> 48fac24096a9ada48b4aa98dc2639b04b53687ce57ff5794c6b0f31804ca65d7,
+  the frozen literal, counts PASS 144 / FAIL 512 / TIMEOUT 0 / ERROR 0, wall 34212 ms. It was written
+  to a temp dir; sft/runs/r3_pairs was never touched.
+  PROMOTED: sft/runs/r3_pool_growth/verdicts.pool_growth_01.jsonl a3bc4a918021.. (192 lines, 0 CR
+  bytes, LF-terminated) and grade_receipt.pool_growth_01.json 48b9e810b0cb.., which records
+  verdicts_sha256, the contract sha, the frozen-module shas, the segment's own preds sha
+  5dbc626eedd5.. and "segment": "pool_growth_01".
+STEP 4 — ASSERTED OVER THE PROMOTED ARTIFACT. 192 rows; 1:1 with the merged preds on
+  (problem_id, sample_idx) with ZERO orphans either way; 24 distinct problems, k=8 for every one;
+  completion_sha256 matches the graded row 192/192; the frozen 5-signal ladder present on every row
+  (compiles, simulates, tests_passed, synthesizes, latches_inferred — a sort_keys dict, so compared
+  as a key set); every row carries the contract's key schema; abstention encoded as FAIL +
+  abstained=true (holds; 0 abstained rows observed).
+  DESCRIPTIVE COUNTS OVER THE CANDIDATE SET ONLY — NOT AN ACCURACY, NOT AN R3 NUMBER, NEVER PLACED
+  BESIDE base@4bit: PASS 110, FAIL 82, TIMEOUT 0, ERROR 0, abstained 0 over 192 rows / 24 problems.
+  Per-problem PASS-count histogram 0..8: {0:1, 1:2, 2:0, 3:2, 4:4, 5:7, 6:6, 7:1, 8:1}.
+  Verifier tools: Icarus Verilog 12.0 (stable), vvp 12.0, Yosys 0.33 (git sha1 2584903a060),
+  timeout_s 10.0 read off the verifier's own default. 0 TIMEOUT and 0 ERROR, so the yosys-only-hang
+  gap (recorded, not repaired, D60) masked nothing here either.
+STEP 5 — UNION READINESS, READ-ONLY, NOTHING WRITTEN. The two verdict sets carry the IDENTICAL key
+  set {abstained, completion_sha256, error, problem_id, sample_idx, shard_run_id, signals, verdict,
+  verifier_exit}. Problem-id intersection 0. Union 848 rows over 106 problems. No union file was
+  built, build_pairs was not called, pairs.jsonl and r3_pair_yield_result.json were not opened.
+STEP 6 — RE-ASSERTED AFTER THE WRITE. All six STEP 0b shas byte-identical: 0c30c780543a..,
+  48fac24096a9.., 575ad17f0e39.., ce9056b75f08.., 94017e96980e.., 8892aa76ba4f.. .
+  tests/test_eol_pins.py -> 3 passed. WHICH ARM COVERED THE TWO NEW FILES:
+  test_every_artifact_has_an_eol_pin — it rglobs sft/runs/r3_pool_growth and both new files are
+  fnmatched by the R3-3i glob (*.jsonl) and the R3-3d glob (*.json). THE D97 COUNT-TIE WAS EXERCISED
+  AND DID NOT TRIP: test_segment_dirs_is_complete counts dirs holding an ingest_receipt*.json, and
+  grade_receipt.pool_growth_01.json does not match that pattern, so found stayed
+  {sft/runs/r3_cand, sft/runs/r3_pool_growth} and len(found) == len(SEGMENT_DIRS) still holds. This
+  is the first unit to add a second receipt to an already-counted dir; no coverage divergence.
+STEP 7 — scripts/unit_gate.sh LEFT VERBATIM, fifth consecutive unit, not opened for edit.
+GATES: python scripts/check_state.py -> STATE OK (both registries green, ELEVEN + THREE, zero re-pins).
+  uv run --frozen pytest -q -> 770 passed, 779 skipped (764 + 6 new; skips UNMOVED).
+  uv run --frozen pytest -q --collect-only -> 1549 collected (1543 + 6).
+  bash scripts/unit_gate.sh -> 1540 passed, 3 skipped, 6 deselected (1534 + 6; deselected UNCHANGED).
+  docker ... python scripts/r3_grade_candidates.py --strict --segment pool_growth_01 -> exit 0 twice
+  byte-identical, third run NO-OP; unset control -> 48fac24096a9.. .
+  wc -l sft/runs/r3_pool_growth/verdicts.pool_growth_01.jsonl -> 192.
+  DECISIONS D98.
