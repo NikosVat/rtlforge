@@ -32,6 +32,19 @@ DONE WHEN: both echoed.
 PROSE = ("## HUMAN ACTION — CONFIRM THE ARM DEFINITION before spending another T4 session. If the "
          "intent was always to generate candidates, R3-2t armed the wrong kernel.\n## SESSION\n")
 
+# The BAKED flag line a guide names -> the artifacts that push produces and the guide must enumerate.
+# R3-3p: the rule below was written for ONE push (R3-2v's candidate run) and hardcoded its five
+# tokens, so the first guide describing any OTHER push failed on tokens it must NOT contain — a
+# CAND guide now would aim the operator at exactly the repeat this test's own note forbids. The rule
+# is unchanged ("name every artifact of the run you describe"); it is the table that gained a row.
+PUSH_ARTIFACTS = {
+    "CAND_FLAG_LINE": ("r3_cand_preds.jsonl", "cand_env.json", "cand_banner.txt",
+                       "cand_pip_freeze.txt"),
+    # The PREFERENCE-TRAINING push. Its PROBE session writes ONE artifact and trains nothing; the
+    # TRAIN session is a separate, later staging act (D105 c), so it is not this guide's business.
+    "PROBE_FLAG_LINE": ("probe_receipt.json", "r3_pref_probe.py"),
+}
+
 
 def _expect_fail(text):
     """check_human_action must sys.exit(1)."""
@@ -113,8 +126,11 @@ def test_guide_names_all_four_artifacts_and_flag():
     if re.search(r"(?m)^(?:##\s*)?HUMAN ACTION:\s*none\s*$", state):
         pytest.skip("STATE carries the no-op HUMAN ACTION form — no push guide to check")
     sec = state[state.index("## HUMAN ACTION"):]
-    for tok in ("r3_cand_preds.jsonl", "cand_env.json", "cand_banner.txt",
-                "cand_pip_freeze.txt", "CAND_FLAG_LINE"):
+    flags = [f for f in PUSH_ARTIFACTS if f in sec]
+    assert len(flags) == 1, (
+        f"the guide must name EXACTLY ONE baked flag line, found {flags or 'none'} of "
+        f"{sorted(PUSH_ARTIFACTS)} — an operator cannot be aimed at two pushes at once")
+    for tok in PUSH_ARTIFACTS[flags[0]]:
         assert tok in sec, f"HUMAN ACTION guide must name {tok}"
 
 

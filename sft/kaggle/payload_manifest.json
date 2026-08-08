@@ -37,6 +37,21 @@
       "sha256": "f79bfff76d904bbf787d2886b39dd4cd3fcff97dc38638ace42fab9d1a707c60"
     },
     {
+      "src": "docs/specs/r3_train_contract_01.json",
+      "dst": "r3_train_contract_01.json",
+      "sha256": "d7b48c46e1da439d59ea52b4c0e77a764546a0b8151adb87058da37ef9dbac38"
+    },
+    {
+      "src": "sft/runs/r3_pairs/pairs.union_None_pool_growth_01.jsonl",
+      "dst": "pairs.union_None_pool_growth_01.jsonl",
+      "sha256": "6fb32f3720e60274758f24b352f0000c5e1b2820f2e344c18fe5311e5e13294c"
+    },
+    {
+      "src": "sft/data/r3_baseline_preds.jsonl",
+      "dst": "r3_baseline_preds.jsonl",
+      "sha256": "00cdef9e815d5ad7dbb3981511e9670c35134211d76f97d20468e3f842cc531a"
+    },
+    {
       "src": "sft/configs/qlora_t4.yaml",
       "dst": "sft/configs/qlora_t4.yaml",
       "sha256": "198818ce5b7246f19ad8d83b4634a82f6919c0e5cfb69fd290fb642cb0e5250a"

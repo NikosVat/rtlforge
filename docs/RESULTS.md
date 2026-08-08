@@ -4318,3 +4318,105 @@ WHAT DID NOT MOVE
   selection.json and grade_base_4bit.json all re-assert byte-identical; grade_base_4bit.json never
   opened; .gitattributes byte-unchanged; scripts/unit_gate.sh VERBATIM; the candidate registry still
   ELEVEN with zero re-pins. **NO R3 NUMBER EXISTS AND THE P1–P4 CONTRAST HAS STILL NEVER RUN.**
+
+## 2026-08-08 — R3-3p WRITE THE PREFERENCE-TRAINING KERNEL OFFLINE; RESOLVE THE DPO LIBRARY BY INTROSPECTION; PROBE-FIRST
+
+**Offline, hermetic. Nothing trained, generated, staged outside temp dirs, or pushed. No GPU session
+booked. ZERO re-pins: the P1-P4 registry stays at FOUR and the candidate registry at ELEVEN, both
+with empty drift; docs/specs/r3_train_contract_01.json stays byte-frozen at d7b48c46e1da..**
+
+STEP 0 preconditions, all seven green before anything was written: D103 + D104 present in
+DECISIONS.md; contract text sha256 d7b48c46e1da439d59ea52b4c0e77a764546a0b8151adb87058da37ef9dbac38;
+FROZEN_SHAS exactly FOUR with tests/test_r3_p1_protocol.py's literal mirror asserting
+`P.FROZEN_SHAS == PINNED_AT_R3_3O`, candidate registry exactly ELEVEN; pairs
+6fb32f3720e60274758f24b352f0000c5e1b2820f2e344c18fe5311e5e13294c and yield
+dc4a6d928e6f363d4e3308fb112a55eacaf69dc9794e31c3c0fd6f34a60647f7 with "admitted": true;
+grade_base_4bit.json asserted BY SHA 9c3988bb02cc.. and NEVER OPENED; the preflight re-run to a
+byte-identical 13c991c9aae7cc752e96dcb7c819eadb01e3b823997f17991c9dbe35762bd3ec printing NO-OP; git
+tree clean.
+
+**D105 WAS APPENDED FIRST, BEFORE ANY OTHER FILE IN THIS UNIT EXISTED**, and
+`scripts/r3_pref_probe.py` hard-REFUSES without it (tested against a stripped DECISIONS.md in a temp
+dir, and against the real one for the positive). Its four clauses: (a) the empty library field is
+closed by an ADDENDUM spec written FROM A PROBE RECEIPT and pinned FIFTH in a LATER unit — the
+contract is not edited and not re-pinned here; (b) the call is built by `inspect.signature`
+introspection and RAISES rather than dropping; (c) three sessions, PROBE -> TRAIN -> ARM, and arm
+generation reuses `sft.kaggle.kernel_r3._render`; (d) `PROBE = True` is the committed default, so an
+unstaged kernel cannot train.
+
+NEW FILES. `sft/kaggle/kernel_r3_pref.py` (535 lines): `PROBE = True   # PROBE_FLAG_LINE` exactly
+once; MODE_BANNER in the pinned kernels' shape (`[mode] SCREEN_N=0 path=probe
+kernel_script=kernel_r3_pref.py run_id=..`); MODULE-LEVEL IMPORTS STDLIB ONLY, asserted by `ast`, so
+the module imports on the host and in the R0 image and the payload bootstrap runs from main() rather
+than at import (`tests/test_kernel_importable.py` auto-extended over it, +2 tests). `resolve_dpo_env`
+reads only — library name, `importlib.metadata.version`, the SORTED `inspect.signature` parameter
+names of the DPO trainer and config, torch/transformers/peft/bitsandbytes/datasets/accelerate,
+`torch.cuda.get_device_name`, `torch.cuda.is_bf16_supported()` — and never constructs a trainer.
+`build_call` is PURE, imports no trl, takes every value out of the contract dict, resolves thirteen
+config slots first-match-wins over explicit candidate tuples plus the tokenizer slot over
+("processing_class", "tokenizer") and the reference slot over ("ref_model", "peft_config"), and
+raises `ContractUnsatisfiable(key, observed_names)` for the FIRST slot with no home. The ONE value
+not in the contract is the seed: the contract carries the POLICY ("BY CODE (D40)") and the number is
+a code literal, and a changed policy raises with key `seed`. `assert_no_leakage` is pure and names
+the offending ids. `scripts/r3_pref_probe.py` validates a pulled-back receipt by RE-RESOLVING the
+call with the kernel's own `build_call` and requiring the session's answer to match — it cannot
+invent a value, and it writes nothing.
+
+STAGING (STEP 4). `PREF=1` selects the kernel; `CAND=1 PREF=1` now REFUSES rather than silently
+staging one and dropping the other (found and fixed during the rehearsal — the exact
+no-op-that-reports-success class the script exists to close). `PROBE` defaults to 1 and is baked in
+the SEGMENT_FLAG_LINE pattern: `assert_one_marker PROBE_FLAG_LINE` before, `assert_readback` after,
+a payload-presence check over the three files, and a resolved MODE banner (PROBE vs TRAIN, the TRAIN
+one to stderr). `STAGE` is now overridable and REFUSES a non-empty overridden path, which is what
+lets the rehearsal use two independent temp dirs instead of sharing `.push` (the R3-3g flake
+suspect). `SMOKE_FLAG_LINE` is asserted only when PREF!=1, because kernel_r3_pref has no smoke path
+and asserting an absent marker would abort a CORRECT push. Every non-PREF path re-verified
+byte-identical in behaviour: baseline (SMOKE/SCREEN_N/ARM markers) and CAND
+(SMOKE/CAND/SHARD/SEGMENT) both staged green.
+
+PAYLOAD. `payload.py FILES` gained THREE entries — the frozen contract, the 183-pair jsonl, and
+`sft/data/r3_baseline_preds.jsonl` (the LEG_A id list is READ off its `leg` rows exactly as
+`r3_cand_overlap.eval_ids` reads them, never a hardcoded list). The re-freeze was proved ADDITIVE
+against `git show HEAD:sft/kaggle/payload_manifest.json`: 3 added, 0 removed, 0 moved, scalars
+unchanged. 21 -> 24 files.
+
+TESTS (32 new, pure Python, ZERO new skips; plus ONE existing test un-skipped and generalised —
+tests/test_state_human_action.py hardcoded R3-2v's five CANDIDATE-push tokens, so the first guide
+describing any other push failed on tokens it must NOT contain; the RULE is unchanged, the token
+table gained a PROBE_FLAG_LINE row and the guide must still name exactly one baked flag line). (a) marker count 1 + default True; module-level imports
+stdlib-only by `ast`. (b) no contract hyperparameter — `tokenizer=`/`processing_class=` included —
+appears as a literal keyword anywhere in the kernel, and both construction sites pass `**` mappings
+built by `build_call`. (c) `build_call` against REAL classes through `inspect.signature`: modern
+shape, legacy `tokenizer` shape, a config without `max_prompt_length` RAISES naming that key, a
+trainer without `ref_model` RAISES naming that key, and nothing is ever routed to an unobserved name.
+(d) the real 183 pairs INTERSECT the 197 LEG_A ids = 0, a poisoned set raises naming the offender.
+(e) the contract reader refuses one flipped byte ("beta" -> "Beta", same length, still valid JSON)
+and an absent contract. (f) the staging rehearsal is PURE PYTHON, applying the sed pattern and
+readback literal READ OUT of build_and_push.sh (bash is unresolvable in R0, D62), into TWO temp dirs:
+PROBE=1 and PROBE=0 both read back, the diff between them is EXACTLY the flag line, the payload
+carries all four files, and the payload's contract hashes to d7b48c46e1da..
+
+D97: the {.jsonl,.txt} enumeration under the two segment dirs captured on BOTH sides and asserted
+EQUAL AS LISTS (not as a count) — 13 files, suffix set exactly {.jsonl,.txt}, identical.
+`scripts/unit_gate.sh` and `.gitattributes` are ABSENT from `git diff --stat`.
+
+COMMANDS + RESULTS
+
+    uv run --frozen pytest -q            -> 856 passed, 778 skipped   (821 -> 856 = +35: 32 new,
+                                            2 auto-parametrized in test_kernel_importable.py,
+                                            and 1 UN-SKIPPED — tests/test_state_human_action.py
+                                            ::test_guide_names_all_four_artifacts_and_flag skips
+                                            only on the `HUMAN ACTION: none` form and this unit
+                                            carries a real guide. ZERO NEW SKIPS; the count went
+                                            DOWN by exactly that one, 779 -> 778.)
+    uv run --frozen python scripts/r3_train_preflight.py
+                                         -> NO-OP (byte-identical) 13c991c9aae7..
+    FROZEN_SHAS 4 (drift []) | candidate 11 (drift []) | P.FROZEN_SHAS == PINNED_AT_R3_3O True
+    git diff --stat                      -> 7 files; unit_gate.sh and .gitattributes ABSENT
+    bash scripts/unit_gate.sh            -> 1626 passed, 2 skipped, 6 deselected (was 1591/3/6)
+
+NOTHING TRAINED. NOTHING GENERATED. NOTHING PUSHED. NO GPU SESSION BOOKED. The P1-P4 contrast has
+still never run, `sft/eval/r3_verdict.py` is still UNRUN against real artifacts, no arm exists,
+`sft/runs/r3_baseline/grade_arm_pref_4bit.json` is ABSENT, and base@4bit stays EXACT & FINAL at
+public 46/155, held 6/12, probe 8/30. 183 pairs is an INPUT and is not an R3 number. The PROBE
+session is the one pending human step.

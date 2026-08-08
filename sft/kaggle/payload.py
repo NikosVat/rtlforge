@@ -50,6 +50,16 @@ FILES: list[tuple[str, str]] = [
     # kernel's SELECTED_NAME picks which one it reads, and build_and_push.sh refuses to push a
     # SEGMENT whose ids artifact is absent from the assembled payload.
     ("sft/data/r3_pool_growth_01_selected_ids.json", "r3_pool_growth_01_selected_ids.json"),
+    # R3-3p: what the PREFERENCE-TRAINING kernel executes and checks itself against. The contract is
+    # the FROZEN recipe (D103) and kernel_r3_pref asserts its text sha off the PAYLOAD copy before
+    # any weight loads; the pairs are the ADMITTED training input (183 over 67 — an INPUT, never an
+    # R3 number); the referent preds ship because the LEG_A id list is READ off their `leg` rows,
+    # exactly as scripts/r3_cand_overlap.eval_ids reads them — a hardcoded id list would be a second
+    # declaration of the eval split that can drift from the artifact P1-P4 actually scores.
+    ("docs/specs/r3_train_contract_01.json", "r3_train_contract_01.json"),
+    ("sft/runs/r3_pairs/pairs.union_None_pool_growth_01.jsonl",
+     "pairs.union_None_pool_growth_01.jsonl"),
+    ("sft/data/r3_baseline_preds.jsonl", "r3_baseline_preds.jsonl"),
     # configs (hyperparameters + smoke)
     ("sft/configs/qlora_t4.yaml", "sft/configs/qlora_t4.yaml"),
     ("sft/configs/qlora_smoke.yaml", "sft/configs/qlora_smoke.yaml"),

@@ -12,6 +12,8 @@
 #   bash sft/kaggle/build_and_push.sh                          # assemble + stage; [push] SKIPPED (PUSH=0)
 #   SMOKE=1 PUSH=1 bash sft/kaggle/build_and_push.sh           # smoke flag, push, READBACK-verify
 #   KERNEL=kernel_r3.py PUSH=1 bash sft/kaggle/build_and_push.sh
+#   PREF=1 PUSH=1 bash sft/kaggle/build_and_push.sh            # PROBE (default): observe, train NOTHING
+#   PREF=1 PROBE=0 PUSH=1 bash sft/kaggle/build_and_push.sh    # TRAIN — only after r3_pref_probe.py
 #
 # sft/kaggle/.push/ is the ONLY supported push path. The committed sft/kaggle/kernel-metadata.json
 # is a SENTINEL whose code_file does not exist, so a bare `kaggle kernels push` from sft/kaggle/
@@ -21,7 +23,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KDIR="$ROOT/sft/kaggle"
 OUT="$KDIR/dataset"
-STAGE="$KDIR/.push"
+STAGE="${STAGE:-$KDIR/.push}"
 DRY=0
 # The kernel to push. NOT read from the committed kernel-metadata.json — that file is the
 # raw-push sentinel now, and inheriting an id/code_file across kernels is exactly how a baseline
@@ -29,9 +31,23 @@ DRY=0
 # R3-2v: CAND=1 stages the SAMPLED candidate kernel. It has no screen path and no arm path, so it
 # carries neither SCREEN_N_LINE nor ARM_FLAG_LINE — the marker set is chosen by CAND below, and the
 # CAND=0 path is left byte-for-byte as it was.
+# R3-3p: PREF=1 stages the PREFERENCE-TRAINING kernel. Same dialect as CAND — its own kernel, its
+# own marker (PROBE_FLAG_LINE), and neither SCREEN_N_LINE nor ARM_FLAG_LINE, so the CAND=0 baseline
+# path is left byte-for-byte as it was.
 CAND="${CAND:-0}"
+PREF="${PREF:-0}"
+# CAND and PREF select DIFFERENT kernels, so an `elif` would silently stage one and drop the other —
+# a request that cannot be honoured reporting exit 0, which is the failure class this script exists
+# to close. Name it instead.
+if [ "$CAND" = "1" ] && [ "$PREF" = "1" ]; then
+  echo "[stage] CAND=1 and PREF=1 select different kernels (kernel_r3_cand.py vs" \
+       "kernel_r3_pref.py) — refusing to stage one and silently ignore the other." >&2
+  exit 2
+fi
 if [ "$CAND" = "1" ]; then
   KERNEL="${KERNEL:-kernel_r3_cand.py}"
+elif [ "$PREF" = "1" ]; then
+  KERNEL="${KERNEL:-kernel_r3_pref.py}"
 else
   KERNEL="${KERNEL:-kernel_r3_baseline.py}"
 fi
@@ -69,6 +85,15 @@ fi
 # push from THERE. Repo files stay pristine.
 CODE_FILE="$KERNEL"
 [ -f "$KDIR/$CODE_FILE" ] || { echo "KERNEL=$CODE_FILE not found in $KDIR" >&2; exit 2; }
+# R3-3p: NEVER OVERWRITE AN EXISTING STAGED PATH. The default sft/kaggle/.push is gitignored
+# scratch and is recycled exactly as before. An OVERRIDDEN STAGE — which is how the offline staging
+# rehearsal gets two independent temp dirs instead of sharing one .push (the R3-3g flake suspect) —
+# must be fresh, so a rehearsal can never land on, or wipe, a path that already holds a staged push.
+if [ "$STAGE" != "$KDIR/.push" ] && [ -n "$(ls -A "$STAGE" 2>/dev/null)" ]; then
+  echo "[stage] STAGE=$STAGE already exists and is NOT empty — refusing to overwrite a staged" \
+       "path. Point STAGE at a fresh directory." >&2
+  exit 2
+fi
 rm -rf "$STAGE"; mkdir -p "$STAGE"
 cp "$KDIR/$CODE_FILE" "$STAGE/$CODE_FILE"
 # R3-2q-b: normalize to LF HERE, before any marker is counted, rewritten or read back. On Windows the
@@ -154,9 +179,15 @@ assert_readback() {     # assert_readback <MARKER> <exact expected line>
 
 SMOKE="${SMOKE:-0}"
 [ "$SMOKE" = "1" ] && FLAG=True || FLAG=False
-assert_one_marker SMOKE_FLAG_LINE
-sed -i -E "s/^SMOKE = (True|False).*# SMOKE_FLAG_LINE/SMOKE = ${FLAG}   # SMOKE_FLAG_LINE/" "$STAGE/$CODE_FILE"
-assert_readback SMOKE_FLAG_LINE "SMOKE = ${FLAG}   # SMOKE_FLAG_LINE"
+# R3-3p: kernel_r3_pref.py has NO smoke path and therefore carries no SMOKE_FLAG_LINE. Asserting a
+# marker that must not exist would abort a CORRECT push — the mirror of the failure
+# assert_one_marker was written for (the same reasoning the CAND branch already applies to
+# SCREEN_N_LINE / ARM_FLAG_LINE). Every non-PREF push is byte-for-byte as it was.
+if [ "$PREF" != "1" ]; then
+  assert_one_marker SMOKE_FLAG_LINE
+  sed -i -E "s/^SMOKE = (True|False).*# SMOKE_FLAG_LINE/SMOKE = ${FLAG}   # SMOKE_FLAG_LINE/" "$STAGE/$CODE_FILE"
+  assert_readback SMOKE_FLAG_LINE "SMOKE = ${FLAG}   # SMOKE_FLAG_LINE"
+fi
 # R3-2o determinism screen: SCREEN_N>0 makes the kernel regenerate the first N public tasks under
 # the LEG-A load config into a SEPARATE artifact. Only kernel_r3_baseline.py carries the line, so
 # the sed is a no-op elsewhere — hence the explicit verify when a screen was actually asked for.
@@ -236,6 +267,44 @@ if [ "$CAND" = "1" ]; then
   else
     EXPECT_N="$SEG_N"
   fi
+elif [ "$PREF" = "1" ]; then
+  # R3-3p: PREFERENCE TRAINING under D103's frozen recipe. PROBE is the SAFE side and the kernel's
+  # COMMITTED DEFAULT, so an unstaged kernel cannot train (D105 d): PROBE=0 here is the only way to
+  # bake a training run, and it is asserted and read back exactly like SEGMENT/SHARD/CAND.
+  if [ "$SMOKE" = "1" ] || [ "$SCREEN_N" != "0" ] || [ "$ARM" = "1" ]; then
+    echo "[stage] PREF=1 with SMOKE=${SMOKE} / SCREEN_N=${SCREEN_N} / ARM=${ARM} is contradictory:" \
+         "each path writes its own artifact and returns. Pick exactly one." >&2
+    exit 2
+  fi
+  # A SEGMENT here would be silently ignored — kernel_r3_pref.py carries no SEGMENT_FLAG_LINE.
+  if [ -n "${SEGMENT:-}" ]; then
+    echo "[stage] SEGMENT=${SEGMENT} requires CAND=1: kernel_r3_pref.py carries no" \
+         "SEGMENT_FLAG_LINE, so this SEGMENT would be silently ignored." >&2
+    exit 2
+  fi
+  PROBE="${PROBE:-1}"
+  case "$PROBE" in
+    0|1) ;;
+    *) echo "[stage] PROBE=${PROBE} is malformed: expected 1 (PROBE, the default — observe the DPO" \
+            "environment and train nothing) or 0 (TRAIN)" >&2; exit 2 ;;
+  esac
+  [ "$PROBE" = "1" ] && PROBEFLAG=True || PROBEFLAG=False
+  assert_one_marker PROBE_FLAG_LINE
+  sed -i -E "s/^PROBE = (True|False).*# PROBE_FLAG_LINE/PROBE = ${PROBEFLAG}   # PROBE_FLAG_LINE/" "$STAGE/$CODE_FILE"
+  assert_readback PROBE_FLAG_LINE "PROBE = ${PROBEFLAG}   # PROBE_FLAG_LINE"
+  # The kernel opens these three BY NAME out of the payload — the frozen contract it executes and
+  # asserts by sha, the ADMITTED pair set it trains on, and the referent preds it reads the LEG_A id
+  # list off for the disjointness check. An absent file kills the run on the GPU, after the session
+  # is spent, so assert them in the ASSEMBLED payload (the SEGMENT precedent, three files not one).
+  for PREF_FILE in r3_train_contract_01.json pairs.union_None_pool_growth_01.jsonl \
+                   r3_baseline_preds.jsonl; do
+    [ -f "$OUT/$PREF_FILE" ] || {
+      echo "[stage] PREF=1 needs ${PREF_FILE} in the assembled payload at $OUT — add it to" \
+           "sft/kaggle/payload.py FILES and re-freeze the manifest (python sft/kaggle/payload.py" \
+           "freeze). Refusing to push a kernel that would open a file that will not be there." >&2
+      exit 3
+    }
+  done
 else
   # A SEGMENT asked for on a non-CAND push would be silently ignored — the exact no-op-that-
   # reports-success class this script exists to close. Name it instead.
@@ -271,6 +340,18 @@ if [ "$CAND" = "1" ]; then
   echo "[push] SEGMENT=${SEGMENT:-(none, segment 1)} SELECTED_NAME=${SELECTED_NAME}" \
        "-> ${EXPECT_N} problems this session (of ${SEG_N} in the segment), ${EXPECT_N} x k=8 =" \
        "$((EXPECT_N * 8)) sampled candidates."
+elif [ "$PREF" = "1" ]; then
+  if [ "$PROBE" = "1" ]; then
+    echo "[push] MODE: PREF PROBE -> the DPO environment is OBSERVED and NOTHING is trained. Writes" \
+         "probe_receipt.json (library + version, the trainer/config __init__ parameter sets, the" \
+         "stack versions, the accelerator). Validate it on the host with" \
+         "scripts/r3_pref_probe.py BEFORE staging PROBE=0 (D105 c)."
+  else
+    echo "[push] MODE: PREF TRAIN -> DPO PREFERENCE TRAINING under the FROZEN contract" \
+         "docs/specs/r3_train_contract_01.json (D103): 183 admitted pairs, adapter only, ~2 epochs" \
+         "of T4. Writes r3_pref_adapter/ + train_receipt.json. If you meant the environment probe," \
+         "ABORT and re-run with PROBE=1." >&2
+  fi
 elif [ "$SMOKE" = "1" ]; then
   echo "[push] MODE: SMOKE -> 2-row probe into r3_baseline_preds.SMOKE.jsonl (NOT gradeable)."
 elif [ "$SCREEN_N" != "0" ]; then
@@ -285,7 +366,7 @@ fi
 # but that is a sed-build detail, not a guarantee — make it explicit.
 python -c "import sys;p=sys.argv[1];b=open(p,'rb').read();open(p,'wb').write(b.replace(b'\r\n',b'\n').replace(b'\r',b'\n'))" "$STAGE/$CODE_FILE"
 echo "staged $CODE_FILE -> $STAGE (kernel $KERNEL_ID)"
-grep -n "SMOKE_FLAG_LINE\|SCREEN_N_LINE\|ARM_FLAG_LINE\|CAND_FLAG_LINE\|SHARD_FLAG_LINE\|SEGMENT_FLAG_LINE\|PINNED_MANIFEST_SHA_LINE" "$STAGE/$CODE_FILE"   # what will run — read this
+grep -n "SMOKE_FLAG_LINE\|SCREEN_N_LINE\|ARM_FLAG_LINE\|CAND_FLAG_LINE\|SHARD_FLAG_LINE\|SEGMENT_FLAG_LINE\|PROBE_FLAG_LINE\|PINNED_MANIFEST_SHA_LINE" "$STAGE/$CODE_FILE"   # what will run — read this
 grep -q "^PINNED_MANIFEST_SHA = \"${MAN_SHA}\"" "$STAGE/$CODE_FILE" \
   || { echo "FAILED to pin the manifest sha in $CODE_FILE (missing PINNED_MANIFEST_SHA_LINE?)" >&2; exit 3; }
 
