@@ -1,0 +1,251 @@
+{
+  "absent_families": {
+    "fsm": {
+      "A_n_hard": 139,
+      "B_f": 151,
+      "min_n_orig_for_B_f": 281,
+      "min_n_orig_reachable": false,
+      "reachable_at_n_hard": false
+    },
+    "shift": {
+      "A_n_hard": 139,
+      "B_f": 176,
+      "min_n_orig_for_B_f": 327,
+      "min_n_orig_reachable": false,
+      "reachable_at_n_hard": false
+    }
+  },
+  "branch": "T",
+  "branch_decision": {
+    "absent_families": [
+      "fsm",
+      "shift"
+    ],
+    "comparison": "A(n_hard)=139 < B_fsm=151; A(n_hard)=139 < B_shift=176",
+    "means": "TRAIN ON THE ADMITTED SET AS-IS \u2014 growth cannot complete any missing family even in its best case, so the composition is a pre-registered LIMITATION, and the per-family breakdown of BOTH arms is a DESCRIPTIVE secondary",
+    "rule": "D101 \u2014 BRANCH G iff A(n_hard) >= B_f for at least one currently-absent family",
+    "selected": "T"
+  },
+  "claim": "ARITHMETIC ONLY \u2014 whether D87's remedy (MORE POOL SESSIONS) can complete a sequential family the seq prefix currently omits. No pair set was rebuilt, no gate re-applied, TEMPLATED_SEQ_CAP untouched, the sort key NOT re-keyed, the P1-P4 thresholds UNCHANGED. None of these numbers is an R3 number and none may be placed beside base@4bit.",
+  "clearance_band_context": {
+    "not_a_yield_model": true,
+    "note": "CONTEXT ONLY. These are the pool-growth amendment's own clearance figures in original pairs per new problem. They SELECT NOTHING \u2014 the branch is decided by n_hard alone. 2.619 was ONE observation at n=21 and is not a validated rate (docs/STATE.md Open risks).",
+    "rates": [
+      {
+        "A_projected": 73,
+        "families_completed": [
+          "counters",
+          "edge"
+        ],
+        "n_orig_projected": 136,
+        "original_pairs_per_new_problem": 0.5
+      },
+      {
+        "A_projected": 82,
+        "families_completed": [
+          "counters",
+          "edge"
+        ],
+        "n_orig_projected": 154,
+        "original_pairs_per_new_problem": 1.0
+      },
+      {
+        "A_projected": 113,
+        "families_completed": [
+          "counters",
+          "edge"
+        ],
+        "n_orig_projected": 210,
+        "original_pairs_per_new_problem": 2.6
+      }
+    ]
+  },
+  "constants": {
+    "C": {
+      "declared_in": "sft/pref/pool.py",
+      "located_via": "ast, two hops (local -> import alias -> module constant); never a literal",
+      "name": "TEMPLATED_SEQ_CAP",
+      "used_by": "sft/pref/build_pairs.py::_apply_seq_cap as `poolmod.TEMPLATED_SEQ_CAP`",
+      "value": 0.35
+    },
+    "P": {
+      "declared_in": "sft/pref/build_pairs.py",
+      "located_via": "ast; never a literal",
+      "rule": "D33 \u2014 at most P pairs per prompt, which is what bounds n_hard",
+      "used_by": "_pairs_for_prompt as `ordered[:4]`",
+      "value": 4
+    },
+    "sort_key": {
+      "direction": "ascending; the cap keeps the PREFIX of this order and drops the tail",
+      "expression": "lambda p: (p['prompt_id'], p['chosen']['candidate_idx'], p['rejected']['candidate_idx'])",
+      "fields": [
+        "prompt_id",
+        "chosen.candidate_idx",
+        "rejected.candidate_idx"
+      ],
+      "function": "_apply_seq_cap",
+      "located_via": "scripts/r3_build_pairs.py imports it as `BP`",
+      "rule_module": "sft/pref/build_pairs.py",
+      "selection_criterion": "SORT ORDER ONLY \u2014 no quality, difficulty or coverage term appears in the key; this is the fact D99 says is unmeasured"
+    }
+  },
+  "family_rule": {
+    "partition_proved": {
+      "agrees_with_pool_source_split": true,
+      "one_family_per_id": true,
+      "sequential_families_are_exactly_the_four_on_record": true,
+      "total_over_pool": true
+    },
+    "pool_problems_per_family": {
+      "counters": 45,
+      "edge": 63,
+      "fsm": 126,
+      "original": 80,
+      "shift": 36
+    },
+    "rule": "family(problem_id) = SEQ_TOKENS[problem_id.split('_', 1)[0]] when the id's leading '_'-delimited token is one of the templated_seq generator's family tokens, else 'original'. SEQ_TOKENS is DERIVED at runtime from the resolved pool by mapping each templated_seq id's leading token to that entry's recorded family; it is asserted to be a bijection, and the assignment is asserted to reproduce the pool's own source split exactly (every id the map claims is templated_seq, every id it does not is original).",
+    "token_to_family": {
+      "cnt": "counters",
+      "edge": "edge",
+      "fsm": "fsm",
+      "sh": "shift"
+    }
+  },
+  "grade_base_note": "RE-ASSERTED BY SHA ONLY. Its contents are never opened here: LEG_A problem ids come from r3_cand_overlap.eval_ids, and no grade enters any computation in this artifact.",
+  "inputs": {
+    "pairs.union_None_pool_growth_01.jsonl": "6fb32f3720e60274758f24b352f0000c5e1b2820f2e344c18fe5311e5e13294c",
+    "sft/runs/r3_baseline/grade_base_4bit.json": "9c3988bb02cc1b931857da5f04c4755c8bc8131f5fbbfc6c6b035dbb88904c18"
+  },
+  "leg_a_composition": {
+    "families_in_eval_absent_from_the_training_input": [
+      "fsm",
+      "shift"
+    ],
+    "n_rows": 197,
+    "problems_per_family": {
+      "counters": 5,
+      "edge": 7,
+      "fsm": 14,
+      "original": 167,
+      "shift": 4
+    },
+    "source": "r3_cand_overlap.eval_ids() \u2014 the 197 leg-A referent ids. COUNTS ONLY; no grade is read, here or anywhere in this artifact.",
+    "training_input_families": [
+      "counters",
+      "edge",
+      "original"
+    ]
+  },
+  "pre_cap_seq_order": {
+    "allowance_applied": 64,
+    "family_runs": [
+      {
+        "cumulative_boundary_B_f": 29,
+        "family": "counters",
+        "n": 29
+      },
+      {
+        "cumulative_boundary_B_f": 65,
+        "family": "edge",
+        "n": 36
+      },
+      {
+        "cumulative_boundary_B_f": 151,
+        "family": "fsm",
+        "n": 86
+      },
+      {
+        "cumulative_boundary_B_f": 176,
+        "family": "shift",
+        "n": 25
+      }
+    ],
+    "n_pre_cap_pairs": 295,
+    "n_pre_cap_seq_pairs": 176,
+    "order": "the pinned sort key, ascending; the cap keeps the PREFIX and drops the tail",
+    "per_family": {
+      "counters": {
+        "B_f": 29,
+        "complete_in_prefix": true,
+        "count": 29,
+        "dropped": 0,
+        "kept": 29
+      },
+      "edge": {
+        "B_f": 65,
+        "complete_in_prefix": false,
+        "count": 36,
+        "dropped": 1,
+        "kept": 35
+      },
+      "fsm": {
+        "B_f": 151,
+        "complete_in_prefix": false,
+        "count": 86,
+        "dropped": 86,
+        "kept": 0
+      },
+      "shift": {
+        "B_f": 176,
+        "complete_in_prefix": false,
+        "count": 25,
+        "dropped": 25,
+        "kept": 0
+      }
+    }
+  },
+  "reachability": {
+    "A_formula": "floor(C/(1-C) * n_orig)",
+    "A_n_hard": 139,
+    "A_n_now": 64,
+    "C": 0.35,
+    "P": 4,
+    "R_unpooled_original_problems": 35,
+    "n_hard": 259,
+    "n_hard_formula": "n_now + P*R \u2014 the largest original-pair count any number of further pool sessions can produce, because D33 admits at most P pairs per prompt. It assumes NO yield model.",
+    "n_now": 119,
+    "unpooled_original_problem_ids": [
+      "mask_thru_lsb8",
+      "max8u",
+      "min8u",
+      "modcnt10",
+      "mult4x4",
+      "mux2to1_16b",
+      "mux2to1_8b",
+      "mux4to1_4b",
+      "mux4to1_8b",
+      "mux8to1_1b",
+      "muxtree4",
+      "nand3",
+      "neg4",
+      "nor2",
+      "nor4bus",
+      "oai21",
+      "onehot_valid8",
+      "parityfsm",
+      "piso8",
+      "popcount4",
+      "ram16x8",
+      "reg4_en",
+      "regbank2x8",
+      "rf_2r1w",
+      "rotr8",
+      "satcnt3",
+      "shl_ser8",
+      "shr_ser8",
+      "sqrom4",
+      "sync2ff",
+      "tff",
+      "univshift4",
+      "upcnt8",
+      "updowncnt4",
+      "xor3"
+    ]
+  },
+  "rule": "D101 (docs/DECISIONS.md), pre-registered BEFORE this script existed",
+  "segments": [
+    "None",
+    "pool_growth_01"
+  ],
+  "unit": "R3-3n"
+}

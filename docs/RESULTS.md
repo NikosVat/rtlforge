@@ -4071,3 +4071,100 @@ artifacts, nothing written, nothing promoted, no gate touched):
   yield.union dc4a6d928e6f.., pairs.jsonl 575ad17f0e39.., REJECT ce9056b75f08..,
   verdicts.jsonl 48fac24096a9.., verdicts.pool_growth_01.jsonl a3bc4a918021..,
   sft/pref/build_pairs.py f9b535bc3ffe.. (consumed UNMODIFIED, never edited).
+
+## 2026-08-08 — R3-3n PRE-REGISTER THE SEQ-PREFIX BRANCH RULE, THEN MEASURE REACHABILITY
+
+Offline, hermetic, no GPU, no network, pure Python over artifacts already on disk. ONE ruling pair
+(D101/D102), ONE script, ONE artifact, ONE test file. NO pair, cap, sort key or threshold changed;
+NO gate re-run; ZERO re-pins.
+
+### STEP 1 — D101 WRITTEN BEFORE ANY MEASUREMENT CODE EXISTED
+- `docs/DECISIONS.md` gained D101 (the branch rule) as its own append, verbatim, BEFORE
+  `scripts/r3_seq_reachability.py` was created. The script's FIRST action is `require_d101()`, which
+  hard-fails unless the file already carries a D101 entry naming BOTH `BRANCH G` and `BRANCH T`.
+  The ordering is the point: a measurement that can pick its own branch after seeing the numbers is
+  the post-hoc-criterion move D99 objected to.
+
+### STEP 2 — `python scripts/r3_seq_reachability.py`
+Everything read through an existing reader; nothing re-spelled, nothing guessed:
+- **C = 0.35**, located by `ast` in TWO hops with no fallback — `_apply_seq_cap`'s local `cap` ->
+  the `poolmod` import alias in the rule module -> `TEMPLATED_SEQ_CAP` in `sft/pref/pool.py`.
+- **P = 4**, located by `ast` as the single `ordered[:4]` slice in `_pairs_for_prompt`. Two slices
+  or none would hard-fail rather than assume 4.
+- The sort key was IMPORTED from `r3_seq_provenance.locate_sort_key()` and evaluated, never
+  re-quoted: `lambda p: (p['prompt_id'], p['chosen']['candidate_idx'], p['rejected']['candidate_idx'])`.
+- Pool + both pinned id lists via `r3_shard_plan.selected_ids` through `r3_cand_merge`'s map;
+  LEG_A ids via `r3_cand_overlap.eval_ids()`.
+- `sft/runs/r3_baseline/grade_base_4bit.json` **re-asserted BY SHA 9c3988bb02cc.. and never opened**
+  — no grade enters any computation in the artifact.
+
+**(a) FAMILY RULE — derived from the ids, proved total.** `family(id) = SEQ_TOKENS[id.split('_',1)[0]]`
+else `original`, where SEQ_TOKENS is derived at runtime from the pool and asserted to be a bijection:
+`cnt`->counters, `edge`->edge, `fsm`->fsm, `sh`->shift. Proved over all **350** pool problems: total,
+one family per id, and it reproduces the pool's own source split exactly (counters 45, edge 63,
+fsm 126, shift 36, original 80). The four families over the 176 pre-cap seq pairs are EXACTLY the
+four on record; a fifth fails the unit (tested).
+
+**(b) THE PINNED ORDER AND ITS BOUNDARIES.** 295 pairs after the <=4/prompt cap = 119 original +
+**176 templated_seq**, re-derived through `r3_build_pairs`' own pin/projection path and
+`build_pairs._pairs_for_prompt`. In the pinned order the families tile the 176 as four contiguous
+runs, so B_f is a running sum:
+
+| family   | count | B_f | kept @ allowance 64 | dropped | complete in prefix |
+|----------|-------|-----|---------------------|---------|--------------------|
+| counters | 29    | 29  | 29                  | 0       | YES                |
+| edge     | 36    | 65  | 35                  | 1       | no                 |
+| fsm      | 86    | 151 | 0                   | 86      | no                 |
+| shift    | 25    | 176 | 0                   | 25      | no                 |
+
+That kept/dropped column is **R3-3m's recorded split, re-derived** (counters 29/29, edge 35/36,
+fsm 0/86, shift 0/25) — the boundaries are not a second reading of the data.
+
+**(c) THE CEILING.** n_now = **119**, R = **35** unpooled `original` pool problems (80 originals
+minus the 45 across segment 1 and pool_growth_01), P = **4**, C = **0.35**. A(n_now) = **64**.
+n_hard = 119 + 4*35 = **259** — the largest original-pair count ANY number of further pool sessions
+can produce, because D33 admits at most 4 pairs/prompt. A(n_hard) = floor(0.35/0.65 * 259) = **139**.
+
+**(d) THE ABSENT FAMILIES.** fsm: B_f = 151, A(n_hard) = 139, reachable **False**, min n_orig
+**281**. shift: B_f = 176, A(n_hard) = 139, reachable **False**, min n_orig **327**. Both minima sit
+above the 259 ceiling.
+
+**(e) CLEARANCE BAND — CONTEXT ONLY, labelled `not_a_yield_model: true`.** At 0.5 / 1.0 / 2.6
+original pairs per new problem the projected n_orig is 136 / 154 / 210 and A is 73 / 82 / 113; the
+families completed are `{counters, edge}` at EVERY rate. These figures select NOTHING — the branch
+is decided by n_hard alone — and 2.619 remains ONE observation at n=21, not a validated rate.
+
+**(f) LEG_A COMPOSITION — COUNTS ONLY, no grade read.** Over the 197 leg-A problems: fsm 14,
+edge 7, counters 5, shift 4, non-sequential 167. **fsm and shift are present in the eval split and
+absent from the training input.**
+
+**(g) BRANCH = `T`.** Deciding comparison, written beside it in the artifact:
+`A(n_hard)=139 < B_fsm=151; A(n_hard)=139 < B_shift=176`. Under D101 that is BRANCH T — TRAIN ON
+THE ADMITTED SET AS-IS, composition as a pre-registered LIMITATION.
+
+### STEP 3 — idempotency
+- Run 1 and run 2 of `python scripts/r3_seq_reachability.py` ->
+  `sft/runs/r3_pairs/seq_reachability.union_None_pool_growth_01.json` sha256
+  **968dff9d691366ee7ac5c87ece37748f426e7d6ce80ad2aea5eb3221b3522b36 on both runs**; the second run
+  printed `NO-OP (byte-identical)`. No timestamps, no wall clock, no run ids in the file.
+
+### STEP 4 — D102
+- `docs/DECISIONS.md` gained D102, recording the branch the measurement SELECTED and quoting
+  n_now 119, R 35, P 4, C 0.35, n_hard 259, A(n_hard) 139, B_fsm 151, B_shift 176. D102 records
+  which branch fired; it does not restate or amend the rule. D101 stands as written.
+
+### GATES
+- `python scripts/r3_seq_reachability.py` (twice) — sha256 identical, second run NO-OP.
+- `sha256sum sft/runs/r3_pairs/seq_reachability.union_None_pool_growth_01.json` — 968dff9d6913.. .
+- `uv run --frozen pytest -q` — **796 passed, 779 skipped** (+5 = exactly the new tests; skips
+  UNMOVED, still the `HUMAN ACTION: none` skip at tests/test_state_human_action.py:114).
+- `bash scripts/unit_gate.sh` — **1566 passed, 3 skipped, 6 deselected** in the R0 image, first run,
+  no flake. File left VERBATIM (eighth unit running).
+- `git diff --stat -- scripts/unit_gate.sh .gitattributes` — **EMPTY**. The R3-3c glob already
+  covers the new artifact: `text: set`, `eol: lf`.
+- `python scripts/check_state.py` — STATE OK, both registries ELEVEN + THREE, ZERO re-pins.
+- PROTECTED SHAS RE-ASSERTED POST-WRITE, all unchanged: pairs.union 6fb32f3720e6..,
+  yield.union dc4a6d928e6f.., pairs.jsonl 575ad17f0e39.., REJECT ce9056b75f08..,
+  verdicts.jsonl 48fac24096a9.., verdicts.pool_growth_01.jsonl a3bc4a918021..,
+  seq_provenance bd604041250f.., grade_base_4bit 9c3988bb02cc..,
+  sft/pref/build_pairs.py f9b535bc3ffe.. (consumed UNMODIFIED, never edited).
