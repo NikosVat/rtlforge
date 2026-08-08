@@ -6,6 +6,7 @@ definitions are FROZEN before any screen data exists, and — since R3-2u landed
 pre-registration artifacts still carry the BYTES they were frozen with (section D).
 """
 import json
+import re
 
 import pytest
 
@@ -172,7 +173,62 @@ def test_every_frozen_name_pins_its_freeze_commit():
                                     "docs/specs/r3_arm_artifact_spec_v1.md@4ce8163"}
     for name, path in P.FROZEN_PATHS.items():
         assert name.split("@")[0] == path.relative_to(P.ROOT).as_posix()
-        assert len(name.split("@")[1]) >= 7, f"{name} does not name a freeze commit"
+        tag = name.split("@")[1]
+        # A freeze tag names WHERE the bytes were frozen: a >=7-char commit prefix (the R3-2u
+        # entries) or a unit id — the vocabulary D94/D95 already pin the candidate registry with
+        # (`@R3-3f`, `@R3-3h`). R3-3o's contract is pinned in the commit that CREATES it, so there
+        # is no earlier commit hash to name and the unit id is the only honest tag.
+        assert re.fullmatch(r"[0-9a-f]{7,40}|R\d+-\w+", tag), \
+            f"{name} does not name a freeze commit or a unit"
+
+
+# The FOUR entries as they stand at R3-3o, sha for sha — the literal MIRROR of P.FROZEN_SHAS, in
+# the shape tests/test_r3_cand_freeze.py uses for the candidate registry. R3-3e found that registry
+# holding ten pins while its mirror still carried nine literals and nothing was red; this registry
+# had no mirror at all until now, only a `keys() >=` subset check that a DROPPED pin passes.
+PINNED_AT_R3_3O = {
+    "scripts/r3_p1p4.py@f2bbb10":
+        "bc369748f16b4594da0b47272178b293e8933fbb336cfca477b5733f442688d6",
+    "tests/test_r3_p1p4.py@f2bbb10":
+        "09633a73bbdbef54d1567b2c6d7e271e38cb5339fecaabaed43f9b263eede48a",
+    "docs/specs/r3_arm_artifact_spec_v1.md@4ce8163":
+        "12929a7b7c0a871b6682bcd8495e81bdf343e0ac51775aaa5f703360b4c8aed1",
+    # ADDED at R3-3o (D103): the preference-training / P1-P4-arm pre-registration, pinned in the
+    # same commit that creates it and BEFORE it has a consumer.
+    "docs/specs/r3_train_contract_01.json@R3-3o":
+        "d7b48c46e1da439d59ea52b4c0e77a764546a0b8151adb87058da37ef9dbac38",
+}
+
+# The THREE as they stood at R3-3n. Kept as the negative control on R3-3o's "this is an ADDITION,
+# not a re-pin" claim: every one of these keys must still be present AND carry the SAME sha.
+THREE_BEFORE_R3_3O = {k: v for k, v in PINNED_AT_R3_3O.items()
+                      if not k.startswith("docs/specs/r3_train_contract_01.json")}
+
+
+def test_registry_matches_the_literal_mirror():
+    """THE DIVERGENCE GUARD. `==` on the whole dict, not a loop over one side, so a pin added,
+    dropped, re-keyed or re-valued in sft/eval/r3_p1_protocol.py without the matching literal edit
+    here fails RIGHT HERE — the R3-3f pattern, now applied to the P1-P4 registry too."""
+    assert P.FROZEN_SHAS == PINNED_AT_R3_3O
+    assert len(P.FROZEN_SHAS) == 4
+
+
+def test_r3_3o_was_an_addition_and_moved_no_existing_sha():
+    """No existing sha may move: the THREE that stood before this unit are present, unchanged, and
+    under their ORIGINAL keys. A re-pin is admissible only with a same-commit DECISIONS line (the
+    D94/D95 precedent); R3-3o made none, so there must be nothing to record."""
+    for key, sha in THREE_BEFORE_R3_3O.items():
+        assert P.FROZEN_SHAS.get(key) == sha, f"{key} moved — that is a RE-PIN, not an addition"
+    assert set(P.FROZEN_SHAS) - set(THREE_BEFORE_R3_3O) == {
+        "docs/specs/r3_train_contract_01.json@R3-3o"}
+
+
+def test_no_superseded_key_survives_as_a_sibling():
+    """A re-pin must REPLACE its key, never sit beside it — that is how a superseded pin gets
+    smuggled back in as an extra sibling. This registry has never re-pinned anything, so the
+    assertion is that no path appears under two freeze tags."""
+    paths = [k.split("@")[0] for k in P.FROZEN_SHAS]
+    assert len(paths) == len(set(paths)), f"a path is pinned under two freeze tags: {paths}"
 
 
 def test_freeze_guard_fires_on_a_mutated_byte(tmp_path, monkeypatch):

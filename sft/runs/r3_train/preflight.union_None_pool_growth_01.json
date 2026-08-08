@@ -1,0 +1,162 @@
+{
+  "arm_exists": false,
+  "arm_grade_path_when_it_exists": "sft/runs/r3_baseline/grade_arm_pref_4bit.json",
+  "contract": {
+    "path": "docs/specs/r3_train_contract_01.json",
+    "text_sha256": "d7b48c46e1da439d59ea52b4c0e77a764546a0b8151adb87058da37ef9dbac38"
+  },
+  "d97_eol_enumeration": {
+    "files": [
+      "sft/runs/r3_pairs/pairs.jsonl",
+      "sft/runs/r3_pairs/pairs.union_None_pool_growth_01.jsonl",
+      "sft/runs/r3_pairs/verdicts.jsonl",
+      "sft/runs/r3_pool_growth/cand_banner.pool_growth_01.shard0.txt",
+      "sft/runs/r3_pool_growth/cand_banner.pool_growth_01.shard1.txt",
+      "sft/runs/r3_pool_growth/cand_banner.pool_growth_01.txt",
+      "sft/runs/r3_pool_growth/cand_pip_freeze.pool_growth_01.shard0.txt",
+      "sft/runs/r3_pool_growth/cand_pip_freeze.pool_growth_01.shard1.txt",
+      "sft/runs/r3_pool_growth/cand_pip_freeze.pool_growth_01.txt",
+      "sft/runs/r3_pool_growth/r3_cand_preds.pool_growth_01.jsonl",
+      "sft/runs/r3_pool_growth/r3_cand_preds.pool_growth_01.shard0.jsonl",
+      "sft/runs/r3_pool_growth/r3_cand_preds.pool_growth_01.shard1.jsonl",
+      "sft/runs/r3_pool_growth/verdicts.pool_growth_01.jsonl"
+    ],
+    "n": 13,
+    "note": "this unit writes ONLY .json; the enumeration is asserted UNCHANGED across the write and no eol glob was added for a .json path",
+    "suffixes": [
+      ".jsonl",
+      ".txt"
+    ]
+  },
+  "decision": "D103",
+  "destination_git_attrs": {
+    "eol": "unspecified",
+    "text": "unspecified"
+  },
+  "nothing_staged": true,
+  "nothing_trained": true,
+  "re_derived": {
+    "arm_eval": {
+      "prompt_construction": {
+        "defined_in": "sft/kaggle/kernel_r3.py",
+        "derivation": "sft/kaggle/kernel_r3_baseline.py::_greedy calls _render exactly once; _render is imported from exactly one module (sft.kaggle.kernel_r3) and defined exactly once in sft/kaggle/kernel_r3.py",
+        "located_by": "ast",
+        "path": "sft.kaggle.kernel_r3._render",
+        "why": "the arm must be built through the SAME prompt path as the referent's 197 rows; a second renderer would be a confound on top of the arm (D39)"
+      },
+      "splits": [
+        [
+          "held_out.jsonl",
+          "held"
+        ],
+        [
+          "public.jsonl",
+          "public"
+        ],
+        [
+          "r2f_probe.jsonl",
+          "probe"
+        ]
+      ]
+    },
+    "arm_exists": false,
+    "disjointness": {
+      "ids_read_through": "r3_cand_overlap.eval_ids (the 197 referent preds rows), not re-spelled",
+      "intersection_n": 0,
+      "leg_a_ids_n": 197,
+      "rule": "HARD FAIL, no warning path \u2014 this is what makes P1-P4 mean anything",
+      "training_problem_ids_n": 67
+    },
+    "engagement": {
+      "imported_from": "scripts/r3_cand_ingest.py (the FROZEN ingest) -> sft.kaggle.cand_rows; the definition is IMPORTED, not re-spelled",
+      "min_distinct": 2,
+      "min_frac": 0.9,
+      "when": "BEFORE any verdict (D72)"
+    },
+    "families": {
+      "leg_a": {
+        "counters": 5,
+        "edge": 7,
+        "fsm": 14,
+        "non_sequential": 167,
+        "shift": 4
+      },
+      "leg_a_total": 197,
+      "training_problems": {
+        "counters": 9,
+        "edge": 14,
+        "non_sequential": 44
+      }
+    },
+    "inputs": {
+      "pairs": {
+        "n_pairs": 183,
+        "n_problems": 67,
+        "path": "sft/runs/r3_pairs/pairs.union_None_pool_growth_01.jsonl",
+        "resolved_through": "r3_build_pairs.pairs_for over r3_cand_merge.CandShardPaths \u2014 the ONE map, the same path r3_build_pairs itself uses",
+        "segments": [
+          "None",
+          "pool_growth_01"
+        ],
+        "sha256": "6fb32f3720e60274758f24b352f0000c5e1b2820f2e344c18fe5311e5e13294c",
+        "source_counts": {
+          "original": 119,
+          "templated_seq": 64
+        }
+      },
+      "yield_result": {
+        "admitted": true,
+        "handling": "READ and ASSERTED, NOT re-applied \u2014 re-applying the gate to an existing pair set is forbidden (D86/D87)",
+        "n_pairs_is_an_input": "the pair count is an INPUT to preference training. It is NOT an R3 number, NOT an accuracy, and is never placed beside base@4bit",
+        "path": "sft/runs/r3_pairs/r3_pair_yield_result.union_None_pool_growth_01.json",
+        "sha256": "dc4a6d928e6f363d4e3308fb112a55eacaf69dc9794e31c3c0fd6f34a60647f7"
+      }
+    },
+    "load_config": {
+      "applies_to": "TRAINING and ARM-EVAL alike",
+      "config": {
+        "compute_dtype": "float16",
+        "device_map": "{'': 0}",
+        "double_quant": false,
+        "dtype": "float16",
+        "load_in_4bit": true,
+        "quant_type": "nf4",
+        "revision": null
+      },
+      "source": "sft.r3_config.R3_ARM_LOAD_CONFIG \u2014 the SINGLE source (D56), IMPORTED and serialised, never re-typed",
+      "void_rule": "a training run under ANY other load config is VOID by this contract",
+      "why": "the confound that already cost this project a re-baseline once (D38/D39/D56)"
+    },
+    "verdict": {
+      "module": "sft/eval/r3_verdict.py",
+      "module_text_sha256": "c8a2a6b8013233538b1835b9c90b31240cb5a4852962b99060faf4e1751b5e30",
+      "referent": {
+        "artifact": "sft/runs/r3_baseline/grade_base_4bit.json",
+        "counts": {
+          "held": [
+            6,
+            12
+          ],
+          "probe": [
+            8,
+            30
+          ],
+          "public": [
+            46,
+            155
+          ]
+        },
+        "sha256": "9c3988bb02cc1b931857da5f04c4755c8bc8131f5fbbfc6c6b035dbb88904c18",
+        "status": "EXACT & FINAL \u2014 asserted BY SHA, never opened, never re-measured"
+      },
+      "thresholds": {
+        "P1_ALPHA": 0.05,
+        "P2_MAX_BASE_BREAKS": 2,
+        "P3_MAX_HELD_DROP": 1,
+        "P4_MEMO_FLAG_DELTA": 0.2
+      },
+      "thresholds_read_by": "ast, NO FALLBACK"
+    }
+  },
+  "unit": "R3-3o"
+}

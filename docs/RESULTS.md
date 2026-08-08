@@ -4168,3 +4168,153 @@ THE ADMITTED SET AS-IS, composition as a pre-registered LIMITATION.
   verdicts.jsonl 48fac24096a9.., verdicts.pool_growth_01.jsonl a3bc4a918021..,
   seq_provenance bd604041250f.., grade_base_4bit 9c3988bb02cc..,
   sft/pref/build_pairs.py f9b535bc3ffe.. (consumed UNMODIFIED, never edited).
+
+## 2026-08-08 — R3-3o PRE-REGISTER THE TRAINING RUN AND THE P1–P4 ARM, BEFORE ANY KERNEL EXISTS
+
+Offline, hermetic, no GPU, no network, no push. NOTHING was trained, generated, staged or graded;
+no training kernel was written. The unit's whole output is a ruling, a frozen contract, a preflight
+artifact and the first-ever execution of the aggregate stop rule against fabricated bytes.
+
+PRECONDITIONS (asserted, not repaired)
+  P0  `git status --porcelain` empty at HEAD 31a0cc8.
+  P1  docs/DECISIONS.md's last entry was D102. D103 appended FIRST, before any other file existed.
+  P2  BY SHA, without opening: grade_base_4bit.json 9c3988bb02cc.. (it lives at
+      sft/runs/r3_baseline/, not the r3_eval/ the spec named); pairs.jsonl 575ad17f0e39..; its
+      REJECT ce9056b75f08..; selection.json 94017e96980e.. — all four match.
+  P3  candidate registry ELEVEN, P1–P4 registry THREE; the candidate mirror asserts equality
+      outright (`C.FROZEN_SHAS == PINNED_AT_R3_3H`). **THE P1–P4 REGISTRY HAD NO EQUALITY MIRROR** —
+      only `P.FROZEN_SHAS.keys() >= {two names}`, a subset check a DROPPED pin passes. Fixed below.
+
+COMMANDS
+  python scripts/check_state.py                                        -> STATE OK (pre-work)
+  python scripts/r3_train_preflight.py --segment None --segment pool_growth_01 --emit-contract
+  python scripts/r3_train_preflight.py --smoke
+  uv run --frozen python scripts/r3_train_preflight.py --segment None --segment pool_growth_01  (x2)
+  uv run --frozen pytest -q
+  bash scripts/unit_gate.sh
+  python scripts/check_state.py
+
+D103 — THE PRE-REGISTRATION (appended before any other file in this unit)
+  The recipe is FIXED IN ADVANCE and is not a tuning surface: one recipe, one fixed epoch count, no
+  early stopping, no checkpoint selection. The FIRST run whose artifacts pass the pre-registered
+  engagement and parity checks IS the arm; a later run may be PRESERVED (D79) but never REPLACE it.
+  If P1–P4 does not clear under this recipe, THAT IS THE FINDING; a changed recipe is a NEW
+  pre-registration and a separate, disclosed contrast, never a swap-in.
+
+THE CONTRACT — docs/specs/r3_train_contract_01.json
+  text sha256 d7b48c46e1da439d59ea52b4c0e77a764546a0b8151adb87058da37ef9dbac38
+  Every pre-existing value READ from its existing source at build time and asserted equal to the
+  literal written into the contract; nothing hand-copied:
+    inputs       pairs.union_None_pool_growth_01.jsonl 6fb32f3720e6.. resolved via
+                 r3_build_pairs.pairs_for over CandShardPaths (the ONE map, repeatable --segment) —
+                 183 pairs, 67 problems, original 119 / templated_seq 64. Yield result
+                 dc4a6d928e6f.. `"admitted": true` READ and asserted, NOT re-applied (D86/D87).
+                 Recorded in the contract: 183 is an INPUT, never an R3 number.
+    disjointness 67 training ids INTERSECT 197 LEG_A ids = **0**, ids through
+                 r3_cand_overlap.eval_ids. HARD FAIL, no warning path.
+    load_config  IMPORTED from sft.r3_config.R3_ARM_LOAD_CONFIG (double_quant=False) and serialised;
+                 TRAINING and ARM-EVAL alike; any other config VOIDS the run (D38/D39/D56).
+    training     DPO, loss sigmoid, beta 0.1; LoRA r=16 alpha=32 dropout=0.05 over the attention+MLP
+                 projections; reference = the SAME 4-bit base with the adapter DISABLED (no separate
+                 reference weights); epochs 2 FIXED; per-device 1 x grad-accum 8 (effective 8);
+                 lr 5e-5 cosine, warmup_ratio 0.1; max_length 1536, max_prompt_length 512; gradient
+                 checkpointing on; **fp16 because the accelerator is Turing and bf16 is UNAVAILABLE —
+                 recorded as the REASON, not a preference**; seed BY CODE (D40); early_stopping
+                 false; checkpoint_selection "final, no selection"; n_runs 1. The DPO **library and
+                 version are NOT pinned from memory**: the FIELD is carried and R3-3p must fill it
+                 from the environment it actually runs in and assert the call signature BY
+                 INTROSPECTION, because the TRL DPO API has moved materially across majors.
+    arm          D71's arm: frozen greedy decode (do_sample=False, max_new_tokens=1024, k=1) over
+                 LEG_A_SPLITS' 197 rows under R3_ARM_LOAD_CONFIG, graded by
+                 eval.harness.grade_problem over rtlforge.verifier.core.evaluate (D80), into
+                 sft/runs/r3_baseline/grade_arm_pref_4bit.json — a NEW name, because
+                 grade_arm_4bit.json is TAKEN by R3-2u's positive control. **PROMPT PATH LOCATED BY
+                 ast AND UNAMBIGUOUS: `sft.kaggle.kernel_r3._render`** — kernel_r3_baseline.py's
+                 _greedy calls _render exactly once, _render is imported from exactly one module and
+                 defined exactly once there. The three other `_render` names in the tree render
+                 reports or JSON and are not candidates.
+    engagement   IMPORTED from the frozen ingest (scripts/r3_cand_ingest.py -> sft.kaggle.cand_rows):
+                 min_distinct 2, min_frac 0.90. Runs BEFORE any verdict (D72).
+    verdict      thresholds ast-read out of sft/eval/r3_verdict.py WITH NO FALLBACK and asserted
+                 equal to the four pre-registered literals: P1_ALPHA 0.05, P2_MAX_BASE_BREAKS 2,
+                 P3_MAX_HELD_DROP 1, P4_MEMO_FLAG_DELTA 0.20. Module text sha c8a2a6b80132.. pinned
+                 in the contract. Referent 9c3988bb.. public 46/155, held 6/12, probe 8/30 — EXACT &
+                 FINAL, asserted by sha, never opened.
+    secondary    NON-CONFIRMATORY (D102). LEG_A composition RE-DERIVED from the ids by R3-3n's rule:
+                 **fsm 14, edge 7, counters 5, shift 4, non-sequential 167 = 197** — matches D102
+                 exactly. Training composition, same rule: **counters 9, edge 14, non-sequential 44
+                 = 67, with fsm 0 and shift 0** — two of four sequential families, in numbers. The
+                 declared limitation is carried verbatim.
+    void         5 conditions, none repairable in place. forbidden: 6 items, present and tested.
+
+STEP C — THE FREEZE, AND A GAP CLOSED WHILE FIXING IT
+  Registry ownership was unambiguous: the contract pre-registers the P1–P4 ARM, which is the family
+  scripts/r3_p1p4.py and docs/specs/r3_arm_artifact_spec_v1.md already define, so it went to the
+  P1–P4 registry in sft/eval/r3_p1_protocol.py (the one check_state.py checks), NOT the candidate
+  one. THREE -> FOUR, an ADDITION: no existing sha moved, no key was re-keyed, the candidate
+  registry is still ELEVEN, ZERO re-pins this unit.
+  **THE MIRROR THIS REGISTRY NEVER HAD IS NOW THERE.** tests/test_r3_p1_protocol.py gained
+  PINNED_AT_R3_3O (all four literals) with `P.FROZEN_SHAS == PINNED_AT_R3_3O` asserted outright —
+  the R3-3f pattern — plus THREE_BEFORE_R3_3O as the negative control on the addition claim, and a
+  no-path-under-two-freeze-tags assertion so a superseded pin can never sit beside its replacement.
+  One existing assertion was WIDENED, not weakened: a freeze tag may now be a >=7-char commit prefix
+  OR a unit id (`R3-3o`), which is the vocabulary D94/D95 already pin the candidate registry with. A
+  contract pinned in the commit that creates it has no earlier commit hash to name.
+
+STEP D — THE PREFLIGHT AND ITS ARTIFACT
+  scripts/r3_train_preflight.py hard-REFUSES without D103 (tested), re-derives EVERY assertion above
+  against the world and compares to the frozen contract rather than trusting its literals, and wrote
+    sft/runs/r3_train/preflight.union_None_pool_growth_01.json
+    sha256 13c991c9aae7cc752e96dcb7c819eadb01e3b823997f17991c9dbe35762bd3ec
+  **BYTE-IDENTICAL across two runs; the second printed `NO-OP (byte-identical)`.**
+  `git check-attr text eol --` on the destination BEFORE writing: `text: unspecified`,
+  `eol: unspecified` — RECORDED, NOT REPAIRED. No eol glob was added for a .json path and
+  .gitattributes is byte-unchanged. The contract is pinned by TEXT sha (universal-newline decoded),
+  so a CRLF checkout cannot false-fire the freeze.
+  **ONE CORRECTION TO THE UNIT SPEC, RECORDED RATHER THAN PAPERED OVER.** The spec says to assert
+  "D97's count-tie is UNCHANGED — the 9-file {.jsonl,.txt} enumeration must not move". The 9 was the
+  enumeration AT R3-3i, over segment 2 alone; R3-3j then landed verdicts.pool_growth_01.jsonl under
+  the same glob, so the enumeration over both segment dirs is **13 today** (7 .jsonl + 6 .txt). That
+  movement is R3-3j's, already accounted for in its own record, and nothing here changed it. What
+  the preflight actually asserts is the invariant that is true and load-bearing: the enumeration is
+  captured BEFORE and AFTER the write and must be IDENTICAL, and its suffix set must be exactly
+  {.jsonl, .txt}. Both held — every artifact this unit wrote is .json. tests/test_eol_pins.py's own
+  count-tie (dirs holding an ingest_receipt*.json == len(SEGMENT_DIRS) == 2) is green and untouched.
+
+STEP E — THE STOP RULE, SMOKED ON SYNTHETIC INPUT (D104)
+  sft/eval/r3_verdict.py had NEVER executed. `--smoke` ran it ONCE, in a temp dir, on two
+  grade_r2f-shaped artifacts fabricated with `smoke_*` ids: it IMPORTS (including its
+  r2f_stats.mcnemar_exact and grade_r2f.assert_load_parity hops), ACCEPTS two artifacts through
+  main(), and RETURNS a decision object with all four criteria, decision_rule and load_config_parity
+  (rc=0, 9 top-level keys). **The numbers it produced are meaningless by construction and are
+  recorded nowhere as a result.** The smoke refuses on TWO independent grounds — any path resolving
+  inside sft/runs/ (LOCATION) and any protected sha (BYTES) — both tested, the second with a
+  protected artifact COPIED outside sft/runs/ so only the byte check can catch it. D104 records that
+  the module remains UNRUN against real artifacts and that D80 stands.
+
+TESTS — 25 NEW, PURE PYTHON, ZERO NEW SKIPS
+  tests/test_r3_train_contract.py (22): contract text sha as a literal; registry membership and
+  frozen_drift() == []; the ADDITION-not-re-pin assertion with the candidate registry still ELEVEN;
+  thresholds ast == contract == the four pre-registered values, with a NEGATIVE CONTROL proving the
+  reader has no fallback; the pairs sha literal, 183/67, 119/64 and `admitted: true`; intersection
+  == 0; the load config equals the one source; engagement equals the imported floor; the LEG_A
+  family table and fsm 0 / shift 0 in training; the referent by sha and never re-measured; the whole
+  fixed recipe; the DPO library as a FIELD not a memory; the arm's decode and its non-collision with
+  the positive control; the ast-located prompt path; 5 void conditions and all SIX forbidden items;
+  the secondary's verbatim limitation; the D103 refusal; both smoke refusals; and that the arm still
+  does not exist. tests/test_r3_p1_protocol.py (3): the equality mirror, the addition control, and
+  no path pinned under two freeze tags.
+
+GATES
+  uv run --frozen pytest -q      -> **821 passed, 779 skipped** (796 -> 821 = +25, exactly the new
+                                    tests; the skip count did NOT move — ninth unit at 779).
+  bash scripts/unit_gate.sh      -> **1591 passed, 3 skipped, 6 deselected** (1566 -> 1591 = +25),
+                                    FIRST run, no flake. File LEFT VERBATIM, ninth unit running.
+  python scripts/check_state.py  -> STATE OK.
+
+WHAT DID NOT MOVE
+  No training, no generation, no staging, no push, no GPU session, no kernel. TEMPLATED_SEQ_CAP
+  0.35 untouched; the sort NOT re-keyed; the yield gate NOT re-applied; pairs.jsonl, its REJECT,
+  selection.json and grade_base_4bit.json all re-assert byte-identical; grade_base_4bit.json never
+  opened; .gitattributes byte-unchanged; scripts/unit_gate.sh VERBATIM; the candidate registry still
+  ELEVEN with zero re-pins. **NO R3 NUMBER EXISTS AND THE P1–P4 CONTRAST HAS STILL NEVER RUN.**

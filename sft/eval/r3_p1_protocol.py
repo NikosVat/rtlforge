@@ -70,11 +70,21 @@ LEG_A = "A_4bit_nf4"
 # while its message advertised an unrelated bash change, and it went unnoticed until R3-2u's
 # precheck (D67). Text-sha256 via _sha_file — universal-newline decoded, so a CRLF checkout cannot
 # false-fire it.
+#
+# R3-3o adds a FOURTH entry: docs/specs/r3_train_contract_01.json, the preference-training and
+# P1-P4-arm pre-registration (D103). It belongs to THIS registry rather than the candidate one
+# because what it pre-registers is the P1-P4 ARM — the family scripts/r3_p1p4.py and
+# r3_arm_artifact_spec_v1.md already define — not a candidate-generation artifact. It is an
+# ADDITION: no sha above moved, no key was re-keyed, and the candidate registry stays at ELEVEN. It
+# is pinned in the SAME commit that creates it, BEFORE it has any consumer, so a contract that could
+# still be edited after a loss curve exists never exists.
 FROZEN_PATHS = {
     "scripts/r3_p1p4.py@f2bbb10": ROOT / "scripts/r3_p1p4.py",
     "tests/test_r3_p1p4.py@f2bbb10": ROOT / "tests/test_r3_p1p4.py",
     "docs/specs/r3_arm_artifact_spec_v1.md@4ce8163":
         ROOT / "docs/specs/r3_arm_artifact_spec_v1.md",
+    "docs/specs/r3_train_contract_01.json@R3-3o":
+        ROOT / "docs/specs/r3_train_contract_01.json",
 }
 FROZEN_SHAS = {
     "scripts/r3_p1p4.py@f2bbb10":
@@ -83,6 +93,8 @@ FROZEN_SHAS = {
         "09633a73bbdbef54d1567b2c6d7e271e38cb5339fecaabaed43f9b263eede48a",
     "docs/specs/r3_arm_artifact_spec_v1.md@4ce8163":
         "12929a7b7c0a871b6682bcd8495e81bdf343e0ac51775aaa5f703360b4c8aed1",
+    "docs/specs/r3_train_contract_01.json@R3-3o":
+        "d7b48c46e1da439d59ea52b4c0e77a764546a0b8151adb87058da37ef9dbac38",
 }
 
 # Files that would prove an R3 number exists. If ANY appears, this amendment is VOID (it stops

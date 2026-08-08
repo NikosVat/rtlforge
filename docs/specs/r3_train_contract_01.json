@@ -1,0 +1,216 @@
+{
+  "arm": {
+    "decode": {
+      "do_sample": false,
+      "k": 1,
+      "max_new_tokens": 1024
+    },
+    "definition": "D71 \u2014 the P1-P4 arm is the PREFERENCE-TRAINED model's FROZEN GREEDY DECODE over LEG_A_SPLITS. It cannot exist before R3-3l trains",
+    "grade_artifact": "sft/runs/r3_baseline/grade_arm_pref_4bit.json",
+    "grade_artifact_note": "BESIDE grade_base_4bit.json. grade_arm_4bit.json is TAKEN by R3-2u's base re-execution, which D71 reclassified a pipeline positive control; the preference-trained arm may not land on those bytes",
+    "graded_by": "eval.harness.grade_problem over rtlforge.verifier.core.evaluate \u2014 the ROW-LEVEL frozen path named by D80",
+    "rows_expected": 197
+  },
+  "decision": "D103",
+  "derived": {
+    "arm_eval": {
+      "prompt_construction": {
+        "defined_in": "sft/kaggle/kernel_r3.py",
+        "derivation": "sft/kaggle/kernel_r3_baseline.py::_greedy calls _render exactly once; _render is imported from exactly one module (sft.kaggle.kernel_r3) and defined exactly once in sft/kaggle/kernel_r3.py",
+        "located_by": "ast",
+        "path": "sft.kaggle.kernel_r3._render",
+        "why": "the arm must be built through the SAME prompt path as the referent's 197 rows; a second renderer would be a confound on top of the arm (D39)"
+      },
+      "splits": [
+        [
+          "held_out.jsonl",
+          "held"
+        ],
+        [
+          "public.jsonl",
+          "public"
+        ],
+        [
+          "r2f_probe.jsonl",
+          "probe"
+        ]
+      ]
+    },
+    "arm_exists": false,
+    "disjointness": {
+      "ids_read_through": "r3_cand_overlap.eval_ids (the 197 referent preds rows), not re-spelled",
+      "intersection_n": 0,
+      "leg_a_ids_n": 197,
+      "rule": "HARD FAIL, no warning path \u2014 this is what makes P1-P4 mean anything",
+      "training_problem_ids_n": 67
+    },
+    "engagement": {
+      "imported_from": "scripts/r3_cand_ingest.py (the FROZEN ingest) -> sft.kaggle.cand_rows; the definition is IMPORTED, not re-spelled",
+      "min_distinct": 2,
+      "min_frac": 0.9,
+      "when": "BEFORE any verdict (D72)"
+    },
+    "families": {
+      "leg_a": {
+        "counters": 5,
+        "edge": 7,
+        "fsm": 14,
+        "non_sequential": 167,
+        "shift": 4
+      },
+      "leg_a_total": 197,
+      "training_problems": {
+        "counters": 9,
+        "edge": 14,
+        "non_sequential": 44
+      }
+    },
+    "inputs": {
+      "pairs": {
+        "n_pairs": 183,
+        "n_problems": 67,
+        "path": "sft/runs/r3_pairs/pairs.union_None_pool_growth_01.jsonl",
+        "resolved_through": "r3_build_pairs.pairs_for over r3_cand_merge.CandShardPaths \u2014 the ONE map, the same path r3_build_pairs itself uses",
+        "segments": [
+          "None",
+          "pool_growth_01"
+        ],
+        "sha256": "6fb32f3720e60274758f24b352f0000c5e1b2820f2e344c18fe5311e5e13294c",
+        "source_counts": {
+          "original": 119,
+          "templated_seq": 64
+        }
+      },
+      "yield_result": {
+        "admitted": true,
+        "handling": "READ and ASSERTED, NOT re-applied \u2014 re-applying the gate to an existing pair set is forbidden (D86/D87)",
+        "n_pairs_is_an_input": "the pair count is an INPUT to preference training. It is NOT an R3 number, NOT an accuracy, and is never placed beside base@4bit",
+        "path": "sft/runs/r3_pairs/r3_pair_yield_result.union_None_pool_growth_01.json",
+        "sha256": "dc4a6d928e6f363d4e3308fb112a55eacaf69dc9794e31c3c0fd6f34a60647f7"
+      }
+    },
+    "load_config": {
+      "applies_to": "TRAINING and ARM-EVAL alike",
+      "config": {
+        "compute_dtype": "float16",
+        "device_map": "{'': 0}",
+        "double_quant": false,
+        "dtype": "float16",
+        "load_in_4bit": true,
+        "quant_type": "nf4",
+        "revision": null
+      },
+      "source": "sft.r3_config.R3_ARM_LOAD_CONFIG \u2014 the SINGLE source (D56), IMPORTED and serialised, never re-typed",
+      "void_rule": "a training run under ANY other load config is VOID by this contract",
+      "why": "the confound that already cost this project a re-baseline once (D38/D39/D56)"
+    },
+    "verdict": {
+      "module": "sft/eval/r3_verdict.py",
+      "module_text_sha256": "c8a2a6b8013233538b1835b9c90b31240cb5a4852962b99060faf4e1751b5e30",
+      "referent": {
+        "artifact": "sft/runs/r3_baseline/grade_base_4bit.json",
+        "counts": {
+          "held": [
+            6,
+            12
+          ],
+          "probe": [
+            8,
+            30
+          ],
+          "public": [
+            46,
+            155
+          ]
+        },
+        "sha256": "9c3988bb02cc1b931857da5f04c4755c8bc8131f5fbbfc6c6b035dbb88904c18",
+        "status": "EXACT & FINAL \u2014 asserted BY SHA, never opened, never re-measured"
+      },
+      "thresholds": {
+        "P1_ALPHA": 0.05,
+        "P2_MAX_BASE_BREAKS": 2,
+        "P3_MAX_HELD_DROP": 1,
+        "P4_MEMO_FLAG_DELTA": 0.2
+      },
+      "thresholds_read_by": "ast, NO FALLBACK"
+    }
+  },
+  "forbidden": [
+    "re-keying the sort",
+    "relaxing TEMPLATED_SEQ_CAP (D87)",
+    "re-applying the yield gate to an existing pair set",
+    "editing the 84-pair artifact or its REJECT (D91)",
+    "re-measuring base@4bit",
+    "amending any P1-P4 threshold"
+  ],
+  "recipe_is_not_a_tuning_surface": "one recipe, one fixed epoch count, no early stopping, no checkpoint selection. If P1-P4 does not clear under this recipe, THAT IS THE FINDING; any changed recipe is a NEW pre-registration and a SEPARATE, DISCLOSED contrast, and may never be swapped in as though it had been the plan",
+  "secondary_descriptive": {
+    "computed": "for BOTH arms or for NEITHER",
+    "declared_limitation": "Training sees TWO of FOUR sequential families. The 64 admitted templated_seq pairs are the alphabetically-first slice of 176 (counters 29/29 and edge 35/36 kept; fsm 0/86 and shift 0/25 dropped entirely), and D102 established by arithmetic that no number of further pool sessions can complete either missing family (A(n_hard)=139 < B_fsm=151 and < B_shift=176). NO EXTERNAL-VALIDITY OR MECHANISM CLAIM MAY BE MADE ACROSS fsm OR shift.",
+    "family_rule": "R3-3n's DERIVED rule, imported from scripts/r3_seq_reachability.py and not re-spelled: cnt->counters, edge, fsm, sh->shift, else non-sequential",
+    "status": "NON-CONFIRMATORY (D102)",
+    "what": "the per-family breakdown of BOTH arms"
+  },
+  "training": {
+    "adapter": {
+      "alpha": 32,
+      "dropout": 0.05,
+      "kind": "LoRA",
+      "r": 16,
+      "targets": "the attention + MLP projections"
+    },
+    "base_model_locked": "qwen2.5-coder-7b",
+    "beta": 0.1,
+    "checkpoint_selection": "final, no selection",
+    "early_stopping": false,
+    "effective_batch_size": 8,
+    "epochs": 2,
+    "epochs_fixed": true,
+    "gradient_accumulation_steps": 8,
+    "gradient_checkpointing": true,
+    "learning_rate": 5e-05,
+    "library": {
+      "assertion_owed": "R3-3p must assert the DPO call signature BY INTROSPECTION and FAIL LOUDLY if any kwarg pre-registered here is absent from the installed API",
+      "filled_by": "R3-3p (the kernel unit), FROM THE ENVIRONMENT IT ACTUALLY RUNS IN",
+      "name": null,
+      "pinned_from_memory": false,
+      "version": null,
+      "why_not_pinned_here": "the DPO API has moved MATERIALLY across TRL majors \u2014 beta, the loss type, the reference-model handling and the max_length / max_prompt_length kwargs have each changed home at least once. A hand-written call from memory is a KNOWN failure mode and it would surface INSIDE an unrecoverable GPU session. The FIELD is carried here; the value is not guessed offline."
+    },
+    "loss": "sigmoid",
+    "lr_scheduler_type": "cosine",
+    "max_length": 1536,
+    "max_prompt_length": 512,
+    "n_runs": 1,
+    "n_runs_rule": "D103: the FIRST run whose artifacts pass the pre-registered engagement and parity checks IS the arm. A later run may be PRESERVED as a record (D79) but may never REPLACE it.",
+    "objective": "DPO",
+    "per_device_train_batch_size": 1,
+    "precision": {
+      "bf16": false,
+      "compute": "fp16",
+      "reason": "the accelerator is Turing (T4); bf16 is UNAVAILABLE on it. This is a HARDWARE CONSTRAINT recorded as the REASON, not a preference and not a knob"
+    },
+    "reference_model": {
+      "construction": "the SAME 4-bit base with the adapter DISABLED",
+      "separate_reference_weights": false,
+      "why": "a second set of reference weights is a second load config waiting to happen (D38/D39/D56)"
+    },
+    "seed": {
+      "policy": "BY CODE (D40)",
+      "why": "a seed passed by hand is a seed that can be re-passed after seeing a loss"
+    },
+    "warmup_ratio": 0.1
+  },
+  "unit": "R3-3o",
+  "void_conditions": {
+    "any_one_voids_the_run": [
+      "row count != 197",
+      "load-config parity mismatch read from the PREDS rows (D65)",
+      "engagement below the imported floor",
+      "non-finite loss",
+      "any training example whose problem id is in LEG_A_SPLITS"
+    ],
+    "rule": "ANY ONE of these VOIDS the run. NONE is repairable in place: a voided run is preserved as a record and re-run under this SAME contract, never patched into an arm."
+  },
+  "what": "the PRE-REGISTERED contract for the R3-3l preference-training run and the P1-P4 arm it produces, frozen BEFORE any training kernel, any weight movement and any arm artifact exists"
+}
