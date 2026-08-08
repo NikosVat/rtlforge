@@ -4420,3 +4420,68 @@ still never run, `sft/eval/r3_verdict.py` is still UNRUN against real artifacts,
 `sft/runs/r3_baseline/grade_arm_pref_4bit.json` is ABSENT, and base@4bit stays EXACT & FINAL at
 public 46/155, held 6/12, probe 8/30. 183 pairs is an INPUT and is not an R3 number. The PROBE
 session is the one pending human step.
+
+## 2026-08-09 — R3-3q PRE-REGISTER THE LIBRARY ADDENDUM BEFORE THE PROBE RECEIPT EXISTS
+Offline, pure Python, no GPU, nothing staged, nothing pushed, no session booked, NO artifact under
+docs/specs/. Ran IN PARALLEL with the operator's PROBE session and did not disturb it.
+
+STEP 0 — all six preconditions green before anything was written:
+  git status --porcelain          -> empty; git rev-parse --short HEAD -> b1f3c6b
+  python scripts/check_state.py   -> STATE OK
+  contract text sha256            -> d7b48c46e1da439d59ea52b4c0e77a764546a0b8151adb87058da37ef9dbac38
+  registries                      -> P1-P4 FOUR / candidate ELEVEN, drift-free (62 mirror tests pass)
+  sft/runs/r3_train/probe_receipt.json -> ABSENT (no receipt consumed, real or otherwise)
+  git diff b1f3c6b -- scripts/r3_pref_probe.py -> empty (unmodified)
+
+STEP 1 — D106 appended FIRST, before a line of code. Four clauses: (a) the CLOSED FIELD SET is
+EXACTLY training.library.name + training.library.version, the contract never edited/re-pinned;
+(b) two mutually exclusive forms decided by the receipt — CLOSE only on a validator-green receipt,
+REFUSAL with both fields null + the FIRST unsatisfiable key verbatim, and a REFUSAL BLOCKS the TRAIN
+session; (c) device_name / is_bf16_supported as DISCLOSURE ONLY beside a literal
+"recipe_changed": false; (d) the builder written and tested BEFORE any receipt, the artifact pinned
+FIFTH by the LATER unit — R3-3q pins NOTHING.
+
+STEP 2 — RESOLVED BY INSPECTION, NOT BY REFACTOR. scripts/r3_pref_probe.py already exposes
+`validate(receipt, contract, contract_sha)` and `require_d105(path)` as importable, side-effect-free
+functions under a `if __name__ == "__main__"` guard. So the YES branch applies: the validator is
+IMPORTED VERBATIM, that file was NOT touched, no inertness proof was owed, and its text sha
+094b65cc08a31979c81403b0ffb5d856beaa02d110ab84bd29d92f8007a25d6c is asserted by test (text sha, not
+byte sha — a CRLF checkout under core.autocrlf must not read as a moved file).
+
+STEP 3 — scripts/r3_addendum_build.py, six checks IN ORDER: 1 no D106 -> refuse; 2 receipt path
+absent -> refuse naming the path, nothing written; 3 receipt contract sha not d7b48c46e1da.. ->
+refuse; 4 the IMPORTED validator red -> refuse, EXCEPT CONTRACT UNSATISFIABLE which takes D106 (b)'s
+REFUSAL branch; 5 any divergence from the frozen contract in a mandated hyperparameter -> refuse
+NAMING THE KEY, read through the kernel's OWN CONFIG_SLOTS so no hyperparameter literal is re-spelled;
+6 emit. Bytes are json.dumps(sort_keys=True, indent=2) + "\n" written with newline="\n"; a
+byte-identical rebuild prints NO-OP and exits 0, a differing one HARD-FAILS non-zero and leaves the
+first answer untouched.
+
+STEP 4 — tests/test_r3_addendum_builder.py, 17 tests, pure Python, synthetic receipts in tmp dirs,
+ZERO new skips, no network, no torch/trl. The receipt shape is REUSED from tests/test_r3_pref_kernel.py
+(_receipt over REAL signatures) rather than re-spelled. Covers every listed case plus: the builder
+holds no second copy of the resolution logic (grep over TOKENIZER_CANDIDATES / REFERENCE_NAMES /
+build_call), the legacy `tokenizer` trainer shape, divergent_key returning None on a faithful receipt,
+and the grep-level assertion that NO path under scripts/ or sft/ writes to
+docs/specs/r3_train_contract_01.json.
+
+DEFINITION OF DONE — every command run, every one passing:
+  uv run --frozen pytest -q tests/test_r3_addendum_builder.py   -> 17 passed
+  uv run --frozen pytest -q                                     -> 873 passed, 778 skipped
+                                                                   (+17 vs R3-3p's 856; skips FLAT)
+  python scripts/check_state.py                                 -> STATE OK
+  test ! -e docs/specs/r3_train_addendum_01.json                -> OK (absent)
+  test ! -e sft/runs/r3_train/probe_receipt.json                -> OK (absent)
+  uv run --frozen python scripts/r3_addendum_build.py sft/runs/r3_train/probe_receipt.json
+      -> exit 1, "NO RECEIPT AT sft\runs\r3_train\probe_receipt.json: the addendum is built FROM an
+         observation and there is none. Run the PROBE session first (D105 c). Nothing written."
+         Nothing written.
+  git diff --stat -> docs/DECISIONS.md only; lists NEITHER scripts/unit_gate.sh NOR .gitattributes
+  contract text sha still d7b48c46e1da..; registries FOUR / ELEVEN
+  D97 {.jsonl,.txt} enumeration over the two SEGMENT_DIRS captured BOTH sides -> EQUAL AS LISTS at 13
+
+WHAT DID NOT HAPPEN: no re-pins, no fifth registry entry, no artifact under docs/specs/ or sft/runs/,
+scripts/unit_gate.sh LEFT VERBATIM (eleventh unit running), .gitattributes unchanged, nothing staged
+or pushed, no session booked, the STATE ## HUMAN ACTION three-step PROBE guide left substantively
+unchanged. No sort re-keyed, no cap relaxed, no yield gate re-applied, no threshold amended,
+base@4bit not re-measured. The P1-P4 contrast has still never run and no R3 number exists.
