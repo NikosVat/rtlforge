@@ -3975,3 +3975,99 @@ and from `gating_criteria`; plus the committed union artifact and the untouched 
 - `bash scripts/unit_gate.sh` -> **1557 passed, 3 skipped, 6 deselected** (was 1540; +17), first
   run, no flake. **unit_gate.sh LEFT VERBATIM** (sixth unit), as were r3_verdict.py,
   build_pairs.py, pool.py and .gitattributes (all `git diff --quiet HEAD` clean).
+
+## 2026-08-08 — R3-3m RULE D99, THEN MEASURE WHAT THE SEQ PREFIX ACTUALLY SELECTS
+
+Offline, hermetic, no GPU, no network, pure Python over artifacts already on disk. NO pair set was
+rebuilt into the repo, NO gate was re-applied, TEMPLATED_SEQ_CAP untouched at 0.35 (D87), the
+<=4/prompt cap and the D33 ladder untouched, scripts/unit_gate.sh left VERBATIM, ZERO re-pins,
+registries still ELEVEN + THREE, no new dependency. Nothing trained; base@4bit untouched;
+sft/eval/r3_verdict.py still UNRUN.
+
+### STEP 0 — state read, every path resolved through the ONE map
+- `python scripts/check_state.py` -> STATE OK before any edit.
+- Nothing hardcoded: the provenance script resolves its inputs and its output directory through
+  `r3_build_pairs.pairs_for([None, "pool_growth_01"])`, which sorts and de-duplicates the segment
+  set BEFORE it reaches any filename (the R3-3k canonicalisation), and reads the segment id lists
+  through `r3_cand_merge.segment_ids`. Resolved and CONFIRMED present:
+  pairs.union_None_pool_growth_01.jsonl / pair_build_receipt.union_None_pool_growth_01.json.
+
+### STEP 1 — the D99 / D91 disposition RECORDED VERBATIM (D100), no code changed on its account
+- Appended to docs/DECISIONS.md as D100, quoting the ruling in full. D91 stays as written
+  (append-only); the 84-pair artifact 575ad17f0e39.. and its REJECT ce9056b75f08.. are untouched.
+
+### STEP 2 — the invariant pinned in code (3 new tests, tests/test_r3_build_pairs_union.py)
+Mirrors the module's (a)-(f) naming; sections (g), (h), (i). Pure Python, no subprocess, no marker.
+- (g) PREFIX — same seq candidate list (200 pairs, fed in REVERSED order) at n_orig=55 and 119:
+  `max_templated_seq_allowed` 29 and 64, `result(55) == result(119)[:29]` TRUE, and the allowance
+  equals floor(cap/(1-cap)*n_orig) computed off poolmod.TEMPLATED_SEQ_CAP itself.
+- (h) MONOTONE — n_orig over {0,1,13,55,56,80,119,120,371}: for every n' >= n,
+  set(result(n)) is a subset of set(result(n')) AND result(n) == result(n')[:len(result(n))]
+  (a PREFIX, not merely a subset), and the allowance never decreases. Companion test: the surviving
+  set is a function of SORT ORDER, not arrival order (shuffled input -> identical result;
+  result == sorted(ids)[:64]).
+- (i) ORDER-INVARIANCE ON BYTES — `R.run(segments=[None, pool_growth_01], out_root=fwd)` and the
+  reverse into `rev`: pairs, receipt AND yield result all byte-identical, and the forward pass
+  reproduces the promoted union pairs byte-for-byte.
+- NOT A DUPLICATE, and which prior test covers what: R3-3k's
+  `test_a_segment_is_repeatable_and_the_name_is_order_invariant` pins the order-invariance of the
+  NAMES only. (i) pins the BYTES of all three artifacts — which is the surface the order-dependence
+  R3-3k actually observed broke (pairs agreed; receipt and yield did not). No R3-3k test was edited.
+- `uv run --frozen pytest -q tests/test_r3_build_pairs_union.py` -> 21 passed (17 -> 21, +4 = the
+  three lettered invariants plus the sort-order companion), 0 skipped.
+
+### STEP 3 — scripts/r3_seq_provenance.py, and the measurement
+    python scripts/r3_seq_provenance.py
+Writes sft/runs/r3_pairs/seq_provenance.union_None_pool_growth_01.json. The output stem is taken
+from the pairs artifact's own resolved name, so the two files cannot disagree about the canonical
+segment set. Covered by the existing R3-3c `sft/runs/r3_pairs/*.json` eol glob — `git check-attr`
+reports `text: set` + `eol: lf`; **.gitattributes was NOT edited.**
+- SORT KEY, LOCATED AT RUNTIME, NEVER HAND-COPIED: the script `ast`-parses scripts/r3_build_pairs.py
+  to find the alias it imports sft.pref.build_pairs under (`BP`), resolves the module file, finds
+  `_apply_seq_cap`, and requires EXACTLY ONE `sorted(key=lambda ...)` inside it — any other count,
+  a non-tuple key, or a non-field element raises SystemExit rather than falling back. Extracted:
+  `lambda p: (p['prompt_id'], p['chosen']['candidate_idx'], p['rejected']['candidate_idx'])`,
+  fields ["prompt_id", "chosen.candidate_idx", "rejected.candidate_idx"].
+- COUNTS: n_pairs 183, n_original 119, n_templated_seq 64, seq_share 0.349727, cap 0.35,
+  allowance 64 computed from n_orig 119, pre-cap seq 176, dropped 112, prefix SATURATED (64 == 64).
+  The recomputed allowance is asserted equal to the receipt's `max_templated_seq_allowed` — a
+  mismatch hard-fails as "the pair artifact and its receipt describe different builds".
+- COVERAGE per class: originals cover 44 problems, templated_seq 23, intersection **0** (a problem
+  is original XOR templated_seq by pool source), total 67. All 23 seq-only problems listed.
+- PER-PROBLEM HISTOGRAM (final admitted pairs, i.e. after BOTH caps):
+  original {1:10, 3:27, 4:7}; templated_seq {1:4, 2:1, 3:14, 4:4}; all {1:14, 2:1, 3:41, 4:11}.
+- <=4/PROMPT CAP UTILISATION: 11 prompts at 4, 41 at 3, 1 at 2, 14 at 1; share at the cap 0.164179.
+- CONCENTRATION OF THE 64: 23 distinct problems; top-5 (cnt_down_18376a14 4, cnt_modn_tc_0087f281 4,
+  edge_either_e067858b 4, edge_sync2ff_9ea1108b 4, cnt_down_630b431d 3) = share 0.296875.
+- SEGMENT ATTRIBUTION: original 55 from segment 1 + 64 from pool_growth_01; templated_seq 64, ALL
+  from segment 1, zero from pool_growth_01 (D89 selected `original` only). Every paired problem
+  resolves to exactly one segment; a problem in two segments or in none hard-fails.
+
+### STEP 3b — THE FINDING: the independence D99 names as assumed DOES NOT HOLD
+Read-only, out of band (the pre-cap seq set reconstructed in memory from the same two verdict
+artifacts, nothing written, nothing promoted, no gate touched):
+- The sort key is ALPHABETICAL BY PROBLEM ID and nothing else. Problem ids carry the family as their
+  prefix, so an alphabetical prefix IS a family prefix.
+- Of 176 pre-cap templated_seq pairs over 59 problems, the surviving 64 over 23 problems are:
+  **counters 29/29, edge 35/36, fsm 0/86, shift 0/25.** Two families are excluded ENTIRELY.
+- The prefix is also correlated with an outcome-relevant property: `prompt_has_pass` share is
+  **0.922 among the kept 64 vs 0.598 among the dropped 112**; mean rung_delta 2.078 vs 1.884.
+- The kept 23 problems are exactly the alphabetically-first 23 of the 59 (asserted True).
+- NOTHING WAS DONE ABOUT IT IN THIS UNIT, deliberately: changing the key after seeing which families
+  it excludes is the D99 post-hoc-criterion objection applied to the remedy. The pair set is
+  unchanged, the cap is unchanged, the gate was not re-applied. This is a planning-chat call.
+
+### STEP 4 — idempotency
+- Run 1 and run 2 of `python scripts/r3_seq_provenance.py` -> the JSON is sha256
+  **bd604041250fd92590a89d73287f993de88140104ed255fbde295cde9323f09d on both runs**; the second run
+  printed `NO-OP (byte-identical)`. No timestamps, no wall clock, no run ids anywhere in the file.
+
+### GATES
+- `python scripts/r3_seq_provenance.py` (twice) — sha256 identical, second run NO-OP.
+- `uv run --frozen pytest -q` — host green (see the report_back block for the count).
+- `python scripts/check_state.py` — STATE OK.
+- `bash scripts/unit_gate.sh` via report_back — the whole suite in the R0 image, file VERBATIM.
+- PROTECTED SHAS RE-ASSERTED POST-WRITE, all unchanged: pairs.union 6fb32f3720e6..,
+  yield.union dc4a6d928e6f.., pairs.jsonl 575ad17f0e39.., REJECT ce9056b75f08..,
+  verdicts.jsonl 48fac24096a9.., verdicts.pool_growth_01.jsonl a3bc4a918021..,
+  sft/pref/build_pairs.py f9b535bc3ffe.. (consumed UNMODIFIED, never edited).

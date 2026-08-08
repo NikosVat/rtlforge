@@ -1,0 +1,208 @@
+{
+  "claim": "MEASUREMENT ONLY of what the templated_seq PREFIX selects (D99). No pair set was rebuilt, no gate was re-applied, TEMPLATED_SEQ_CAP is untouched at 0.35 (D87). None of these numbers is an R3 number and none may be placed beside base@4bit.",
+  "counts": {
+    "allowance": 64,
+    "allowance_computed_from_n_orig": 119,
+    "allowance_formula": "floor(cap / (1 - cap) * n_orig)",
+    "cap": 0.35,
+    "dropped_by_the_cap": 112,
+    "n_original": 119,
+    "n_pairs": 183,
+    "n_templated_seq": 64,
+    "pre_cap_templated_seq": 176,
+    "prefix_is_saturated": true,
+    "seq_share": 0.349727
+  },
+  "coverage": {
+    "problems_both": 0,
+    "problems_original": 44,
+    "problems_templated_seq": 23,
+    "problems_total": 67,
+    "seq_only_problems": [
+      "cnt_down_18376a14",
+      "cnt_down_630b431d",
+      "cnt_down_943fcd18",
+      "cnt_modn_tc_0087f281",
+      "cnt_modn_tc_97429174",
+      "cnt_modn_tc_ac3968c3",
+      "cnt_up_d82a88fb",
+      "cnt_up_fcaeca1d",
+      "cnt_updown_1bf9ec91",
+      "edge_debounce_02d679fc",
+      "edge_either_3361ec93",
+      "edge_either_e067858b",
+      "edge_one_shot_857e0fbb",
+      "edge_one_shot_886fd3b5",
+      "edge_pulse_stretch_354999fb",
+      "edge_pulse_stretch_5acfe759",
+      "edge_pulse_stretch_9b6295e2",
+      "edge_rising_44a4ad1e",
+      "edge_rising_531c3575",
+      "edge_sync2ff_2cfa0c4f",
+      "edge_sync2ff_762dad9a",
+      "edge_sync2ff_9ea1108b",
+      "edge_sync2ff_bb84871a"
+    ]
+  },
+  "inputs": {
+    "pair_build_receipt.union_None_pool_growth_01.json": "4faa502819d90abdaa90a2898c21812cb3eb5708a446a21f1bcfc2a1e2e7975c",
+    "pairs.union_None_pool_growth_01.jsonl": "6fb32f3720e60274758f24b352f0000c5e1b2820f2e344c18fe5311e5e13294c"
+  },
+  "per_problem_pair_histogram": {
+    "all": {
+      "1": 14,
+      "2": 1,
+      "3": 41,
+      "4": 11
+    },
+    "note": "counts are over the FINAL admitted pairs, i.e. AFTER both the <=4/prompt cap and the seq prefix truncation",
+    "original": {
+      "1": 10,
+      "3": 27,
+      "4": 7
+    },
+    "templated_seq": {
+      "1": 4,
+      "2": 1,
+      "3": 14,
+      "4": 4
+    }
+  },
+  "prefix_concentration": {
+    "distinct_problems": 23,
+    "n_selected": 64,
+    "top_5": [
+      {
+        "count": 4,
+        "problem_id": "cnt_down_18376a14"
+      },
+      {
+        "count": 4,
+        "problem_id": "cnt_modn_tc_0087f281"
+      },
+      {
+        "count": 4,
+        "problem_id": "edge_either_e067858b"
+      },
+      {
+        "count": 4,
+        "problem_id": "edge_sync2ff_9ea1108b"
+      },
+      {
+        "count": 3,
+        "problem_id": "cnt_down_630b431d"
+      }
+    ],
+    "top_5_share": 0.296875
+  },
+  "prompt_cap_utilisation": {
+    "cap": 4,
+    "prompts_at": {
+      "1": 14,
+      "2": 1,
+      "3": 41,
+      "4": 11
+    },
+    "prompts_at_the_cap_share": 0.164179
+  },
+  "segment_attribution": {
+    "original": {
+      "adder8u": "pool_growth_01",
+      "addsub8": "pool_growth_01",
+      "alu4": "pool_growth_01",
+      "aoi22": "None",
+      "arb4_fixed": "pool_growth_01",
+      "avg8u": "None",
+      "clkdiv2": "pool_growth_01",
+      "clr_lsb8": "pool_growth_01",
+      "clz8": "pool_growth_01",
+      "cmp4s": "None",
+      "ctz8": "pool_growth_01",
+      "dec3to8": "pool_growth_01",
+      "dec8": "None",
+      "demux1to4": "pool_growth_01",
+      "demux1to8": "pool_growth_01",
+      "downcnt8": "None",
+      "encnt6": "pool_growth_01",
+      "eq6": "pool_growth_01",
+      "eqconst8": "pool_growth_01",
+      "fedge_det": "pool_growth_01",
+      "fulladder1": "None",
+      "gt4u": "pool_growth_01",
+      "gte8": "pool_growth_01",
+      "imply2": "None",
+      "inc8": "pool_growth_01",
+      "inrange8": "pool_growth_01",
+      "inv8": "pool_growth_01",
+      "iszero8": "None",
+      "loadcnt8": "None",
+      "lsb_isolate8": "pool_growth_01",
+      "lutrom8": "pool_growth_01",
+      "magcmp8": "None",
+      "maj3": "pool_growth_01",
+      "mod3fsm": "None",
+      "onehot2bin4": "None",
+      "prioenc4": "None",
+      "prioenc8": "None",
+      "redge_det": "None",
+      "rotl8": "None",
+      "seqdet101": "None",
+      "seqdet1101": "None",
+      "subborrow8": "None",
+      "tlc3": "None",
+      "xorreduce6": "None"
+    },
+    "per_segment_pair_counts": {
+      "original": {
+        "None": 55,
+        "pool_growth_01": 64
+      },
+      "templated_seq": {
+        "None": 64
+      }
+    },
+    "templated_seq": {
+      "cnt_down_18376a14": "None",
+      "cnt_down_630b431d": "None",
+      "cnt_down_943fcd18": "None",
+      "cnt_modn_tc_0087f281": "None",
+      "cnt_modn_tc_97429174": "None",
+      "cnt_modn_tc_ac3968c3": "None",
+      "cnt_up_d82a88fb": "None",
+      "cnt_up_fcaeca1d": "None",
+      "cnt_updown_1bf9ec91": "None",
+      "edge_debounce_02d679fc": "None",
+      "edge_either_3361ec93": "None",
+      "edge_either_e067858b": "None",
+      "edge_one_shot_857e0fbb": "None",
+      "edge_one_shot_886fd3b5": "None",
+      "edge_pulse_stretch_354999fb": "None",
+      "edge_pulse_stretch_5acfe759": "None",
+      "edge_pulse_stretch_9b6295e2": "None",
+      "edge_rising_44a4ad1e": "None",
+      "edge_rising_531c3575": "None",
+      "edge_sync2ff_2cfa0c4f": "None",
+      "edge_sync2ff_762dad9a": "None",
+      "edge_sync2ff_9ea1108b": "None",
+      "edge_sync2ff_bb84871a": "None"
+    }
+  },
+  "segments": [
+    "None",
+    "pool_growth_01"
+  ],
+  "sort_key": {
+    "direction": "ascending; the cap keeps the PREFIX of this order and drops the tail",
+    "expression": "lambda p: (p['prompt_id'], p['chosen']['candidate_idx'], p['rejected']['candidate_idx'])",
+    "fields": [
+      "prompt_id",
+      "chosen.candidate_idx",
+      "rejected.candidate_idx"
+    ],
+    "function": "_apply_seq_cap",
+    "located_via": "scripts/r3_build_pairs.py imports it as `BP`",
+    "rule_module": "sft/pref/build_pairs.py",
+    "selection_criterion": "SORT ORDER ONLY \u2014 no quality, difficulty or coverage term appears in the key; this is the fact D99 says is unmeasured"
+  },
+  "unit": "R3-3m"
+}
