@@ -4710,4 +4710,16 @@ and STILL NOT IN THE P1-P4 REGISTRY. Registries FOUR / ELEVEN, drift-free. No pr
 PREF=1 PROBE=0, no tokenizing or counting over the 183 admitted pairs, no remedy selected, no
 threshold, sort key, cap or 84-pair artifact touched, base@4bit not re-measured. ZERO existing test
 files edited. The P1-P4 contrast has still never run and no R3 number exists.
+CLOSE-OUT, RECORDED AS IT HAPPENED. The FIRST close-out was RED and the guard that caught it was
+tests/test_context_files.py::test_state_is_compact — STATE.md stood at 63 non-empty lines against a
+hard cap of 60 (the budget the R3-3o commit message names is machine-checked, not a convention).
+Fixed in ddf7e74 by folding the ratify-or-reject checklist from four numbered steps to three, WITHOUT
+dropping content: the evidence read and the refusal read are now one step whose command prints the
+evidence file FIRST and the addendum second, so "the new evidence file is the first read" still
+holds. STATE 63 -> 60. In that same interleaved local run three OTHER tests failed —
+test_push_guard.py (2) and test_r3_cand_kernel.py::test_unsharded_cand_staging_is_unchanged — and all
+38 PASS when those two files are run alone; that is the shared `sft/kaggle/.push` stage-path
+transient already standing in STATE since R3-3g, observed again and again NOT repaired. The clean
+close-out is ddf7e74: host 896 passed / 778 skipped, gate 1666 passed / 2 skipped / 6 deselected,
+STATE OK, FLAGS none.
 RATIFICATION IS STILL THE NEXT GATE AND ONLY A HUMAN CAN PERFORM IT (D107 d, D108 e).
