@@ -121,12 +121,25 @@ def test_guide_names_all_four_artifacts_and_flag():
     exactly the repeat this test's own R3-2v note forbids. When there is no operator step, STATE
     takes the no-op form scripts/check_state.check_human_action already accepts, and this test has
     nothing to check. Restoring the guide is a decision about the NEXT push, not a way to make this
-    test pass."""
+    test pass.
+
+    R3-3r: the rule is about guides that describe A PUSH, and until now every human action was one.
+    Ratifying an artifact already on disk is an operator step with NO staging, NO Kaggle session and
+    therefore NO flag line to bake or abort on. Demanding one would force a ratification guide to
+    name PROBE_FLAG_LINE, aiming the operator at a re-push of a session that has already run — the
+    exact failure the R3-2v note above forbids. So the flag-line rule is now CONDITIONAL on the guide
+    describing a push, and a non-push guide must name NO flag line at all (it must not half-aim the
+    operator at one). Deliberately NOT a skip: the skip count is a tracked number."""
     state = (ROOT / "docs" / "STATE.md").read_text()
     if re.search(r"(?m)^(?:##\s*)?HUMAN ACTION:\s*none\s*$", state):
         pytest.skip("STATE carries the no-op HUMAN ACTION form — no push guide to check")
     sec = state[state.index("## HUMAN ACTION"):]
     flags = [f for f in PUSH_ARTIFACTS if f in sec]
+    if "build_and_push.sh" not in sec:
+        assert flags == [], (
+            f"the guide stages nothing, yet names {flags} — a non-push guide carrying a flag line "
+            "half-aims the operator at a session it is not asking for")
+        return
     assert len(flags) == 1, (
         f"the guide must name EXACTLY ONE baked flag line, found {flags or 'none'} of "
         f"{sorted(PUSH_ARTIFACTS)} — an operator cannot be aimed at two pushes at once")

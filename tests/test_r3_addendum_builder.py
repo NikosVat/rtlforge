@@ -246,5 +246,7 @@ def test_this_unit_pins_nothing_and_writes_no_artifact():
 
     assert P.frozen_drift() == [] and len(P.FROZEN_SHAS) == 4, "the P1-P4 registry stays at FOUR"
     assert C.frozen_drift() == [] and len(C.FROZEN_SHAS) == 11, "the candidate registry stays at 11"
-    assert not AB.DEFAULT_OUT.exists(), (
-        "R3-3q writes NO addendum — the artifact is emitted by the LATER unit that has a receipt")
+    # R3-3r RETIRED the third assertion here (`not AB.DEFAULT_OUT.exists()`). It asserted a TRANSIENT
+    # repo state — that no receipt had landed yet — and R3-3r is the pre-registered unit whose whole
+    # job is to falsify it. The INVARIANT it was reaching for is the two above, and they still hold:
+    # running the builder on a REAL receipt pins NOTHING. Ratification is a separate, human gate.

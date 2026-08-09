@@ -4485,3 +4485,140 @@ scripts/unit_gate.sh LEFT VERBATIM (eleventh unit running), .gitattributes uncha
 or pushed, no session booked, the STATE ## HUMAN ACTION three-step PROBE guide left substantively
 unchanged. No sort re-keyed, no cap relaxed, no yield gate re-applied, no threshold amended,
 base@4bit not re-measured. The P1-P4 contrast has still never run and no R3 number exists.
+
+## 2026-08-09 — R3-3r INGEST THE REAL PROBE RECEIPT AND RUN THE PRE-REGISTERED ADDENDUM BUILDER
+
+**THE PROBE RAN AND IT SAID NO.** Evidence-ingest + build only. Nothing trained, nothing staged,
+nothing pushed, the frozen recipe untouched and the contract's text sha unmoved. BOTH outcomes were
+successful outcomes of this unit; the receipt selected the REFUSAL branch and the builder was not
+steered toward a resolution.
+
+STEP 0 — all six preconditions green BEFORE any write:
+  git log --oneline -1                           -> 5eabf52
+  git status --porcelain                         -> `?? sft/runs/r3_train/probe_receipt.json`, nothing else
+  uv run --frozen python scripts/check_state.py  -> STATE OK
+  uv run --frozen pytest -q tests/test_r3_train_contract.py tests/test_r3_addendum_builder.py
+      tests/test_r3_cand_freeze.py tests/test_r3_p1_protocol.py tests/test_r3_pref_kernel.py
+                                                 -> 102 passed. THIS is what asserts the contract text
+                                                    sha d7b48c46e1da.. and the validator sha
+                                                    094b65cc08a3..; neither was recomputed by hand.
+  git diff --quiet -- scripts/r3_addendum_build.py  -> clean (byte-unmodified since 5eabf52)
+  git diff --quiet -- scripts/r3_pref_probe.py      -> clean
+  grep -n D106 docs/DECISIONS.md                    -> present, line 1209
+
+STEP 1 — THE RECEIPT FROZEN AS TRACKED EVIDENCE, BEFORE ITS CONTENTS WERE READ FOR ANY DECISION.
+  sha256 sft/runs/r3_train/probe_receipt.json ->
+    153881224761e321d1c15ac5f8899943dcf89add9c2fd96344d32a7453734639   (8221 bytes)
+  copied VERBATIM (no reformat, no re-serialise) to docs/evidence/r3/probe_receipt_15388122.json;
+  `cmp` IDENTICAL; both sha256 equal. The original is LEFT IN PLACE so the validator path keeps
+  working, and it was NOT `git add -f`'d.
+
+WHAT THE RECEIPT SAYS — read from the JSON, not from the console line the operator saw elided:
+  run_id a5fd9564-56ba-4b9b-8729-4f5ea9edde3e | kernel rtlforge-r3-3p-r3-pref | 2026-08-09T00:10:25Z
+  unit R3-3p | "trained": false | path "probe" | kernel_script kernel_r3_pref.py
+  library: trl 1.9.1
+  versions: transformers 5.14.1, accelerate 1.14.0, torch 2.10.0+cu128, peft 0.19.1,
+            bitsandbytes 0.49.2, datasets 5.0.0
+  PYTHON VERSION: ABSENT FROM THE RECEIPT. The unit asked for it; the receipt records none. Logged as
+  an absence — NOT invented, NOT back-filled from this host.
+  device Tesla T4 | cuda_available true | is_bf16_supported TRUE | import_failures {}
+  config_class trl.DPOConfig (138 accepted names) | trainer_class trl.DPOTrainer (13)
+  N = 150 accepted parameter names = the DEDUPED UNION of the two, and that union equals the
+  message's "Observed:" list EXACTLY (asserted, not eyeballed).
+  unsatisfiable.key = `max_prompt_length` — no home on either. resolved_call = null: the kernel
+  refused BEFORE any weight loaded, which is precisely what D105 built `build_call` to do.
+
+STEP 2 — THE BUILDER RUN UNMODIFIED, EXACTLY AS D106 PRE-REGISTERED IT (its docstring line 18, which
+is also STATE's NEXT ACTION line). No edit, no added flag, no override, and no argument was required
+that D106 had not already spelled — no pre-registration defect.
+  uv run --frozen python scripts/r3_addendum_build.py sft/runs/r3_train/probe_receipt.json
+  VERDICT LINE, VERBATIM:
+    ADDENDUM REFUSAL - slot 'max_prompt_length' has no home on the installed DPO API ->
+    docs/specs/r3_train_addendum_01.json. THE TRAIN SESSION IS BLOCKED (D106 b).
+  DETERMINISM: a second run into a separate --out produced the same verdict and `cmp` reported the two
+  artifacts BYTE-IDENTICAL; the duplicate was deleted. A third run at the default path printed
+  `NO-OP - ... already holds exactly these bytes.` and exited 0.
+  ARTIFACT: docs/specs/r3_train_addendum_01.json sha256
+    e4f6e0fd02875f0bb31f5d5852b117fff14cc30b9be187114592a8260501a94c
+    "satisfied": false | training.library {name: null, version: null} | unsatisfiable_key
+    "max_prompt_length" | the full 150-name message copied VERBATIM | disclosure {device_name
+    "Tesla T4", is_bf16_supported true, recipe_changed FALSE} | contract_text_sha256 d7b48c46e1da43..
+  A REFUSAL CLOSES NEITHER LIBRARY FIELD.
+
+STEP 3 — THE RESOLUTION IS KAGGLE'S, NOT THIS MACHINE'S. The load-bearing property of the whole
+mechanism, now tested four ways rather than asserted:
+  - grep-level: no `import trl|transformers|torch`, no `from` them, no `import_module()` naming them,
+    and the string `importlib` does not appear in the builder at all.
+  - transitive: under a meta_path finder raising ImportError on all three, a COLD import of
+    r3_addendum_build + r3_pref_probe + sft.kaggle.kernel_r3_pref still succeeds — module-level
+    stdlib-only, by design, now checked rather than claimed.
+  - behavioural: under that finder the builder runs to completion on synthetic CLOSE and REFUSAL
+    receipts and emits BYTE-IDENTICAL output to the unblocked run.
+  - on the REAL evidence: with trl/transformers/torch unimportable, the builder rebuilds the
+    COMMITTED artifact BYTE FOR BYTE from docs/evidence/r3/probe_receipt_15388122.json.
+  - provenance: mutating the receipt's `unsatisfiable` block changes the artifact with it, so the
+    observed-parameter list is read from the receipt JSON and never re-derived from a live signature.
+
+STEP 4 — NOTHING DOWNSTREAM MOVED.
+  contract text sha d7b48c46e1da..              -> UNMOVED; training.library still name:null/version:null
+  scripts/r3_pref_probe.py text sha 094b65cc08a3.. -> UNMOVED
+  git diff --quiet 5eabf52 -- docs/specs/r3_train_contract_01.json scripts/r3_pref_probe.py
+      sft/kaggle/kernel_r3_pref.py scripts/unit_gate.sh .gitattributes   -> ALL CLEAN
+  scripts/unit_gate.sh VERBATIM (TWELFTH consecutive unit). ZERO re-pins.
+  Registries FOUR / ELEVEN, drift-free.
+  D97 {.jsonl,.txt} enumeration over the two SEGMENT_DIRS, BOTH SIDES -> EQUAL AS LISTS at 13. The
+  evidence file is `.json` under docs/ and does not perturb it. The 13 paths are pinned LITERALLY in
+  the new test, so a swap — not merely a count change — goes red.
+
+TESTS — tests/test_r3_addendum_ingest.py, 13 tests, pure Python, tmp dirs, synthetic receipts, no
+network, no GPU, no trl/torch/transformers, ZERO new skips.
+
+DISCLOSED DEVIATION FROM THIS UNIT'S STEP-4 DIFF ENUMERATION — TWO EXISTING TEST FILES WERE EDITED.
+The prompt enumerated the diff as: the addendum artifact, docs/evidence/r3/, the new test file, and
+the brain files. Two pre-existing assertions became false BY CONSTRUCTION the moment this unit did
+its job, and the DoD requires a green suite, so both were retired rather than skipped — the skip
+count is a tracked number and stayed FLAT at 778:
+  1. tests/test_r3_addendum_builder.py::test_this_unit_pins_nothing_and_writes_no_artifact asserted
+     `not AB.DEFAULT_OUT.exists()`. That is a claim about a TRANSIENT repo state — that no receipt had
+     landed yet — and R3-3r is the pre-registered unit whose entire purpose is to falsify it. The two
+     assertions beside it (P1-P4 registry == 4 drift-free, candidate registry == 11 drift-free) are
+     the real invariant, still pass, and were left exactly as written.
+  2. tests/test_state_human_action.py::test_guide_names_all_four_artifacts_and_flag demanded EXACTLY
+     ONE baked flag-line token in any non-`none` HUMAN ACTION guide. Every human action until now was
+     a Kaggle push; a ratify-or-reject checklist stages nothing, so satisfying that rule would have
+     forced this guide to name PROBE_FLAG_LINE and aim the operator at re-pushing a session that has
+     already run — the exact failure the test's own R3-2v note forbids. The flag-line rule is now
+     CONDITIONAL on the guide describing a push, and a non-push guide must name NO flag line at all.
+     This is the SECOND generalization of this same test for the same reason (R3-3p made it a table).
+  3. .gitattributes GAINED TWO eol=lf LINES, and this one is REQUIRED rather than merely permitted.
+     `git config core.autocrlf` is TRUE on this machine, and BOTH new artifacts are hashed BY RAW
+     BYTES: docs/evidence/r3/probe_receipt_15388122.json at 153881224761e3.. is the identity the
+     addendum binds to, and docs/specs/r3_train_addendum_01.json is compared BYTE FOR BYTE against a
+     rebuild that writes LF. Unpinned, a fresh clone checks both out CRLF and BOTH assertions go red
+     — the exact hazard R3-2u, R3-2y, R3-3a and R3-3i each recorded and pinned for, one artifact
+     class later. Caught by `git add`'s own "LF will be replaced by CRLF" warning, and pinned in the
+     same unit that created the artifacts, BEFORE anything downstream hashes them. Note the frozen
+     CONTRACT needs no such line and still has none: it is hashed by TEXT sha (_sha_text), which is
+     CRLF-immune by construction — that asymmetry is deliberate and is why only these two are pinned.
+NEITHER edit weakened a gate, removed a guard, relaxed a threshold, or added a skip; the .gitattributes
+addition only makes existing pinned hashes survive a fresh clone.
+
+DEFINITION OF DONE — every command run, every one passing:
+  uv run --frozen python scripts/check_state.py  -> STATE OK
+  uv run --frozen pytest -q                      -> 886 passed, 778 skipped (+13 vs R3-3q's 873;
+                                                    skips FLAT, ZERO new skips)
+  bash scripts/unit_gate.sh                      -> 1656 passed, 2 skipped, 6 deselected
+                                                    (1626 -> 1656 = +30 = R3-3q's 17 + this unit's 13;
+                                                    R3-3q did not re-run the gate. Deselected UNCHANGED.)
+  uv run --frozen python scripts/report_back.py  -> the block shown as this session's final output
+
+WHAT DID NOT HAPPEN: the frozen recipe not modified; the contract's text sha not moved and the file
+never opened for writing; NO fifth registry entry; NO re-pins; nothing staged, nothing pushed, no
+session booked; `max_prompt_length` neither dropped nor re-routed onto `max_length` or
+`truncation_mode`; the PROBE not re-run in hope of a friendlier image; is_bf16_supported=True on a
+Turing card recorded as DISCLOSURE and not treated as licence to revisit fp16 (D78); base@4bit not
+re-measured; the sort not re-keyed; TEMPLATED_SEQ_CAP not relaxed; the yield gate not re-applied; the
+84-pair artifact and its REJECT untouched. sft/runs/r3_train/probe_receipt.json is deliberately LEFT
+UNTRACKED — sft/runs/ is NOT gitignored in this repo, so this unit staged explicit paths and never ran
+`git add -A`. The P1-P4 contrast has still never run and no R3 number exists.
+RATIFICATION IS THE NEXT GATE AND ONLY A HUMAN CAN PERFORM IT (D107 d).

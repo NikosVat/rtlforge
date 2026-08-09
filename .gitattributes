@@ -53,3 +53,10 @@ sft/runs/r3_pool_growth/*.json text eol=lf
 # and the ingest receipt pin over them goes red. Pinned BEFORE any receipt hashes them.
 sft/runs/r3_pool_growth/*.jsonl text eol=lf
 sft/runs/r3_pool_growth/*.txt text eol=lf
+# R3-3r: the probe receipt frozen as evidence, and the addendum built from it. The receipt's RAW-BYTE
+# sha256 (153881224761e3..) is the identity the addendum binds to and is pinned in
+# tests/test_r3_addendum_ingest.py; the addendum is compared BYTE FOR BYTE against a rebuild that
+# writes LF. Without these lines a fresh clone under core.autocrlf=true checks both out CRLF and both
+# assertions go red — the same hazard R3-2u/2y/3a/3i each recorded, one artifact class later.
+docs/evidence/r3/*.json text eol=lf
+docs/specs/r3_train_addendum_01.json text eol=lf
