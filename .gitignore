@@ -21,3 +21,7 @@ sft/runs/*/audit_grades.json
 sft/runs/*/r2f_adapter/adapter_model.safetensors
 sft/runs/*/r2f_adapter/tokenizer.json
 *.bak
+# R3-3r: the PROBE receipt stays on disk so scripts/r3_pref_probe.py keeps working, but the
+# TRACKED copy is docs/evidence/r3/probe_receipt_15388122.json. Ignored so it is never swept into a
+# commit by `git add -A`, and never `git add -f`d.
+sft/runs/r3_train/probe_receipt.json
