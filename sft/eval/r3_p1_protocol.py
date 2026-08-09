@@ -85,6 +85,8 @@ FROZEN_PATHS = {
         ROOT / "docs/specs/r3_arm_artifact_spec_v1.md",
     "docs/specs/r3_train_contract_01.json@R3-3o":
         ROOT / "docs/specs/r3_train_contract_01.json",
+    "docs/specs/r3_train_contract_02.json@R3-3s":
+        ROOT / "docs/specs/r3_train_contract_02.json",
 }
 FROZEN_SHAS = {
     "scripts/r3_p1p4.py@f2bbb10":
@@ -95,6 +97,24 @@ FROZEN_SHAS = {
         "12929a7b7c0a871b6682bcd8495e81bdf343e0ac51775aaa5f703360b4c8aed1",
     "docs/specs/r3_train_contract_01.json@R3-3o":
         "d7b48c46e1da439d59ea52b4c0e77a764546a0b8151adb87058da37ef9dbac38",
+    # R3-3s adds a FIFTH entry (D109). The operator REJECTED the refusal and selected R-III, so the
+    # prompt bound left the trainer and became a DATASET-SIDE precondition under a NEW name. Contract
+    # 01 is NOT re-pinned, NOT edited and NOT superseded — its sha above is byte-for-byte what R3-3o
+    # froze, and contract 02 stands BESIDE it as a second, separately disclosed pre-registration.
+    # Pinned in the SAME commit that creates it, BEFORE any retention count over the 183 pairs exists.
+    "docs/specs/r3_train_contract_02.json@R3-3s":
+        "b40db0a1f5692e5ab9c153260ab3839aa8a3495601f7d0193169a9cb3237c78e",
+}
+
+# RAW-BYTE pins, keyed into FROZEN_PATHS above. The text sha is CRLF-immune, which is what makes it
+# the right pin for a spec — and exactly why it cannot notice a CRLF checkout. Contract 02 is
+# compared byte-for-byte against an LF rebuild by its writer's NO-OP path, so the raw sha is a real
+# and separate claim; .gitattributes carries the eol=lf line that keeps it green on a fresh clone
+# (the R3-2u/2y/3a/3i/3r hazard, seventh recording). Contract 01 is deliberately absent: R3-3o pinned
+# it by TEXT alone and adding a raw pin now would be a re-pin of a frozen artifact.
+FROZEN_RAW_SHAS = {
+    "docs/specs/r3_train_contract_02.json@R3-3s":
+        "b40db0a1f5692e5ab9c153260ab3839aa8a3495601f7d0193169a9cb3237c78e",
 }
 
 # Files that would prove an R3 number exists. If ANY appears, this amendment is VOID (it stops
@@ -316,14 +336,27 @@ def frozen_shas() -> dict[str, str]:
     return {name: _sha_file(p) for name, p in FROZEN_PATHS.items()}
 
 
+def frozen_raw_shas() -> dict[str, str]:
+    """RAW-byte sha256 of the entries that carry a raw pin. Separate from frozen_shas() because the
+    two answer different questions: text drift is an EDIT, raw drift can also be a line-ending
+    rewrite on checkout."""
+    return {name: hashlib.sha256(FROZEN_PATHS[name].read_bytes()).hexdigest()
+            for name in FROZEN_RAW_SHAS}
+
+
 def frozen_drift() -> list[str]:
     """The names whose bytes no longer match their freeze — empty when the freeze holds.
 
     Replaces assert_no_r3_number() as the standing guard once the arm data lands: 'no R3 number
     exists' expires by design, but 'the evaluator and the contract predate the rows' must hold
-    forever, and it is the one the paper leans on."""
+    forever, and it is the one the paper leans on.
+
+    R3-3s: an entry drifts if EITHER its text sha or (where pinned) its raw-byte sha moved."""
     now = frozen_shas()
-    return sorted(name for name, want in FROZEN_SHAS.items() if now.get(name) != want)
+    moved = {name for name, want in FROZEN_SHAS.items() if now.get(name) != want}
+    raw = frozen_raw_shas()
+    moved |= {name for name, want in FROZEN_RAW_SHAS.items() if raw.get(name) != want}
+    return sorted(moved)
 
 
 def _check() -> int:

@@ -65,3 +65,9 @@ docs/specs/r3_train_addendum_01.json text eol=lf
 # tests/test_r3_upstream_evidence.py, and a pin that depends on a glob nobody may narrow is a pin
 # with a silent failure mode. Same hazard, sixth recording: R3-2u/2y/3a/3i/3r.
 docs/evidence/r3/upstream_trl_removal_01.json text eol=lf
+# R3-3s: contract 02, the R-III pre-registration (D109). It is pinned in the P1-P4 registry by TEXT
+# sha AND by RAW BYTES, and its writer proves idempotency by comparing the committed bytes against
+# an LF rebuild — so a fresh clone under core.autocrlf=true would turn the raw pin and the NO-OP
+# path red together. Contract 01 needs no such line: it is pinned by TEXT sha only, which is
+# CRLF-immune. Same hazard, seventh recording: R3-2u/2y/3a/3i/3r/3s-a.
+docs/specs/r3_train_contract_02.json text eol=lf

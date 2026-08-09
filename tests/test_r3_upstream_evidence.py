@@ -143,7 +143,7 @@ def test_this_unit_pins_nothing_and_the_addendum_is_still_out_of_the_registry():
     import r3_cand_protocol as C
     from sft.eval import r3_p1_protocol as P
 
-    assert P.frozen_drift() == [] and len(P.FROZEN_SHAS) == 4, "the P1-P4 registry stays at FOUR"
+    assert P.frozen_drift() == [] and len(P.FROZEN_SHAS) == 5, "the P1-P4 registry is FIVE since R3-3s pinned contract 02 (D109)"
     assert C.frozen_drift() == [] and len(C.FROZEN_SHAS) == 11, "the kernel registry stays at ELEVEN"
     blob = json.dumps(P.FROZEN_SHAS, default=str) + json.dumps(C.FROZEN_SHAS, default=str)
     assert "r3_train_addendum_01.json" not in blob, (

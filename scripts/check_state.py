@@ -62,6 +62,10 @@ def main():
     check_human_action(t)
     print(f"STATE OK  |  phase='{phase}'  active='{a}'"); sys.exit(0)
 
+EXPECTED_P1_PINS = 5    # sft/eval/r3_p1_protocol.FROZEN_SHAS  — R3-3s added contract 02 (D109)
+EXPECTED_CAND_PINS = 11  # scripts/r3_cand_protocol.FROZEN_SHAS — unchanged since R3-3f/3h
+
+
 def check_frozen():
     """FAIL if any pre-registration artifact drifted from the commit it was frozen at.
 
@@ -76,6 +80,12 @@ def check_frozen():
                                     sampled kernel, the sha-pinned selection)"""
     sys.path.insert(0, str(ROOT))
     from sft.eval import r3_p1_protocol as P  # stdlib-only, safe on the bare host interpreter
+    # R3-3s: the COUNTS were only ever asserted in the test mirrors, so a pin silently DROPPED from a
+    # registry left check_state.py green — drift is a sha comparison over the keys that ARE present,
+    # and a key that is gone has no sha to compare. FIVE (+contract 02 @R3-3s, D109) / ELEVEN.
+    if len(P.FROZEN_SHAS) != EXPECTED_P1_PINS:
+        fail(f"P1-P4 registry holds {len(P.FROZEN_SHAS)} pins, expected {EXPECTED_P1_PINS} — a pin "
+             "was added or dropped without updating this count and its literal test mirror.")
     moved = P.frozen_drift()
     if moved:
         now = P.frozen_shas()
@@ -84,6 +94,9 @@ def check_frozen():
             + ". Restore the frozen bytes (git checkout <freeze commit> -- <path>); do NOT re-pin "
               "the constant to make this pass.")
     import r3_cand_protocol as C  # stdlib-only; scripts/ was put on sys.path at module import
+    if len(C.FROZEN_SHAS) != EXPECTED_CAND_PINS:
+        fail(f"candidate registry holds {len(C.FROZEN_SHAS)} pins, expected {EXPECTED_CAND_PINS} — "
+             "a pin was added or dropped without updating this count and its literal test mirror.")
     moved = C.frozen_drift()
     if moved:
         now = C.frozen_shas()

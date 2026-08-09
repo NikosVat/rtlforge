@@ -4723,3 +4723,166 @@ transient already standing in STATE since R3-3g, observed again and again NOT re
 close-out is ddf7e74: host 896 passed / 778 skipped, gate 1666 passed / 2 skipped / 6 deselected,
 STATE OK, FLAGS none.
 RATIFICATION IS STILL THE NEXT GATE AND ONLY A HUMAN CAN PERFORM IT (D107 d, D108 e).
+
+## 2026-08-09 — R3-3s REJECT THE REFUSAL AND PRE-REGISTER R-III: THE PROMPT BOUND MOVES DATASET-SIDE
+
+THE OPERATOR ANSWERED THE R3-3s HUMAN GATE IN WORDS: **REJECT, remedy R-III.** This unit wrote the
+decision FIRST, then derived and froze a SECOND contract, then pinned it. It applied nothing, counted
+nothing over the 183 admitted pairs, trained nothing and probed nothing.
+docs/specs/r3_train_contract_01.json WAS NEVER OPENED FOR WRITING (D105 a, D67).
+
+### STEP 0 — eight preconditions, all green before anything was written
+    git status --porcelain                              -> EMPTY (HEAD a25eeeb)
+    uv run --frozen python scripts/check_state.py       -> STATE OK
+    contract 01 TEXT sha                                -> d7b48c46e1da..   (asserted by test)
+    docs/specs/r3_train_addendum_01.json                -> e4f6e0fd0287..  satisfied False
+                                                           library {'name': None, 'version': None}
+    docs/evidence/r3/upstream_trl_removal_01.json       -> c876c4649f42..
+    registries                                          -> FOUR / ELEVEN, drift-free,
+                                                           the addendum in NEITHER
+    uv run --frozen pytest -q tests/test_r3_upstream_evidence.py tests/test_r3_addendum_ingest.py
+                                                        -> 23 passed
+    contract 01 st_mtime_ns                             -> 1786193678674862500
+
+The working tree was CLEAN rather than "clean except the untracked receipt": sft/runs/r3_train/
+probe_receipt.json is now GITIGNORED at .gitignore:27. That is stronger than untracked — `git add -A`
+cannot sweep it up at all. docs/evidence/r3/ still holds the tracked copy.
+
+### STEP 1 — D109 ON DISK BEFORE THE CONTRACT EXISTED
+D109 appended to docs/DECISIONS.md (7930 chars) with all seven clauses: (a) REJECT + R-III selected,
+R-I and R-II rejected FOR THIS PATH but left ENUMERATED in D108 (c); (b) the bound changes MECHANISM,
+NOT VALUE; (c) EXCLUSION, never TRUNCATION; (d) the measurement specified before any count exists,
+with contract 01's silence recorded as OPEN ITEMS; (e) POST_BOUND_ADMISSION fixed BLIND and explicitly
+NOT the yield gate; (f) both library fields still null and closable only by observation; (g) nothing
+measured. The writer scripts/r3_train_contract_02_write.py HARD-REFUSES unless D109 is on disk — the
+same gate shape require_d105 / require_d106 / require_d108 use, and that refusal is TESTED.
+
+### STEP 2 — contract 01 read READ-ONLY (mode "r", once)
+    BOUND  training.max_prompt_length = 512 (int)
+    BASE   training.base_model_locked = 'qwen2.5-coder-7b'
+    chat_template mentioned? False | add_special_tokens mentioned? False
+
+**THE TWO SILENCES ARE THE FINDING OF THIS STEP.** A token budget is only a budget once its units are
+fixed, and two of the three units are not. They are written into contract 02 as LITERAL NULL beside
+two open items the applying unit must resolve against a NAMED source and RECEIPT; an unreceipted
+resolution VOIDS the count (D109 d). This unit did not guess either.
+
+### STEPS 3-6 — the artifact, the delta, the untouched contract, idempotency
+    uv run --frozen python scripts/r3_train_contract_02_write.py
+    CONTRACT 01 text sha256 d7b48c46e1da.. | training.max_prompt_length = 512
+                                           -> dataset_prompt_budget.budget_tokens (VALUE UNCHANGED)
+      top_added:      ['dataset_prompt_budget', 'derived_from', 'remedy']
+      top_removed:    []
+      leaves_removed: ['training.max_prompt_length']
+      leaves_changed: ['decision', 'unit']
+      leaves_added:   31, all under dataset_prompt_budget/derived_from/remedy
+    CONTRACT 02 WRITTEN — docs/specs/r3_train_contract_02.json
+
+    TEXT sha256 b40db0a1f5692e5ab9c153260ab3839aa8a3495601f7d0193169a9cb3237c78e
+    RAW  sha256 b40db0a1f5692e5ab9c153260ab3839aa8a3495601f7d0193169a9cb3237c78e
+    CRLF present: False | 13 top-level keys | training.library {'name': None, 'version': None}
+    remedy R-III
+
+TEXT and RAW are the same string only because the file is pure-LF ASCII; the test asserts BOTH so a
+later non-ASCII edit cannot silently make the two registry pins disagree.
+
+**THE DELTA IS PROVED, NOT ASSERTED.** `delta()` flattens both contracts to dotted leaf paths and the
+test compares the result against a LITERAL, then asserts EVERY remaining shared leaf byte-equal. No
+threshold, hyperparameter or seed moved: the sixteen recipe sentinels under `training` are equal, the
+four P1-P4 thresholds are equal, `training.keys()` differs by exactly {max_prompt_length}, and
+`training.library` is carried across UNTOUCHED and still {name: null, version: null}.
+
+**CONTRACT 01 UNTOUCHED, MEASURED NOT ASSERTED.** The test RUNS the writer into a tmp path and asserts
+contract 01's `st_mtime_ns` is identical across that call — DYNAMIC, no mtime literal, because a
+literal is not clone-stable (the R3-2u/2y/3a/3i hazard wearing a timestamp). Beside it, a grep-level
+claim about WRITES rather than mentions: exactly one write-mode open and it is `open(out, "w"...)`,
+no `write_text`/`write_bytes`, and exactly one `open(path, "r")`. The literal mtime was also checked
+live: 1786193678674862500 at STEP 0 and UNCHANGED at close-out.
+
+    IDEMPOTENCY  second run --out <scratch>  -> BYTE-IDENTICAL (b40db0a1f569..), duplicate deleted
+                 third run in place          -> NO-OP
+                 differing rebuild           -> REFUSING TO OVERWRITE, nothing written
+
+### STEP 7 — pinned FIFTH, by TEXT sha AND raw-byte sha
+The registry that pins contract 01 was DISCOVERED, not guessed: `sft/eval/r3_p1_protocol.FROZEN_SHAS`
+(named in scripts/check_state.py's check_frozen docstring and mirrored literally in
+tests/test_r3_p1_protocol.PINNED_AT_R3_3O). Contract 02 was added as its next entry under
+`docs/specs/r3_train_contract_02.json@R3-3s`. Contract 01's sha did NOT move — this is an ADDITION
+beside it, never a supersession.
+
+A raw-byte pin needs somewhere to live, so `FROZEN_RAW_SHAS` was added as a sibling dict keyed into
+FROZEN_PATHS, with `frozen_raw_shas()`, and `frozen_drift()` now reports an entry as drifted if EITHER
+its text sha or its raw sha moved. The two answer different questions: text drift is an EDIT, raw
+drift can also be a line-ending rewrite on checkout. A NEGATIVE CONTROL demonstrates exactly that —
+a CRLF copy of contract 02 leaves `frozen_shas()` GREEN (text sha is CRLF-immune by design) and turns
+`frozen_raw_shas()` red, so `frozen_drift()` names the entry.
+
+`.gitattributes` gained ONE `eol=lf` line for the exact path — REQUIRED, not optional: core.autocrlf
+is true, and without it a fresh clone would turn the raw pin and the writer's NO-OP path red together.
+Contract 01 needs no such line; it is pinned by TEXT sha, which is CRLF-immune. The D97 {.jsonl,.txt}
+enumeration is untouched and still EQUAL AS LISTS at 13 on both sides.
+
+### STEP 8/9 — 19 tests, pure Python, and the negative assertions
+    uv run --frozen pytest -q tests/test_r3_train_contract_02.py     -> 19 passed
+No network, no tokenizer, no trl/transformers/torch, no subprocess, ZERO new skips.
+Asserted: pairs.union_None_pool_growth_01.jsonl STILL 6fb32f3720e6.. and unread — the writer's PARSE
+TREE contains no identifier matching pair/verdict/yield, which is the honest form of the claim because
+the writer deliberately NAMES them in prose in order to forbid them (a grep cannot tell a reference
+from a prohibition); the addendum and the upstream evidence in NEITHER registry; the addendum still
+`satisfied: false` with both library fields null; unit_gate.sh VERBATIM and no PREF kernel staged
+(sft/kaggle/.push holds only the stale CAND payload; build_and_push.sh still defaults PREF=0 and
+PROBE=1, the SAFE side); STATE at 56 non-empty lines against the cap of 60.
+
+### DEFINITION OF DONE
+    uv run --frozen python scripts/check_state.py                -> STATE OK
+    uv run --frozen pytest -q                                    -> 915 passed, 778 skipped
+                                                                    (896 + 19; skips FLAT)
+    uv run --frozen pytest -q tests/test_r3_train_contract_02.py  -> 19 passed
+    bash scripts/unit_gate.sh                                    -> see the gate line below
+
+### FILES TOUCHED BEYOND THE ARTIFACT / SCRIPT / TEST / BRAIN SET — SIX, ALL DISCLOSED
+  sft/eval/r3_p1_protocol.py      the FIFTH pin, FROZEN_RAW_SHAS, frozen_raw_shas(), raw-aware
+                                  frozen_drift()
+  scripts/check_state.py          EXPECTED_P1_PINS / EXPECTED_CAND_PINS + two count assertions
+  tests/test_r3_p1_protocol.py    mirror gains the fifth literal; `len(...) == 4` -> 5; the
+                                  THREE_BEFORE_R3_3O filter widened `contract_01` -> `contract_`;
+                                  the addition-set assertion now names BOTH contracts
+  tests/test_r3_train_contract.py, tests/test_r3_addendum_ingest.py,
+  tests/test_r3_addendum_builder.py, tests/test_r3_upstream_evidence.py
+                                  the `len(P.FROZEN_SHAS) == 4` mirror -> 5 (and the FOUR wording)
+None weakened a gate; none added a skip.
+
+### TWO DEPARTURES FROM THE UNIT SPEC, DISCLOSED
+1. **`unit` is a THIRD changed leaf** (R3-3o -> R3-3s), where the spec enumerated only
+   `decision`/`derived_from`/`remedy` beside the moved bound and required every other leaf byte-equal.
+   Carrying `unit: "R3-3o"` into bytes frozen by R3-3s would put a FALSE PROVENANCE CLAIM inside a
+   byte-frozen pre-registration, which is a worse defect than an extra changed leaf. It moves, and it
+   moves INSIDE the literal delta in the test, where it is visible rather than incidental.
+2. **The registry count was ADDED to check_state.py, not updated.** The spec said to update the
+   expected count there; check_state.py carried NO count — it only compared shas, so a pin DROPPED
+   from a registry would have left it green (drift compares the keys that are PRESENT, and a missing
+   key has no sha to compare). EXPECTED_P1_PINS = 5 and EXPECTED_CAND_PINS = 11 close that hole.
+
+### WHAT THIS UNIT DID NOT DO
+No pair was read, counted, filtered or rebuilt. No tokenizer was loaded and none is importable from
+any path this unit touches. D33 was not re-run or amended. The yield gate was not re-applied and its
+constants were not read. The addendum was not pinned and nothing was ratified — a REJECT closes
+nothing, it re-opens. TEMPLATED_SEQ_CAP, the P1-P4 thresholds, the 84-pair artifact and its REJECT are
+untouched; base@4bit was not re-measured. Nothing was staged and nothing was pushed.
+
+### THE GATE, AND A TRANSIENT DISCLOSED RATHER THAN DISCARDED
+    bash scripts/unit_gate.sh   -> 1685 passed, 2 skipped, 6 deselected  (1666 + 19; scripts/
+                                   unit_gate.sh VERBATIM, FOURTEENTH unit running)
+
+The FIRST gate invocation died mid-run on a Go panic inside the docker CLI (net/http transport
+goroutine), leaving no container behind. The immediate retry reported 1682 passed + 3 FAILED, all
+three in tests/test_push_guard.py:
+    test_push_without_credentials_fails_and_uploads_nothing
+    test_readback_passes_when_kaggle_returns_the_file_with_crlf
+    test_readback_still_fails_on_a_real_one_byte_change_even_with_crlf
+All three stage into the SHARED bind-mounted sft/kaggle/.push. A clean rerun was GREEN at 1685, and
+the file is GREEN on the host (`uv run --frozen pytest -q tests/test_push_guard.py` -> 20 passed).
+The cause is concurrent staging into one bind-mounted directory — the same class as R3-3g's single
+failure, now seen with a racing crashed run. RECORDED, NOT REPAIRED. The green number above is the
+CLEAN RERUN, and the failing run is written down here rather than dropped.
+

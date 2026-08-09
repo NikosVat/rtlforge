@@ -197,12 +197,17 @@ PINNED_AT_R3_3O = {
     # same commit that creates it and BEFORE it has a consumer.
     "docs/specs/r3_train_contract_01.json@R3-3o":
         "d7b48c46e1da439d59ea52b4c0e77a764546a0b8151adb87058da37ef9dbac38",
+    # ADDED at R3-3s (D109): the operator REJECTED the refusal and selected R-III, so the prompt
+    # bound left the trainer for a DATASET-SIDE precondition under a NEW name. Contract 01's sha
+    # above is UNMOVED — this is an addition BESIDE it, never a supersession.
+    "docs/specs/r3_train_contract_02.json@R3-3s":
+        "b40db0a1f5692e5ab9c153260ab3839aa8a3495601f7d0193169a9cb3237c78e",
 }
 
 # The THREE as they stood at R3-3n. Kept as the negative control on R3-3o's "this is an ADDITION,
 # not a re-pin" claim: every one of these keys must still be present AND carry the SAME sha.
 THREE_BEFORE_R3_3O = {k: v for k, v in PINNED_AT_R3_3O.items()
-                      if not k.startswith("docs/specs/r3_train_contract_01.json")}
+                      if not k.startswith("docs/specs/r3_train_contract_")}
 
 
 def test_registry_matches_the_literal_mirror():
@@ -210,7 +215,7 @@ def test_registry_matches_the_literal_mirror():
     dropped, re-keyed or re-valued in sft/eval/r3_p1_protocol.py without the matching literal edit
     here fails RIGHT HERE — the R3-3f pattern, now applied to the P1-P4 registry too."""
     assert P.FROZEN_SHAS == PINNED_AT_R3_3O
-    assert len(P.FROZEN_SHAS) == 4
+    assert len(P.FROZEN_SHAS) == 5
 
 
 def test_r3_3o_was_an_addition_and_moved_no_existing_sha():
@@ -220,7 +225,8 @@ def test_r3_3o_was_an_addition_and_moved_no_existing_sha():
     for key, sha in THREE_BEFORE_R3_3O.items():
         assert P.FROZEN_SHAS.get(key) == sha, f"{key} moved — that is a RE-PIN, not an addition"
     assert set(P.FROZEN_SHAS) - set(THREE_BEFORE_R3_3O) == {
-        "docs/specs/r3_train_contract_01.json@R3-3o"}
+        "docs/specs/r3_train_contract_01.json@R3-3o",
+        "docs/specs/r3_train_contract_02.json@R3-3s"}
 
 
 def test_no_superseded_key_survives_as_a_sibling():

@@ -230,7 +230,7 @@ def test_this_unit_pins_nothing():
     import r3_cand_protocol as C
     from sft.eval import r3_p1_protocol as P
 
-    assert P.frozen_drift() == [] and len(P.FROZEN_SHAS) == 4, "the P1-P4 registry stays at FOUR"
+    assert P.frozen_drift() == [] and len(P.FROZEN_SHAS) == 5, "the P1-P4 registry is FIVE since R3-3s pinned contract 02 (D109)"
     assert C.frozen_drift() == [] and len(C.FROZEN_SHAS) == 11, "the candidate registry stays at 11"
     assert "r3_train_addendum_01.json" not in json.dumps(P.FROZEN_SHAS, default=str), (
         "the addendum is NOT pinned by this unit — a human ratifies first")
