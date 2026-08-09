@@ -4622,3 +4622,92 @@ re-measured; the sort not re-keyed; TEMPLATED_SEQ_CAP not relaxed; the yield gat
 UNTRACKED — sft/runs/ is NOT gitignored in this repo, so this unit staged explicit paths and never ran
 `git add -A`. The P1-P4 contrast has still never run and no R3 number exists.
 RATIFICATION IS THE NEXT GATE AND ONLY A HUMAN CAN PERFORM IT (D107 d).
+
+## 2026-08-09 — R3-3s-a FREEZE THE UPSTREAM REMOVAL EVIDENCE AS SECONDARY, NON-OBSERVATIONAL RECORD
+
+**RATIFIES NOTHING, REJECTS NOTHING, PINS NOTHING.** R3-3r's REFUSAL stands and the R3-3s human gate
+is still open. This unit records WHY `max_prompt_length` has no home on the observed API, as a
+git-tracked fact the operator can read instead of a chat message. It does not choose, does not train,
+does not touch the contract, and does not pin the addendum.
+
+STEP 0 — all seven preconditions green BEFORE any write:
+  git log --oneline -1                           -> e08ecdf
+  git status --porcelain                         -> EMPTY (e08ecdf gitignores the working-copy receipt)
+  python scripts/check_state.py                  -> STATE OK
+  sha256(text) docs/specs/r3_train_contract_01.json  -> d7b48c46e1da..   NOT opened for writing here
+  sha256(bytes) docs/specs/r3_train_addendum_01.json -> e4f6e0fd0287.. | satisfied False |
+                                                        library {'name': None, 'version': None}
+  sha256(bytes) docs/evidence/r3/probe_receipt_15388122.json -> 153881224761e3..
+  P1-P4 registry 4 / drift [] ; kernel registry 11 / drift [] ; addendum in P1-P4 registry -> False
+  uv run --frozen pytest -q tests/test_r3_addendum_ingest.py -> 13 passed
+  contract mtime_ns captured for the close-out comparison -> 1786193678674862500
+
+STEP 1 — THE DECISION FIRST, BEFORE THE ARTIFACT EXISTED (the D101/D103/D105/D106 ordering).
+  D108 appended to docs/DECISIONS.md, five clauses: (a) the receipt is the ONLY observation of the
+  installed API and no retrieved text may ever close `training.library.name`/`.version` — D106 (b)
+  admits an observation into those fields only through a validator-GREEN receipt, and this one is
+  red; (b) what upstream establishes is INTENT, so it CORROBORATES the refusal; (c) the REJECT remedy
+  set is exactly three, ENUMERATED AND UNRANKED (R-I / R-II / R-III); (d) R-III's effect on the 183
+  admitted pairs is MEASURABLE, MAY BE NIL, and is NOT measured in this unit; (e) nothing is ratified.
+  The writer then hard-REFUSES unless D108 is on disk — the same gate shape as require_d105 /
+  require_d106.
+
+STEP 2 — THE ARTIFACT. scripts/r3_upstream_evidence_write.py (stdlib-only; `build()` takes no
+argument, so it cannot be shaped by an input it reads).
+  uv run --frozen python scripts/r3_upstream_evidence_write.py
+    -> UPSTREAM EVIDENCE WRITTEN — docs/evidence/r3/upstream_trl_removal_01.json
+  sha256(bytes) -> c876c4649f42a0a2530a9acdf89e2642a8c05932896c0948a4358c4810c2c40a   LF-only
+  EXACTLY 15 keys, asserted as a SET (a sixteenth key is a widened schema and goes red):
+    schema r3_upstream_evidence_01 | subject max_prompt_length
+    evidence_class SECONDARY_NON_OBSERVATIONAL | observational false | ratifies false |
+    closes_library_fields false | retrieved_at 2026-08-09
+    retrieved_by "planning chat via web search; NOT executed, imported or observed on any machine in
+                  this project"
+    sources 3 (trl issue 5018; trl reducing_memory_usage; trl dpo_trainer)
+    findings 2 | inference_from_sources 1 | limits 2 | remedy_options_unranked [R-I, R-II, R-III]
+    corroborates {receipt 153881224761e3.., addendum e4f6e0fd0287..} | does_not 6
+  THE LIMITS ARE THE POINT: NO source consulted names trl 1.9.1 — the only evidence about the
+  installed version is probe_receipt_15388122.json — and the consistency between the stated removal
+  target and the installed version is an INFERENCE, not an observation. Asserted by test over EVERY
+  prose field, not just the limits: the string "1.9.1" appears in no finding and no inference.
+
+STEP 3 — THE eol PIN. `.gitattributes` gained ONE line,
+  docs/evidence/r3/upstream_trl_removal_01.json text eol=lf
+already covered by the R3-3r `docs/evidence/r3/*.json` glob and pinned EXPLICITLY anyway, so the
+raw-byte sha mirrored in the new test cannot come to depend on a glob someone later narrows. The D97
+{.jsonl,.txt} enumeration is UNPERTURBED and compared AS LISTS: 13 == 13 on both sides.
+
+STEP 4 — TESTS. tests/test_r3_upstream_evidence.py, pure Python, no network, no subprocess, no git,
+no trl/transformers/torch (asserted at grep level, R3-3r's rule restated for this file).
+  uv run --frozen pytest -q tests/test_r3_upstream_evidence.py  -> 10 passed
+  uv run --frozen pytest -q tests/test_r3_addendum_ingest.py    -> 13 passed (UNCHANGED)
+  uv run --frozen pytest -q                                     -> 896 passed, 778 skipped
+      (886 -> 896 = +10; skips FLAT, ZERO new skips)
+  bash scripts/unit_gate.sh  -> 1666 passed, 2 skipped, 6 deselected  (1656 -> 1666 = +10;
+      skipped and deselected UNCHANGED; scripts/unit_gate.sh LEFT VERBATIM, THIRTEENTH unit running)
+
+  ONE DEPARTURE FROM THE UNIT SPEC, DISCLOSED. The spec asked the new tests to assert the frozen
+  contract's mtime is unchanged. An mtime LITERAL is not clone-stable — a fresh checkout rewrites
+  every mtime, so the assertion would go red for a reason that is not a defect, which is the same
+  hazard class the eol pins exist for (R3-2u/2y/3a/3i). The claim is therefore made DYNAMICALLY and
+  is stronger about the thing that matters: the test RUNS the writer into a tmp path and asserts the
+  contract's `st_mtime_ns` is IDENTICAL across that call, plus a grep that the writer has exactly ONE
+  write-mode open (on `--out`) and no `write_text`/`write_bytes` to route around it. The literal
+  comparison was ALSO run live at the terminal: contract mtime_ns 1786193678674862500 at STEP 0 and
+  1786193678674862500 at close-out — unchanged, and the TEXT sha is still d7b48c46e1da.. .
+  A related grep was tried and DROPPED as false: asserting the writer never NAMES the contract goes
+  red, because D108 mandates the literal string "does not amend docs/specs/r3_train_contract_01.json"
+  inside `does_not`. A mention is not a write, so the assertion is about writes.
+
+STEP 5 — IDEMPOTENCY.
+  second run into a separate path -> `cmp` BYTE-IDENTICAL; duplicate deleted
+  third run in place              -> `NO-OP — ... already holds exactly these bytes.`
+  A differing rebuild would REFUSE and write nothing (D106's idempotency rule, one artifact class on).
+
+WHAT DID NOT MOVE. The contract is byte-frozen at d7b48c46e1da.. and was never opened for writing.
+The addendum is byte-unchanged at e4f6e0fd0287.., `satisfied` false, BOTH library fields still null,
+and STILL NOT IN THE P1-P4 REGISTRY. Registries FOUR / ELEVEN, drift-free. No probe re-run, no
+PREF=1 PROBE=0, no tokenizing or counting over the 183 admitted pairs, no remedy selected, no
+threshold, sort key, cap or 84-pair artifact touched, base@4bit not re-measured. ZERO existing test
+files edited. The P1-P4 contrast has still never run and no R3 number exists.
+RATIFICATION IS STILL THE NEXT GATE AND ONLY A HUMAN CAN PERFORM IT (D107 d, D108 e).

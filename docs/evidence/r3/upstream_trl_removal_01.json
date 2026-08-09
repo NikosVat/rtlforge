@@ -1,0 +1,43 @@
+{
+  "closes_library_fields": false,
+  "corroborates": {
+    "addendum_sha256_prefix": "e4f6e0fd0287",
+    "receipt_sha256_prefix": "153881224761e3"
+  },
+  "does_not": [
+    "does not close training.library.name",
+    "does not close training.library.version",
+    "does not pin docs/specs/r3_train_addendum_01.json",
+    "does not amend docs/specs/r3_train_contract_01.json",
+    "does not select a remedy",
+    "does not measure anything about the 183 admitted pairs"
+  ],
+  "evidence_class": "SECONDARY_NON_OBSERVATIONAL",
+  "findings": [
+    "TRL's own CI emitted a deprecation warning for the parameter naming a removal target release, and advised filtering overlong prompts out of the dataset before training instead.",
+    "TRL's memory-usage documentation states the legacy prompt-length and completion-length parameters have been removed, and that DPO truncation is governed by max_length over the combined prompt+completion sequence, with overlong examples filtered or pre-truncated in the dataset."
+  ],
+  "inference_from_sources": [
+    "The slot's absence from the 150 accepted parameter names is the intended end state, so the probe's DPOConfig UNION DPOTrainer scope did not miss a relocated home."
+  ],
+  "limits": [
+    "NO source consulted names trl 1.9.1 specifically. The ONLY evidence about the installed version is probe_receipt_15388122.json.",
+    "The stated removal target and the installed version are consistent with removal having landed before the 1.x line, but that consistency is an inference, not an observation."
+  ],
+  "observational": false,
+  "ratifies": false,
+  "remedy_options_unranked": [
+    "R-I",
+    "R-II",
+    "R-III"
+  ],
+  "retrieved_at": "2026-08-09",
+  "retrieved_by": "planning chat via web search; NOT executed, imported or observed on any machine in this project",
+  "schema": "r3_upstream_evidence_01",
+  "sources": [
+    "https://github.com/huggingface/trl/issues/5018",
+    "https://huggingface.co/docs/trl/reducing_memory_usage",
+    "https://huggingface.co/docs/trl/dpo_trainer"
+  ],
+  "subject": "max_prompt_length"
+}

@@ -60,3 +60,8 @@ sft/runs/r3_pool_growth/*.txt text eol=lf
 # assertions go red — the same hazard R3-2u/2y/3a/3i each recorded, one artifact class later.
 docs/evidence/r3/*.json text eol=lf
 docs/specs/r3_train_addendum_01.json text eol=lf
+# R3-3s-a: the upstream-removal evidence. The glob above already covers it; the explicit path is
+# pinned ANYWAY because this artifact's RAW-BYTE sha256 (c876c4649f42..) is mirrored as a literal in
+# tests/test_r3_upstream_evidence.py, and a pin that depends on a glob nobody may narrow is a pin
+# with a silent failure mode. Same hazard, sixth recording: R3-2u/2y/3a/3i/3r.
+docs/evidence/r3/upstream_trl_removal_01.json text eol=lf
