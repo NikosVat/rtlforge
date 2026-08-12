@@ -4886,3 +4886,44 @@ The cause is concurrent staging into one bind-mounted directory — the same cla
 failure, now seen with a racing crashed run. RECORDED, NOT REPAIRED. The green number above is the
 CLEAN RERUN, and the failing run is written down here rather than dropped.
 
+
+## 2026-08-12 — R3-3t-src — READ-ONLY SOURCE + OFFLINE-TOKENIZER RECON (resolves/receipts/counts NOTHING)
+
+Recon-only precursor to R3-3t. It surfaces evidence for contract 02's two open items and settles the
+offline tokenizer question. It OPENED NEITHER CONTRACT FOR WRITING, resolved nothing, receipted
+nothing, counted nothing, read no pair, loaded no tokenizer, and left scripts/unit_gate.sh VERBATIM.
+
+### COMMANDS + NUMBERS
+    uv run --frozen pytest -q tests/test_r3_3t_src_recon.py   -> 6 passed (ZERO new skips)
+    uv run --frozen python scripts/r3_3t_src_recon.py         -> exit 0; FINDINGS below
+    uv run --frozen pytest -q                                 -> 921 passed, 778 skipped
+                                                                 (+6 new; skips FLAT; ZERO new skips)
+
+### THE SCRIPT — PROVABLY NETWORK-FREE, READ-ONLY
+scripts/r3_3t_src_recon.py is PURE STDLIB. `_assert_pure_stdlib()` re-parses the file and asserts by
+ast that every imported root module is in {ast, json, os, pathlib, sys, hashlib}; transformers,
+torch, trl, huggingface_hub, requests and urllib are absent at any level. It opens both contracts
+mode "r" only, writes NO file, creates NO receipt, and prints to stdout alone. Two runs are
+byte-identical and both contracts' st_mtime_ns are IDENTICAL across a run (asserted by test).
+
+### FINDINGS (evidence for the operator to NAME two sources — this unit names neither)
+1. CONTRACT 02 OPEN ITEMS printed verbatim beside remedy R-III / decision D109 / side DATASET /
+   budget_tokens 512 (int) / action_on_violation EXCLUDE / measured_over.chat_template null /
+   measured_over.add_special_tokens null / post_bound_admission 165/183 pairs, 60/67 problems.
+2. RENDER PATH: contract 01's derived.arm_eval.prompt_construction names sft.kaggle.kernel_r3._render;
+   ast-located at sft/kaggle/kernel_r3.py:210. Its body APPLIES the chat template —
+   `tokenizer.apply_chat_template([...], tokenize=False, add_generation_prompt=True)` at :212 — it is
+   NOT a raw prompt string. Full source segment printed (our own repo code, not a quotation).
+3. TOKENIZATION SITES (sites only; no value picked): apply_chat_template @kernel_r3.py:212;
+   AutoTokenizer + .from_pretrained @kernel_r3.py:270/272 and :291; bare tokenizer-object calls
+   `tok(...)` @kernel_r3.py:430 (_generate_to_file) and :467 (_mean_token_loss),
+   kernel_r3_baseline.py:294 (_greedy), kernel_r3_cand.py:251 (_generate). `add_special_tokens=` is
+   passed at NO scanned site — the tokenizer default applies, and naming its source is the open item.
+4. OFFLINE TOKENIZER GATE: base id read from contract 01 training.base_model_locked =
+   "qwen2.5-coder-7b" (Instruct-vs-base NOT hardcoded). Cache root checked:
+   ~/.cache/huggingface/hub. No models--qwen2.5-coder-7b/snapshots/* on disk ->
+   `TOKENIZER_OFFLINE: ABSENT` (exactly one such line in stdout).
+
+### DECISIONS
+None. A recon that resolves nothing makes no decision; contract 02's two open items remain the
+operator's to name against a file+symbol this repo can READ, per D109 d.
