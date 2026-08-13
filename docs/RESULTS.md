@@ -4988,3 +4988,54 @@ are not constructible; the r3_pairs run dir (holding only verdicts.jsonl) is ass
 None. A recon that resolves nothing makes no decision. The artifacts do not carry the rendered prompt
 or a token count, so the two open items are still unresolvable against tracked bytes and remain the
 operator's to name against a file+symbol (D109 d). R3-3t stays BLOCKED on those two sources.
+
+## 2026-08-13 — R3-3t-obs — BUILD THE OPEN-ITEMS RESOLVER, UNRUN, REFUSAL-FIRST (D105 PROBE discipline)
+GOAL: build the observer that would resolve contract 02's two open items (chat template,
+add_special_tokens) and receipt the resolution — while it is IMPOSSIBLE to resolve either TODAY, so
+the observation cannot be fitted to the answer. Nothing resolved, nothing counted, no receipt written,
+no contract opened for writing, no bound applied, no token count computed.
+
+### FILES (3 new, nothing else touched)
+- scripts/r3_3t_resolve_open_items.py — the resolver. MODULE-LEVEL IMPORTS STDLIB ONLY
+  (dataclasses, hashlib, json, pathlib, sys). ContractUnsatisfiable is REUSED from
+  sft.kaggle.kernel_r3_pref via a lazy `_cu()` (a first-party import, kept out of module scope);
+  transformers + inspect are imported INSIDE the single observation fn `_observe_add_special_default`
+  alone, after every refusal gate. Five refusal gates R1..R5, each raising ContractUnsatisfiable with
+  the failing fact in the message and writing NOTHING:
+    R1 naming file exists AND validates structurally (exact keys / no null / no coercion / no extra);
+    R2 contract 02 measured_over.{chat_template,add_special_tokens} STILL null;
+    R3 cand_env base_model_id == contract 01 training.base_model_locked (READ, not hardcoded) AND
+       model_revision a non-empty string;
+    R4 a local HF snapshot exists for that id AT THAT REVISION (matched on the revision string);
+    R5 installed transformers version == probe_receipt_15388122.json env.versions.transformers (READ).
+  O1 reads the chat template TEXT off the pinned snapshot's tokenizer_config.json at the NAMED key and
+  records len + sha256 only (text NEVER embedded); O2 reads the add_special_tokens default off the
+  installed tokenizer call path and HARD-FAILS on a contradiction with the naming file. Receipt
+  docs/evidence/r3/open_items_resolution_01.json (LF, sort_keys, the 17 keys incl. counts_nothing /
+  applies_no_bound / pins_nothing = true) is written ONLY on the all-clear path and is idempotent
+  (byte-identical rebuild = NO-OP; differing rebuild HARD-FAILS).
+- docs/specs/r3_open_items_naming_01.template.json — the NULL-VALUED template (every answer field
+  literal null; fails validation until the operator fills it). The real naming file is NOT authored.
+- tests/test_r3_3t_resolve_open_items.py — 11 tests (5 refusal, 1 R1-structural, 1 O2-contradiction,
+  1 all-clear+byte-identical+differing-hard-fail, 1 top-level-imports-stdlib via ast, 1 no-literal-
+  answers via ast, 1 both-contracts-read-only). Every test uses tmp_path stand-ins; the observation
+  is injected as a fake — NO test downloads or constructs a real tokenizer.
+
+### COMMANDS + RESULTS
+- uv run --frozen python scripts/r3_3t_resolve_open_items.py  -> REFUSED at R1, EXIT 2, message names
+  the missing naming file (docs/specs/r3_open_items_naming_01.json). Correct: the observation cannot
+  be made today.
+- uv run --frozen pytest -q tests/test_r3_3t_resolve_open_items.py -> 11 passed.
+- uv run --frozen pytest -q -> 940 passed, 778 skipped (+11 vs 929/778; skips FLAT, ZERO new skips).
+- test ! -f docs/evidence/r3/open_items_resolution_01.json -> receipt ABSENT (not written).
+- git diff --exit-code scripts/unit_gate.sh -> clean (VERBATIM, seventeenth unit).
+
+### DEPARTURE FROM THE UNIT SPEC (disclosed)
+1. The ContractUnsatisfiable wrapper message is DPO-flavoured ("...has no accepted parameter on the
+   installed DPO trainer/config...") because its __init__ builds the message from (key, observed_names)
+   and the spec forbids defining a second class. The failing fact IS the `key`, so it appears verbatim
+   in every refusal message as required; the DPO framing around it is inherited, not authored.
+2. cand_env.json carries model_revision but NO model-id key, so R3 reads `base_model_id` (manifest.json's
+   convention) and REFUSES on real data (absent id != base_model_locked) — a THIRD independent reason
+   this unit cannot resolve anything today, reinforcing the D105 discipline. R4 derives the HF cache dir
+   from the id via HF's `models--{id.replace('/','--')}` rule and matches strictly on the revision SHA.

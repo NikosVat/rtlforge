@@ -1,0 +1,18 @@
+{
+  "add_special_tokens": {
+    "source_file": null,
+    "source_symbol": null,
+    "value": null
+  },
+  "authored_by_operator": null,
+  "chat_template": {
+    "applied_through": null,
+    "source_file": null,
+    "source_key_or_symbol": null
+  },
+  "resolves_only": [
+    "measured_over.chat_template",
+    "measured_over.add_special_tokens"
+  ],
+  "unit": "R3-3t"
+}
