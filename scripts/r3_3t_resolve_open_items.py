@@ -91,6 +91,14 @@ def _sha_text(path):
         pathlib.Path(path).read_text(encoding="utf-8").encode("utf-8")).hexdigest()
 
 
+def snapshot_dir(hf_cache_hub, model_id, revision):
+    """The local HF snapshot directory for (model_id, revision). R4 matches on it being a dir.
+    Extracted so callers (e.g. the R3-3t-env preflight) locate the SAME path by import rather than
+    re-deriving it; behaviour of R4 is unchanged."""
+    cache_dir = pathlib.Path(hf_cache_hub) / ("models--" + model_id.replace("/", "--"))
+    return cache_dir / "snapshots" / revision
+
+
 # ---- the three OBSERVATIONS (defaults; tests inject stand-ins so nothing is downloaded) ----------
 
 def _observe_transformers_version():
@@ -225,13 +233,12 @@ def resolve_open_items(ctx):
                  [repr(revision)])
 
     # R4 -- a local HF snapshot must exist for that id AT THAT REVISION (match on the revision).
-    cache_dir = ctx.hf_cache_hub / ("models--" + model_id.replace("/", "--"))
-    snapshots = cache_dir / "snapshots"
-    snapshot = snapshots / revision
+    snapshot = snapshot_dir(ctx.hf_cache_hub, model_id, revision)
+    snapshots = snapshot.parent
     if not snapshot.is_dir():
         found = sorted(p.name for p in snapshots.iterdir()) if snapshots.is_dir() else []
         raise CU(f"R4: no local HF snapshot for {model_id!r} at revision {revision!r} (expected "
-                 f"{cache_dir.name}/snapshots/{revision}); snapshots found: {found}",
+                 f"{snapshots.parent.name}/snapshots/{revision}); snapshots found: {found}",
                  [revision] + found)
 
     # R5 -- the installed library must be the one the trainer will run under.

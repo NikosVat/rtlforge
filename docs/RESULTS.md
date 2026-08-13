@@ -5039,3 +5039,61 @@ no contract opened for writing, no bound applied, no token count computed.
    convention) and REFUSES on real data (absent id != base_model_locked) — a THIRD independent reason
    this unit cannot resolve anything today, reinforcing the D105 discipline. R4 derives the HF cache dir
    from the id via HF's `models--{id.replace('/','--')}` rule and matches strictly on the revision SHA.
+
+## 2026-08-14 — R3-3t-env — MAKE R4 AND R5 SATISFIABLE WITHOUT TOUCHING THE ANSWER
+GOAL: build the R4/R5 preflight and satisfy those two gates (the applying unit's, per STATE "DONE
+WHEN") while R1 stays SHUT, so no environment work can be fitted to the retention count (D105 PROBE
+discipline). Resolve NOTHING, receipt NOTHING, count NOTHING, persist NO chat-template text, pin
+nothing except — in Part B — transformers.
+
+### FILES
+- scripts/r3_3t_env_prepare.py (new) — the preflight. MODULE-LEVEL IMPORTS STDLIB ONLY (argparse,
+  pathlib, sys); the resolver is imported LAZILY inside `_R()` and huggingface_hub INSIDE `do_fetch`
+  alone. Every path/reader/validator/snapshot lookup is REUSED BY IMPORT from
+  scripts.r3_3t_resolve_open_items — no path re-derived, no gate re-implemented. Default run prints a
+  STATUS BOARD (R1..R5 each SATISFIED / UNSATISFIED:<reason> + the literal values read) and exits 0
+  always. `--require R4 R5` exits 2 if either named gate is UNSATISFIED and REJECTS R1..R3.
+  `--fetch` fetches ONLY tokenizer files (explicit allow_patterns, revision=<read from cand_env>),
+  REFUSES on empty/"main" revision, on any *.safetensors/*.bin/*.gguf, and on a revision-SHA
+  mismatch (verified via the resolver's exact R4 match), then re-prints the board idempotently.
+- scripts/r3_3t_resolve_open_items.py (edited, behaviour-preserving) — extracted a pure
+  `snapshot_dir(hf_cache_hub, model_id, revision)` helper so the preflight reuses the R4 path by
+  import; R4's block now calls it. Its 11 tests still pass unchanged.
+- tests/test_r3_3t_env_prepare.py (new) — 20 tests, tmp_path stand-ins, NO network (the --fetch
+  download is injected): per-gate board rendering; --require exit codes incl. rejecting R1;
+  --fetch refusals (empty/"main"/weight-suffix/revision-mismatch); allow_patterns asserted at the
+  CALL level (tokenizer-only, no weight suffix); idempotent second --fetch (byte-identical board);
+  stdout never carries an injected chat-template sentinel; module-level imports stdlib-only via ast;
+  naming/receipt paths in NO write context via ast; both real contracts' st_mtime_ns unchanged
+  across a full run; pyproject-pin-equals-receipt (no bare skip — the disclosure branch asserts too).
+- pyproject.toml + uv.lock (edited) — Part B landed: `transformers==5.14.1` added (the EXACT version
+  READ from probe_receipt env.versions.transformers), `uv add` RESOLVED (46 pkgs, +16 installed incl.
+  huggingface-hub 1.27.0, tokenizers 0.22.2). No disclosure file written (revert path not taken).
+
+### COMMANDS + RESULTS (DoD, verbatim)
+1. uv run --frozen python scripts/r3_3t_env_prepare.py -> board, EXIT 0; R1 UNSATISFIED naming the
+   missing docs/specs/r3_open_items_naming_01.json. R2 SATISFIED, R5 SATISFIED (Part B landed).
+2. uv run --frozen python scripts/r3_3t_env_prepare.py --fetch -> REFUSED EXIT 2: "base_model_id
+   absent in sft/runs/r3_cand/cand_env.json — nothing to fetch". R4 CANNOT be satisfied on this host:
+   cand_env records model_revision but NO base_model_id, so there is no model identity to locate or
+   fetch a snapshot for (pre-disclosed in R3-3t-obs departure #2). NOT an environment gap —
+   huggingface_hub is now installed — an UPSTREAM DATA gap, disclosed not repaired (a frozen run
+   artifact is not edited and no model id is hardcoded; both are HARD PROHIBITIONS).
+3. uv run --frozen python scripts/r3_3t_env_prepare.py --require R4 R5 ; echo exit -> EXIT 2 naming
+   ['R4']. THIRD outcome, not the two the DoD enumerated: Part B LANDED so R5 is GREEN, but R4 is
+   blocked by the cand_env data gap above. Reported which: R5 satisfied, R4 blocked.
+4. ls -l docs/specs/r3_open_items_naming_01.json ; echo exit -> ABSENT, EXIT 2 (R1 still the
+   operator's to clear; this unit did not clear it).
+5. uv run --frozen python scripts/r3_3t_resolve_open_items.py ; echo exit -> STILL refuses at R1,
+   EXIT 2; docs/evidence/r3/open_items_resolution_01.json STILL absent.
+6. uv run --frozen pytest -q -> 960 passed, 778 skipped (+20 vs 940/778; skips FLAT, ZERO new skips).
+   tests/train/* importorskip(torch/transformers) is --ignore'd, so the new transformers install did
+   NOT un-skip anything.
+7. git diff --exit-code scripts/unit_gate.sh -> clean (VERBATIM, eighteenth unit).
+
+### WHAT LANDED vs WHAT IS DISCLOSED
+- R5: SATISFIED. Part B resolved cleanly; the pin is the exact receipt value; no disclosure file.
+- R4: UNSATISFIED, blocked upstream (cand_env has no base_model_id; base_model_locked is the bare
+  slug "qwen2.5-coder-7b", not a fetchable HF repo id). The preflight and --fetch are correct and
+  WOULD satisfy R4 once a model identity is recorded/reconciled; this unit refuses rather than
+  fabricating one. R1 stayed shut throughout — no environment work touched the answer.
