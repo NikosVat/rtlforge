@@ -4927,3 +4927,64 @@ byte-identical and both contracts' st_mtime_ns are IDENTICAL across a run (asser
 ### DECISIONS
 None. A recon that resolves nothing makes no decision; contract 02's two open items remain the
 operator's to name against a file+symbol this repo can READ, per D109 d.
+
+## 2026-08-13 — R3-3t-prov — ARTIFACT-SIDE PROVENANCE RECON (resolves/receipts/counts NOTHING)
+
+Second recon precursor to R3-3t. Where R3-3t-src read SOURCE, this reads the TRACKED GENERATION
+ARTIFACTS and asks one question: were the post-`_render` prompt text or the tokenizer/model snapshot
+identity captured at run time, so contract 02's two open items could resolve against hashable bytes
+instead of a recollection? Answer below. It opened NO contract for writing, resolved nothing,
+receipted nothing, counted nothing, MEASURED NOTHING OVER THE 183, touched NO pair artifact, and
+left scripts/unit_gate.sh VERBATIM (sixteenth unit).
+
+### COMMANDS + NUMBERS
+    uv run --frozen python scripts/r3_3t_prov_recon.py        -> exit 0; OPEN_ITEMS_STILL_NULL: YES
+    (run twice, redirected) cmp /tmp/a /tmp/b                 -> identical (byte-stable stdout)
+    uv run --frozen pytest -q tests/test_r3_3t_prov_recon.py  -> 8 passed (ZERO new skips)
+    uv run --frozen pytest -q                                 -> 929 passed, 778 skipped
+                                                                (+8 new; skips FLAT; ZERO new skips)
+    git status --porcelain                                    -> only the new script + test untracked
+    git diff --exit-code scripts/unit_gate.sh                 -> VERBATIM
+
+### THE SCRIPT — PROVABLY NETWORK-FREE, READ-ONLY, PAIRS-EXCLUDED BY STRUCTURE
+scripts/r3_3t_prov_recon.py is PURE STDLIB. `_assert_pure_stdlib()` re-parses the file and asserts by
+ast that every imported root is in {ast, json, os, pathlib, sys, hashlib} AND that no forbidden root
+(transformers, torch, trl, peft, datasets, huggingface_hub, requests, urllib) appears at any level.
+Every scan path is opened mode "r"; it writes no file, creates no dir, deletes nothing, and emits raw
+UTF-8 to stdout (a disclosed provenance value carries an em-dash, so bytes must not depend on the
+console codepage). INERTNESS is asserted in-run (st_mtime_ns before==after) and by test t5 over the
+whole tree under docs/ and sft/runs/. The D109 (g) pairs exclusion is STRUCTURAL: no string CONSTANT
+contains "pairs"/"yield_result"/"seq_provenance"/"seq_reachability" (test t3), so the excluded paths
+are not constructible; the r3_pairs run dir (holding only verdicts.jsonl) is assembled from fragments.
+
+### FINDINGS — the four verdicts (structure reported, never a prompt/completion body)
+- RENDERED_PROMPT_IN_ARTIFACT: ABSENT. This is the load-bearing result. Preds rows carry `completion`
+  (model output) and `prompt_id` (a short id, e.g. "cmp4s") but NO rendered-prompt field; verdicts
+  rows carry only `completion_sha256`. The post-`_render` prompt was never persisted, so contract
+  02's budget cannot be measured against tracked bytes — the two open items still require a NAMED
+  source (R3-3t-src's conclusion, now confirmed artifact-side).
+- TOKENIZER_PROVENANCE_IN_ARTIFACT: PRESENT sft/runs/r3_cand/cand_env.json::model_revision =
+  'c03e6d358207e414f1eca0bb1891e29f1db0e242'. The HF model snapshot commit IS recorded (also in
+  merge_report/shard_env and tokenizers=0.22.2), so the model/tokenizer SNAPSHOT is identifiable even
+  though the applied template/flags are not.
+- ADD_SPECIAL_TOKENS_IN_ARTIFACT: ABSENT — no artifact carries the field.
+- TOKEN_COUNT_FIELD_IN_ARTIFACT: ABSENT — no prompt/completion token count anywhere.
+- HF_CACHE_SNAPSHOTS: 2 ['models--Qwen--Qwen2.5-Coder-0.5B-Instruct',
+  'models--Qwen--Qwen2.5-Coder-7B-Instruct'] (directory listing only; nothing constructed). NOTE the
+  7B snapshot present is the -Instruct repo under its canonical HF dir name, which is why R3-3t-src's
+  gate (matching the contract's bare "qwen2.5-coder-7b" id) read ABSENT. Reported, NOT reconciled.
+
+### DEPARTURES FROM THE UNIT SPEC (disclosed)
+1. "R3-2y preserved generation artifacts" resolved to the three provenance-bearing generation
+   artifacts: cand_env.json, merge_report.json, accelerator_attestation.json (the last is literally
+   unit R3-2y). These carry model_revision/run_id/kernel/tokenizers; the others hold none.
+2. The scan-set path "sft/runs/r3_pairs/selection.json" printed `MISSING` — selection.json actually
+   lives at sft/runs/r3_pool_growth/selection.json. The spec's literal path was used (exercising the
+   MISSING branch), NOT silently substituted; selection.json holds no rendered prompt regardless.
+3. `_assert_pure_stdlib()` also asserts the forbidden-root set is absent (spec step 1 wording),
+   beyond the subset check the src recon used.
+
+### DECISIONS
+None. A recon that resolves nothing makes no decision. The artifacts do not carry the rendered prompt
+or a token count, so the two open items are still unresolvable against tracked bytes and remain the
+operator's to name against a file+symbol (D109 d). R3-3t stays BLOCKED on those two sources.
