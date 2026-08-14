@@ -87,11 +87,11 @@ if __name__ == "__main__":
 PAYLOAD_SLUG = "rtlforge-sft-r2e"   # dataset slug, from sft/kaggle/dataset-metadata.json
 MANIFEST_NAME = "payload_manifest.json"   # a root is valid only if THIS sits directly under it
 
-CONTRACT_NAME = "r3_train_contract_01.json"
+CONTRACT_NAME = "r3_train_contract_02.json"
 # The contract's text sha256, spelled here as a LITERAL on purpose: the payload copy is asserted
 # against it before any weight loads, so a stale or edited contract in an attached dataset version
 # cannot become the recipe a GPU session executes. This is the ONLY sha this kernel pins.
-CONTRACT_TEXT_SHA256 = "d7b48c46e1da439d59ea52b4c0e77a764546a0b8151adb87058da37ef9dbac38"
+CONTRACT_TEXT_SHA256 = "b40db0a1f5692e5ab9c153260ab3839aa8a3495601f7d0193169a9cb3237c78e"
 PAIRS_NAME = "pairs.union_None_pool_growth_01.jsonl"
 N_PAIRS = 183          # the ADMITTED set (dc4a6d928e6f.., "admitted": true). An INPUT, never a result.
 N_PROBLEMS = 67
@@ -188,17 +188,72 @@ REFERENCE_NAMES = ("ref_model", "peft_config")
 EXTRA_CONFIG = (("save_strategy", "no"), ("report_to", []), ("logging_steps", LOGGING_STEPS))
 
 
+_MANDATED_EXCLUSIONS = (
+    ("adapter", "LoRA geometry, realised as a peft LoraConfig and passed as the peft_config TRAINER kwarg. It never reaches the config object, so it is not a config slot"),
+    ("base_model_locked", "model IDENTITY, consumed by the loader (kernel_r3._load_base) before a trainer exists. Routing it would make the base model a trainer kwarg, which it is not"),
+    ("checkpoint_selection", "a POLICY narrated in prose. It is spelled to the trainer as non-contract plumbing (EXTRA_CONFIG save_strategy), which is filtered against the observed names and is not a mandated slot"),
+    ("early_stopping", "a POLICY ASSERTION, not a value: no callback is constructed, so there is nothing to route. Its content is that the trainer is left at its default"),
+    ("effective_batch_size", "a DERIVED PRODUCT of per_device_train_batch_size and gradient_accumulation_steps, both of which ARE mandated. Routing it as well would double-specify the batch and could contradict its own factors"),
+    ("epochs_fixed", "a POLICY FLAG over `epochs` (the recipe is not a tuning surface), not an independent trainer input"),
+    ("library", "an OBSERVATION slot (D105 a). Both fields are null in both contracts and only a validator-GREEN receipt from a real run may fill them (D106 b); it is filled FROM the environment and is never routed INTO the call"),
+    ("n_runs", "run-count policy, executed by the OPERATOR across sessions. A trainer has no parameter for how many times it will be invoked"),
+    ("n_runs_rule", "prose stating which run IS the arm (D103). Not a value"),
+    ("objective", "names WHICH trainer/config class the kernel resolves (TRAINER_ATTR / CONFIG_ATTR). It SELECTS the API rather than parameterising it, so it is consumed before any slot is routed"),
+    ("reference_model", "a CONSTRUCTION rule realised as ref_model=None plus peft_config. It is routed as a TRAINER kwarg by REFERENCE_NAMES and asserted there; it is not a config slot"),
+)
+
+_SLOT_LEAF = {
+    "batch": "per_device_train_batch_size",
+    "beta": "beta",
+    "epochs": "epochs",
+    "fp16": "precision",
+    "grad_accum": "gradient_accumulation_steps",
+    "grad_checkpointing": "gradient_checkpointing",
+    "learning_rate": "learning_rate",
+    "loss_type": "loss",
+    "lr_schedule": "lr_scheduler_type",
+    "max_length": "max_length",
+    "max_prompt_length": "max_prompt_length",
+    "seed": "seed",
+    "warmup": "warmup_ratio",
+}
+
+
+def _mandated_leaves(contract):
+    """The mandated `training` leaves DERIVED from the contract handed in (D118): every leaf directly
+    under `training`, minus the excluded names. EXACT set difference -- no alias table, no prefix or
+    fuzzy matching, no drop-on-miss. A contract that drops a slot from its BYTES (contract 02 moved
+    max_prompt_length dataset-side) drops it from the mandated set with NO code change."""
+    training = contract["training"]
+    excluded = {name for name, _reason in _MANDATED_EXCLUSIONS}
+    return sorted(set(training) - excluded)
+
+
 def build_call(contract: dict, trainer_params, config_params):
-    """Route the pre-registered recipe onto the OBSERVED parameter names. PURE — no trl import, no
+    """Route the pre-registered recipe onto the OBSERVED parameter names. PURE -- no trl import, no
     filesystem, no model. Returns (config_kwargs, trainer_kwarg_names); raises
-    ContractUnsatisfiable(key, observed_names) for the FIRST slot that has no home."""
+    ContractUnsatisfiable(key, observed_names) for the FIRST mandated slot that has no home.
+
+    The mandated slot set is DERIVED from `contract` at call time (D118): only the `training` leaves
+    THIS contract mandates are routed. CONFIG_SLOTS stays the routing registry (slot -> observed-name
+    candidates + value reader); _SLOT_LEAF names the single leaf each slot reads, so the leaf-keyed
+    derivation and the slot-keyed router meet. REFUSAL SEMANTICS ARE UNCHANGED: a mandated leaf whose
+    candidate name is absent, or which no slot reads at all, raises before any weight loads."""
     trainer_params, config_params = set(trainer_params), set(config_params)
+    mandated = set(_mandated_leaves(contract))
     config_kwargs = {}
+    routed = set()
     for slot, candidates, value_of in CONFIG_SLOTS:
+        if _SLOT_LEAF[slot] not in mandated:
+            continue
         name = next((n for n in candidates if n in config_params), None)
         if name is None:
             raise ContractUnsatisfiable(slot, config_params | trainer_params)
         config_kwargs[name] = value_of(contract)
+        routed.add(_SLOT_LEAF[slot])
+    orphan = sorted(mandated - routed)
+    if orphan:
+        raise ContractUnsatisfiable(orphan[0], config_params | trainer_params)
 
     tokenizer_name = next((n for n in TOKENIZER_CANDIDATES if n in trainer_params), None)
     if tokenizer_name is None:

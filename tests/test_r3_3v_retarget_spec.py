@@ -39,6 +39,21 @@ def _P():
     return P
 
 
+def _c01_kernel(tmp_path):
+    """The live kernel with its two address literals reversed to contract 01 -- the state the writer
+    pre-registers a move FROM. R3-3w (D118) retargeted the live kernel's ADDRESS to contract 02, so
+    the writer's contract-01 precondition is now met only by this copy. The reversal is READ through
+    frozen_shas() (never a typed sha), and CONFIG_SLOTS, build_call's signature and every lineno at or
+    above the address are untouched, so the writer reproduces the frozen spec over it byte-for-byte."""
+    P = _P()
+    text = MOD.KERNEL.read_text(encoding="utf-8")
+    text = text.replace(MOD.CONTRACT_02.name, MOD.CONTRACT_01.name)
+    text = text.replace(P.frozen_shas()[MOD.C02_KEY], P.frozen_shas()[MOD.C01_KEY])
+    path = tmp_path / "kernel_c01.py"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
 def _ctx(tmp_path, *, decisions=MOD.DECISION, kernel=None, out=None, break_registry=False,
          c01=None, c02=None):
     """A real-bytes Ctx over COPIES: the writer only ever reads its inputs, and copying keeps the
@@ -53,7 +68,7 @@ def _ctx(tmp_path, *, decisions=MOD.DECISION, kernel=None, out=None, break_regis
     p02.write_bytes((c02 or MOD.CONTRACT_02).read_bytes())
     t01, t02, r02 = MOD._sha_text(p01), MOD._sha_text(p02), MOD._sha_raw(p02)
     return MOD.Ctx(
-        contract_01=p01, contract_02=p02, kernel=kernel or MOD.KERNEL,
+        contract_01=p01, contract_02=p02, kernel=kernel or _c01_kernel(tmp_path),
         out=out or (tmp_path / "retarget.json"), decisions=dec,
         c01_text_pin="0" * 64 if break_registry else t01, c01_text_accessor=t01,
         c02_text_pin=t02, c02_text_accessor=t02, c02_raw_pin=r02, c02_raw_accessor=r02)
@@ -245,9 +260,13 @@ def test_serialisation_is_lf_sorted_ascii_with_a_trailing_newline(tmp_path):
     assert list(parsed) == sorted(parsed)
 
 
-def test_committed_spec_is_exactly_what_the_writer_rebuilds():
-    """The real artifact, over the REAL contracts and the REAL kernel — the NO-OP path on disk."""
-    assert MOD.serialise(MOD.build_spec(MOD.default_ctx())).encode("utf-8") == SPEC.read_bytes()
+def test_committed_spec_is_exactly_what_the_writer_rebuilds(tmp_path):
+    """The real artifact, over the REAL contracts and the real kernel's CONFIG_SLOTS. R3-3w retargeted
+    the live kernel's ADDRESS to contract 02, so the writer's contract-01 precondition is met by the
+    frozen_shas()-reversed copy; nothing else in the kernel the writer reads (CONFIG_SLOTS, the address
+    linenos, build_call's signature) moved, so the rebuild is still byte-identical to the frozen spec."""
+    ctx = _ctx(tmp_path, kernel=_c01_kernel(tmp_path))
+    assert MOD.serialise(MOD.build_spec(ctx)).encode("utf-8") == SPEC.read_bytes()
 
 
 # ---- the pins --------------------------------------------------------------------------------------

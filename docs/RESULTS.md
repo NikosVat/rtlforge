@@ -5385,3 +5385,51 @@ GATE, MEASURED LIVE BY report_back AT R3-3v: **1800 passed, 3 skipped, 6 deselec
 R0 image. The 1685-passed / 2-skipped figure STATE had carried since R3-3s was STALE — it was never
 re-measured between units — so it is CORRECTED in STATE rather than re-asserted. Deselected is
 UNCHANGED at 6. FLAGS: none; tree clean at 5b30c4b.
+
+## 2026-08-14 — R3-3w PERFORM THE PRE-REGISTERED KERNEL RETARGET (D118/D119) — DONE
+Performed docs/specs/r3_kernel_retarget_01.json EXACTLY; the rehearsal re-run is blocked by the
+rehearsal script's own hardcoded output path and is recorded as the unit's finding (D119 d).
+
+THE EDITOR — scripts/r3_3w_retarget_kernel.py (idempotent, ast-located, refusal-first):
+- `uv run --frozen python scripts/r3_3w_retarget_kernel.py` -> EDITED (exit 0); runs 2 and 3 -> NO-OP,
+  NO-OP (exit 0). Refuses (exit 2) unless the spec's text AND raw shas equal the SIXTH P1-P4 pins,
+  and refuses a partial/foreign kernel state rather than applying half an edit.
+- Change (a): build_call now DERIVES its mandated `training` leaves from the contract handed in
+  (root `training` minus the eleven reasoned exclusions), routing only those; CONFIG_SLOTS is
+  byte-untouched. `_MANDATED_EXCLUSIONS` is written verbatim from R3-3v's EXCLUDED and `_SLOT_LEAF`
+  from R3-3v's static_mandated_leaves — neither hand-typed. Refusal semantics unchanged.
+- Change (b): CONTRACT_NAME -> r3_train_contract_02.json and CONTRACT_TEXT_SHA256 -> b40db0a1.., both
+  READ from frozen_shas(). No contract sha and no hyperparameter literal appears in the editor or its
+  tests (grep + parse-tree asserted). build_call's signature is preserved: (contract: dict, ...).
+
+VERIFIED DIRECTLY (the acceptance-equivalent, since the rehearsal re-run is blocked):
+- derivation over contract 01 == spec 13-set (sha 3cd1c6ce53d0.., READ from the spec); over contract
+  02 == 12-set (b0933190e9e5..); delta removed ['max_prompt_length'], added [].
+- build_call over the frozen-150 shape (no max_prompt_length name): contract 02 RESOLVES to 12 config
+  kwargs; contract-01 CONTROL refuses at `max_prompt_length`. That is the acceptance pair.
+- teeth: planted `max_prompt_len` refuses naming itself (no fuzzy match); a dropped candidate refuses
+  naming its slot; an unknown accepted name is neither routed nor dropped; dataset_prompt_budget and
+  .budget_tokens are in NEITHER mandated set and are never routed.
+
+THE REHEARSAL RE-RUN — BLOCKED, RECORDED (spec step 4 / D119 d):
+- scripts/r3_3u_sat_rehearse.py fixes OUT = docs/evidence/r3/contract_02_satisfiability_rehearsal_01
+  .json as a module constant with NO CLI/env/argv override (`def main()` takes no args). Per the spec:
+  hardcoded to _01 -> do NOT run in place, do NOT edit, do NOT overwrite _01. Receipt _02 is NOT
+  written; the rehearsal script and receipt _01 are byte-unchanged.
+
+SIBLING MIRRORS (updated through frozen_shas(), disclosed):
+- tests/test_r3_pref_kernel.py: the two contract-reader tests follow the kernel's own pointer
+  (KP.CONTRACT_NAME -> contract 02) and read the sha from frozen_shas(); CONTRACT/CONTRACT_TEXT_SHA256
+  stay contract 01 for the routing + addendum-importer tests.
+- tests/test_r3_3v_retarget_spec.py: the R3-3v writer now (correctly) refuses over the contract-02-
+  addressed live kernel, so its tests feed a copy with the two address literals reversed to contract
+  01 via frozen_shas(); the writer still rebuilds the frozen spec byte-for-byte.
+
+Commands + numbers:
+- `uv run --frozen pytest -q` -> 1046 passed, 779 skipped (1030 -> 1046, +16 new; skips FLAT, zero new).
+- `uv run --frozen pytest -q tests/test_r3_3w_retarget_kernel.py` -> 16 passed.
+- `python scripts/check_state.py` -> STATE OK.
+- guard-set `git diff --stat` (both contracts, the spec, sft/eval/r3_p1_protocol.py,
+  scripts/r3_3u_sat_rehearse.py, receipt _01, scripts/unit_gate.sh) -> EMPTY.
+- registries SIX / ELEVEN unmoved; kernel_r3_pref.py in NEITHER; unit_gate.sh VERBATIM (eighteenth
+  unit). Nothing probed, trained, licensed or pinned; library fields still null; no P1-P4 number.

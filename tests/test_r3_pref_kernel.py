@@ -36,8 +36,13 @@ CONTRACT = REPO / "docs/specs/r3_train_contract_01.json"
 PAIRS = REPO / "sft/runs/r3_pairs/pairs.union_None_pool_growth_01.jsonl"
 
 # The frozen contract's text sha, spelled here as a LITERAL: the payload copy must hash to it, or a
-# GPU session would execute a recipe nobody pre-registered.
+# GPU session would execute a recipe nobody pre-registered. CONTRACT/CONTRACT_TEXT_SHA256 stay on
+# contract 01 — the build_call routing tests want a contract that mandates EVERY slot, and the addendum
+# suites import both names to assert contract 01 is byte-frozen (D106 a).
 CONTRACT_TEXT_SHA256 = "d7b48c46e1da439d59ea52b4c0e77a764546a0b8151adb87058da37ef9dbac38"
+# The contract the KERNEL is addressed at: R3-3w (D118) retargeted it from contract 01 to contract 02,
+# so the reader tests below follow the kernel's own pointer (KP.CONTRACT_NAME) rather than CONTRACT.
+ADDR_CONTRACT = REPO / "docs/specs" / KP.CONTRACT_NAME
 
 # The three payload files the PREF branch of build_and_push.sh must find in the ASSEMBLED payload;
 # with the staged kernel itself that is the four files this unit's staging has to carry.
@@ -279,13 +284,17 @@ def test_a_poisoned_pair_set_raises_and_names_the_offender(pairs):
 
 # --------------------------------------------------------------- (e) the contract reader, by bytes
 def test_the_contract_reader_accepts_the_frozen_bytes(tmp_path):
-    shutil.copyfile(CONTRACT, tmp_path / KP.CONTRACT_NAME)
-    assert KP.read_contract(tmp_path)["decision"] == "D103"
-    assert KP.CONTRACT_TEXT_SHA256 == CONTRACT_TEXT_SHA256
+    """The kernel accepts ITS frozen contract (R3-3w points it at contract 02). Decision is read from
+    the addressed contract's own bytes, and the pinned sha is compared to the registry accessor."""
+    from sft.eval import r3_p1_protocol as P
+    shutil.copyfile(ADDR_CONTRACT, tmp_path / KP.CONTRACT_NAME)
+    got = KP.read_contract(tmp_path)
+    assert got["decision"] == json.loads(ADDR_CONTRACT.read_text(encoding="utf-8"))["decision"]
+    assert KP.CONTRACT_TEXT_SHA256 == P.frozen_shas()["docs/specs/r3_train_contract_02.json@R3-3s"]
 
 
 def test_the_contract_reader_refuses_one_flipped_byte(tmp_path):
-    raw = CONTRACT.read_text(encoding="utf-8")
+    raw = ADDR_CONTRACT.read_text(encoding="utf-8")
     i = raw.index('"beta"')
     flipped = raw[:i + 1] + "B" + raw[i + 2:]      # "beta" -> "Beta": one byte, still valid JSON
     assert flipped != raw and len(flipped) == len(raw)
