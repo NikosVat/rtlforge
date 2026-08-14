@@ -1,0 +1,19 @@
+{
+  "add_special_tokens_declared": true,
+  "add_special_tokens_observed": true,
+  "applies_no_bound": true,
+  "chat_template_key": "chat_template",
+  "chat_template_len": 2507,
+  "chat_template_sha256": "cd8e9439f0570856fd70470bf8889ebd8b5d1107207f67a5efb46e342330527f",
+  "contract_02_sha256": "b40db0a1f5692e5ab9c153260ab3839aa8a3495601f7d0193169a9cb3237c78e",
+  "counts_nothing": true,
+  "model_id": "Qwen/Qwen2.5-Coder-7B-Instruct",
+  "model_revision": "c03e6d358207e414f1eca0bb1891e29f1db0e242",
+  "naming_file_sha256": "cfe7da96c7ed79d5f9e7e2046b414ed2963a3656d06090e13aceb9a72e22b182",
+  "pins_nothing": true,
+  "python_version_observed": "3.11.15",
+  "snapshot_path_relative_to_cache": "models--Qwen--Qwen2.5-Coder-7B-Instruct/snapshots/c03e6d358207e414f1eca0bb1891e29f1db0e242",
+  "transformers_version_expected": "5.14.1",
+  "transformers_version_observed": "5.14.1",
+  "unit": "R3-3t"
+}

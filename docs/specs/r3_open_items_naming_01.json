@@ -2,7 +2,7 @@
   "add_special_tokens": {
     "source_file": "sft/kaggle/kernel_r3.py",
     "source_symbol": "_render",
-    "value": false
+    "value": true
   },
   "authored_by_operator": true,
   "chat_template": {

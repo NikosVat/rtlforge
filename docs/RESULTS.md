@@ -5173,3 +5173,23 @@ DoD (refusal branch):
 - registries UNMOVED at FIVE / ELEVEN; the naming and identity files pinned in NEITHER.  [DoD]
 
 The two open items remain UNRESOLVED (chat_template now resolvable, add_special_tokens CONTRADICTS); contract 02's measured_over stays LITERAL NULL; no receipt exists; NOTHING counted or measured over the 183 pairs (D109 g). R3-3t (apply the bound) and R3-3l (train) stay BLOCKED — now on the operator RECONCILING add_special_tokens in the naming file (declared false vs observed default True), plus the still-owed NEW probe against contract 02 (D106 b). scripts/unit_gate.sh LEFT VERBATIM (twenty-first unit).
+
+## 2026-08-14 — R3-3t-res3 (operator RECONCILED O2: add_special_tokens.value false->true; resolver run UNMODIFIED again) — EXIT 0, RECEIPT WRITTEN
+The operator re-authored docs/specs/r3_open_items_naming_01.json add_special_tokens.value false->true to reconcile the R3-3t-res2 O2 refusal. D115 appended BEFORE any other work.
+
+ONE-LEAF delta vs HEAD (496abf25.. -> cfe7da96..): flattened both objects — added [] / removed [] / changed ['add_special_tokens.value'] False->True; EXACTLY ONE changed leaf, every other byte-equal. New file sha256 cfe7da96c7ed79d5f9e7e2046b414ed2963a3656d06090e13aceb9a72e22b182, len 453, pure-LF. Contract mtimes IDENTICAL across the whole unit (c01 1786193678674862500, c02 1786287132108040000).
+
+GROUNDED, not fitted (D115 a): _render calls tokenizer.apply_chat_template(tokenize=False) and the trainer passes add_special_tokens at NO tokenization site (R3-3t-src), so the operative value IS the tokenizer default True; declaring True makes the naming file agree with what the trainer actually does. The model did not choose the value and did not edit the file (D113 a).
+
+Resolver run UNMODIFIED, offline (HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1):
+- uv run --frozen python scripts/r3_3t_resolve_open_items.py -> EXIT 0. Cleared R1..R5 + O1 + O2 (O2: add_special_tokens_declared==observed==true) and wrote docs/evidence/r3/open_items_resolution_01.json.
+- receipt sha256 4bfc569a1c66c3a9bccb8536143828981772fe3ae9d2b66914a99b9b91b48e12; LF, sort_keys. Fields: chat_template_key "chat_template" (len 2507, sha cd8e9439..), add_special_tokens_declared/observed true, contract_02_sha256 b40db0a1f569.., naming_file_sha256 cfe7da96.., counts_nothing/applies_no_bound/pins_nothing true, model Qwen/Qwen2.5-Coder-7B-Instruct @ c03e6d358207.., transformers 5.14.1, python 3.11.15.
+- IDEMPOTENCE: second run EXIT 0 byte-identical (same sha), third run NO-OP byte-identical.
+
+DoD:
+- git diff HEAD (pre-commit) -- scripts/r3_3t_resolve_open_items.py scripts/r3_3t_env_prepare.py docs/specs/r3_train_contract_01.json docs/specs/r3_train_contract_02.json docs/specs/r3_model_identity_01.json scripts/unit_gate.sh -> ALL UNCHANGED.
+- git diff HEAD -- docs/specs/r3_open_items_naming_01.json -> exactly the one JSON line (false -> true).
+- uv run --frozen pytest -q (full host) -> 990 passed, 778 skipped (UNCHANGED; no new code — the resolver was already run/tested, this unit only runs it + commits the operator file and receipt; ZERO new skips).
+- receipt PRESENT, sha256 recorded, byte-identical across three runs; registries UNMOVED at FIVE / ELEVEN; the naming and identity files pinned in NEITHER.
+
+Contract 02 stays byte-frozen: dataset_prompt_budget.measured_over.chat_template and .add_special_tokens remain LITERAL NULL in its bytes; the receipt resolves both BESIDE the frozen bytes (D105/D106 style), it is NOT an edit to the contract. THE RESOLUTION IS COMMITTED BEFORE ANY RETENTION NUMBER EXISTS (D109 d/D113). The NEXT unit R3-3t applies the dataset-side bound over the 183 union pairs (render via _render, tokenize under the snapshot with add_special_tokens=True READ from the receipt, EXCLUDE strictly-greater-than budget_tokens=512 READ from contract 02, NEVER truncate) and compares retention to POST_BOUND_ADMISSION 165/183 and 60/67 — below either, REFUSE AND ESCALATE. A NEW probe against contract 02 is still owed before any TRAIN session (D106 b). scripts/unit_gate.sh LEFT VERBATIM.
