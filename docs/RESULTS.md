@@ -5217,3 +5217,74 @@ DoD:
 - receipt PRESENT, sha256 recorded, byte-identical on re-run; registries UNMOVED at FIVE / ELEVEN (the retention receipt is pinned in NEITHER — it counts, but it is an OUTPUT, not a pre-registration).
 
 THE 183 RETAINED IS AN INPUT TO PREFERENCE TRAINING — NOT an R3 number, NOT an accuracy, never placed beside base@4bit (public 46/155, held 6/12, probe 8/30 — EXACT & FINAL, never re-measured). R3-3l (the TRAIN session) STAYS BLOCKED on a NEW probe against contract 02: training.library.{name,version} are still null and only a validator-green receipt may fill them (D106 b); the addendum is NOT pinned (a REJECT ratifies nothing, D109 f). Nothing trained, generated, staged or pushed; the P1-P4 contrast has still never run; no R3 number exists. scripts/unit_gate.sh LEFT VERBATIM.
+
+## 2026-08-14 — R3-3u CONTRACT-02 SATISFIABILITY REHEARSAL: THE REPLAY SAYS NO, OFFLINE, FOR FREE
+
+D117 was appended FIRST, before any rehearsal number existed, and it is pure pre-registration (a)-(e):
+SECONDARY AND NON-OBSERVATIONAL; build_call and its validator run UNMODIFIED; a GREEN rehearsal
+LICENSES a probe session and a RED one BLOCKS it; contract 01 is a POSITIVE CONTROL that must
+reproduce the frozen refusal; the kernel is NOT edited and a hardcoded contract path is a FINDING for
+a later disclosed unit. No clause of D117 predicts the outcome.
+
+scripts/r3_3u_sat_rehearse.py — replays the FROZEN accepted-name set out of the probe receipt through
+the EXISTING build_call. It observes NOTHING about any API installed here.
+- PROVENANCE GUARDS, all READ, all before any replay: contract 02's text AND raw shas taken through
+  the existing sft.eval.r3_p1_protocol frozen_shas() / frozen_raw_shas() accessors and compared to
+  FROZEN_SHAS / FROZEN_RAW_SHAS (the pin b40db0a1.. is NOT re-spelled in this script), then compared
+  AGAIN to the bytes actually replayed; probe receipt raw sha must start 153881224761e3; both
+  contracts' st_mtime_ns recorded before and after and asserted unchanged. Any mismatch REFUSES,
+  writes NOTHING, exits 2.
+- THE NAME SET WAS LOCATED BY WALKING THE PARSED RECEIPT, not assumed: NO single key holds all 150.
+  The accepted set is the UNION of two sibling lists under `env` — config_params (138,
+  trl.DPOConfig.__init__) and trainer_params (13, trl.DPOTrainer.__init__), 138 + 13 = 150, exactly
+  the count ContractUnsatisfiable.observed_names reported on the real probe. Both key paths are
+  pinned as a module constant with a comment naming what was found; either absent is a refusal. Only
+  the SIZE and a sha256 of the sorted list are recorded — the 150 names are never embedded.
+- The caller is adapted to build_call's real signature via `inspect.signature`. build_call, its
+  validator and every other kernel line are BYTE-UNCHANGED.
+- NO hyperparameter literal is spelled in the script; every value comes out of the contract bytes it
+  is handed. Asserted over the script's PARSE TREE against the numeric/string leaves of BOTH
+  contracts' `training` blocks (0/1/2 excluded as shared with ordinary control flow).
+
+RESULT (offline, no network, no GPU):
+- uv run --frozen python scripts/r3_3u_sat_rehearse.py -> EXIT 2, result **UNSATISFIED**.
+- unresolved = ["max_prompt_length"] — ONE slot, named. routed = {} (the router refuses at the first
+  slot with no home and does not continue).
+- CONTROL: contract 01 refused at "max_prompt_length", which is exactly the slot the frozen receipt
+  records at `unsatisfiable.key` (READ, never hardcoded). The control is GREEN, so the result may be
+  believed (D117 d).
+- name_set_size 150, name_set_sha 05bd5fc4efc4badd56db296d802caaeece353787a09be2d04df1db771b4d9f20,
+  receipt_sha 153881224761e321d1c15ac5f8899943dcf89add9c2fd96344d32a7453734639,
+  contract_02_text_sha b40db0a1f569.., contract_01_text_sha d7b48c46e1da...
+- kernel_contract_path_finding (D117 e, located BY `ast`, never quoted): TWO module-level literals in
+  sft/kaggle/kernel_r3_pref.py reach contract 01 — CONTRACT_NAME = "r3_train_contract_01.json"
+  (line 90) and CONTRACT_TEXT_SHA256 = "d7b48c46e1da.." (line 94).
+- receipt docs/evidence/r3/contract_02_satisfiability_rehearsal_01.json (LF, sort_keys, trailing
+  newline); byte-identical 2nd run, NO-OP 3rd. Flags counts_nothing / applies_no_bound / pins_nothing
+  / observes_no_api = true, library_fields_closed = false.
+
+**WHAT THE RESULT MEANS, AND WHAT IT DOES NOT.** Contract 02 removed `training.max_prompt_length` from
+its BYTES, but build_call's CONFIG_SLOTS still MANDATES that slot in CODE — the slot list is a static
+tuple in the kernel, not derived from the contract — so contract 02 refuses at exactly the slot
+contract 01 refuses at, and the two `ast` findings above show the kernel is still ADDRESSED at
+contract 01 besides. **R-III moved the bound out of the trainer's CONTRACT but not out of the
+trainer's CALL.** Per D117 (b)/(c) nothing was repaired: no slot dropped, no slot renamed, no router
+relaxed, no contract edited. A GPU session against this kernel is NOT licensed and must not be booked
+— it would spend a Kaggle T4 to reproduce a refusal already known offline. THE NEXT UNIT IS A NEW
+PRE-REGISTRATION (a disclosed kernel retarget), NOT A FIX.
+
+DoD:
+- uv run --frozen pytest -q tests/test_r3_3u_sat_rehearse.py -> 11 passed.
+- uv run --frozen python scripts/r3_3u_sat_rehearse.py -> exit=2; re-run diff -> BYTE-IDENTICAL; 3rd
+  run -> NO-OP.
+- uv run --frozen pytest -q (full host) -> **1009 passed, 779 skipped** (998 -> 1009, +11 = this
+  unit's tests; skips FLAT at 779, ZERO new skips).
+- git diff -- sft/kaggle/kernel_r3_pref.py docs/specs/r3_train_contract_01.json
+  docs/specs/r3_train_contract_02.json scripts/unit_gate.sh -> EMPTY.
+- python scripts/check_state.py -> STATE OK; registries FIVE / ELEVEN UNMOVED (the rehearsal receipt
+  is pinned in NEITHER).
+
+NOTHING TRAINED, GENERATED, STAGED, PUSHED OR PINNED. The addendum is still UNPINNED, both library
+fields are still null, no bound was applied, the 183 was not re-measured, and no R3 number exists.
+base@4bit stays EXACT & FINAL (public 46/155, held 6/12, probe 8/30). scripts/unit_gate.sh LEFT
+VERBATIM (twenty-first unit).

@@ -1,0 +1,37 @@
+{
+  "applies_no_bound": true,
+  "contract_01_text_sha": "d7b48c46e1da439d59ea52b4c0e77a764546a0b8151adb87058da37ef9dbac38",
+  "contract_02_text_sha": "b40db0a1f5692e5ab9c153260ab3839aa8a3495601f7d0193169a9cb3237c78e",
+  "control": {
+    "expected_slot": "max_prompt_length",
+    "refused": true,
+    "slot": "max_prompt_length"
+  },
+  "counts_nothing": true,
+  "decision": "D117",
+  "kernel_contract_path_finding": [
+    {
+      "constant": "CONTRACT_NAME",
+      "lineno": 90,
+      "value": "r3_train_contract_01.json"
+    },
+    {
+      "constant": "CONTRACT_TEXT_SHA256",
+      "lineno": 94,
+      "value": "d7b48c46e1da439d59ea52b4c0e77a764546a0b8151adb87058da37ef9dbac38"
+    }
+  ],
+  "library_fields_closed": false,
+  "name_set_sha": "05bd5fc4efc4badd56db296d802caaeece353787a09be2d04df1db771b4d9f20",
+  "name_set_size": 150,
+  "note": "SECONDARY AND NON-OBSERVATIONAL (D117 a). The accepted parameter names were READ off the frozen probe receipt, not observed on any API installed here. This is not a probe result and not a P1-P4 number; it licenses or blocks a probe session and closes nothing.",
+  "observes_no_api": true,
+  "pins_nothing": true,
+  "receipt_sha": "153881224761e321d1c15ac5f8899943dcf89add9c2fd96344d32a7453734639",
+  "result": "UNSATISFIED",
+  "routed": {},
+  "unit": "R3-3u",
+  "unresolved": [
+    "max_prompt_length"
+  ]
+}
