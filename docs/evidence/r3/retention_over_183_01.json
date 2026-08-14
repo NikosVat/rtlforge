@@ -1,0 +1,22 @@
+{
+  "add_special_tokens": true,
+  "admitted": true,
+  "budget_tokens": 512,
+  "chat_template_sha256": "cd8e9439f0570856fd70470bf8889ebd8b5d1107207f67a5efb46e342330527f",
+  "comparison": "strictly greater than the budget -> EXCLUDED",
+  "contract_02_sha256": "b40db0a1f5692e5ab9c153260ab3839aa8a3495601f7d0193169a9cb3237c78e",
+  "excluded_pairs": 0,
+  "excluded_problems": 0,
+  "max_prompt_tokens": 118,
+  "min_retained_pairs": 165,
+  "min_retained_problems": 60,
+  "model_id": "Qwen/Qwen2.5-Coder-7B-Instruct",
+  "model_revision": "c03e6d358207e414f1eca0bb1891e29f1db0e242",
+  "of_pairs": 183,
+  "of_problems": 67,
+  "pairs_sha256": "6fb32f3720e60274758f24b352f0000c5e1b2820f2e344c18fe5311e5e13294c",
+  "resolution_receipt_sha256": "4bfc569a1c66c3a9bccb8536143828981772fe3ae9d2b66914a99b9b91b48e12",
+  "retained_pairs": 183,
+  "retained_problems": 67,
+  "unit": "R3-3t"
+}

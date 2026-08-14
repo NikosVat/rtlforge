@@ -5193,3 +5193,27 @@ DoD:
 - receipt PRESENT, sha256 recorded, byte-identical across three runs; registries UNMOVED at FIVE / ELEVEN; the naming and identity files pinned in NEITHER.
 
 Contract 02 stays byte-frozen: dataset_prompt_budget.measured_over.chat_template and .add_special_tokens remain LITERAL NULL in its bytes; the receipt resolves both BESIDE the frozen bytes (D105/D106 style), it is NOT an edit to the contract. THE RESOLUTION IS COMMITTED BEFORE ANY RETENTION NUMBER EXISTS (D109 d/D113). The NEXT unit R3-3t applies the dataset-side bound over the 183 union pairs (render via _render, tokenize under the snapshot with add_special_tokens=True READ from the receipt, EXCLUDE strictly-greater-than budget_tokens=512 READ from contract 02, NEVER truncate) and compares retention to POST_BOUND_ADMISSION 165/183 and 60/67 — below either, REFUSE AND ESCALATE. A NEW probe against contract 02 is still owed before any TRAIN session (D106 b). scripts/unit_gate.sh LEFT VERBATIM.
+
+## 2026-08-14 — R3-3t (APPLY THE DATASET-SIDE BOUND, MEASURE RETENTION OVER THE 183 FOR THE FIRST TIME) — ADMITTED; THE BOUND'S EFFECT IS NIL
+D116 appended BEFORE any other work. The resolution is already receipted + committed (R3-3t-res3 / D115), so the chat_template key + add_special_tokens were READ from docs/evidence/r3/open_items_resolution_01.json, not re-authored.
+
+scripts/r3_3t_apply_bound.py — the applying unit, method PRE-REGISTERED in contract 02, nothing tuned:
+- for each of the 183 union pairs, the prompt string is built through the arm's SAME path sft.kaggle.kernel_r3._render (apply_chat_template; import-safe, no torch) and tokenized under the pinned Qwen snapshot with add_special_tokens READ from the receipt (True); input_ids counted.
+- budget_tokens (512), the strictly-greater comparison and the floors (min_retained_pairs 165, min_retained_problems 60) are READ from contract 02. A pair is EXCLUDED iff its prompt token count is STRICTLY GREATER THAN 512. NO prompt truncated (D109 c).
+- provenance guards (all asserted before any count): pairs raw-sha == contract pin 6fb32f3720e6.., resolution_receipt text sha == 4bfc569a.., contract_02 text sha == b40db0a1f569.., row count == 183.
+
+RESULT (offline, HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1):
+- uv run --frozen python scripts/r3_3t_apply_bound.py -> EXIT 0.
+- max_prompt_tokens = 118 over all 183; excluded_pairs 0, excluded_problems 0.
+- retained_pairs 183/183, retained_problems 67/67 -> admitted True (183 >= 165 AND 67 >= 60).
+- receipt docs/evidence/r3/retention_over_183_01.json sha256 f6b2540a1d3172a719a6a6641b56097eb75bb8f416c85cb6ce2f8358c8a07871 (LF, sort_keys); byte-identical on a second run (idempotent).
+- THE BOUND'S EFFECT ON THE ADMITTED SET IS NIL — the "MEASURABLE, MAY BE NIL" outcome contract 02's why_unmeasured named (D108 d/D109 g). These are short RTL spec prompts; the 512 trainer-side budget never bound them.
+
+ENV: jinja2==3.1.6 (+ markupsafe==3.0.3) added via `uv add` because transformers.apply_chat_template renders the chat template through Jinja and the venv lacked it; pyproject.toml + uv.lock carry it. DISCLOSED environment dependency to RUN the pre-registered prompt path, NOT a recipe change (the training env renders the same template and has Jinja too).
+
+DoD:
+- git diff HEAD (pre-commit) -- scripts/r3_3t_resolve_open_items.py scripts/r3_3t_env_prepare.py docs/specs/r3_train_contract_01.json docs/specs/r3_train_contract_02.json docs/specs/r3_model_identity_01.json docs/specs/r3_open_items_naming_01.json scripts/unit_gate.sh -> ALL UNCHANGED (the operator file is frozen; the bound is applied over it, not by editing it).
+- uv run --frozen pytest -q (full host) -> 998 passed, 779 skipped. The 9 new apply-bound tests all pass; the +1 skip vs the prior 778 is tests/test_state_human_action.py correctly SKIPPING its push-guide check because STATE carries the no-op HUMAN ACTION form (a STATE-content toggle, NOT a coverage regression).
+- receipt PRESENT, sha256 recorded, byte-identical on re-run; registries UNMOVED at FIVE / ELEVEN (the retention receipt is pinned in NEITHER — it counts, but it is an OUTPUT, not a pre-registration).
+
+THE 183 RETAINED IS AN INPUT TO PREFERENCE TRAINING — NOT an R3 number, NOT an accuracy, never placed beside base@4bit (public 46/155, held 6/12, probe 8/30 — EXACT & FINAL, never re-measured). R3-3l (the TRAIN session) STAYS BLOCKED on a NEW probe against contract 02: training.library.{name,version} are still null and only a validator-green receipt may fill them (D106 b); the addendum is NOT pinned (a REJECT ratifies nothing, D109 f). Nothing trained, generated, staged or pushed; the P1-P4 contrast has still never run; no R3 number exists. scripts/unit_gate.sh LEFT VERBATIM.
