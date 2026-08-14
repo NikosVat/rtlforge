@@ -8,7 +8,7 @@
   "chat_template": {
     "applied_through": "tokenizer.apply_chat_template",
     "source_file": "sft/kaggle/kernel_r3.py",
-    "source_key_or_symbol": "_render"
+    "source_key_or_symbol": "chat_template"
   },
   "resolves_only": [
     "measured_over.chat_template",

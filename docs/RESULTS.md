@@ -5141,3 +5141,35 @@ Commands (host, offline: HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 uv run --frozen
 - git diff HEAD~1 -- scripts/unit_gate.sh -> (to be) EMPTY (twentieth unit VERBATIM)  [DoD 4]
 
 The two open items remain UNRESOLVED and contract 02's measured_over stays LITERAL NULL; no receipt exists; NOTHING counted or measured over the 183 pairs (D109 g). R3-3t (apply the bound) and R3-3l (train) stay BLOCKED — now on the operator re-authoring the naming file's chat_template.source_key_or_symbol to the tokenizer_config.json key the resolver reads (the file carries "chat_template"), plus the still-owed NEW probe against contract 02 (D106 b). Registries UNMOVED at FIVE / ELEVEN.
+
+## 2026-08-14 — R3-3t-res2 (operator RE-AUTHORED the naming file; prove the one-leaf delta, prove the applied key, run the resolver UNMODIFIED again) — REFUSED AT O2 (a NEW gate); receipt ABSENT
+Precondition MET this time: the operator re-authored docs/specs/r3_open_items_naming_01.json (chat_template.source_key_or_symbol "_render" -> "chat_template"); STEP 1 did NOT refuse (in R3-3t-res the same file was byte-identical to HEAD and STEP 1 refused). D114 appended BEFORE any other work.
+
+STEP 1 — the one-leaf delta, PROVED leaf by leaf against HEAD (fb25ac9c.. bytes) vs the worktree:
+- byte-identical to HEAD = False; source_key_or_symbol still "_render" = False (both HARD-REFUSE conditions absent -> proceed).
+- flattened both JSON objects: added [] / removed [] / changed ['chat_template.source_key_or_symbol'] "_render" -> "chat_template"; EXACTLY ONE changed leaf, every other leaf byte-equal.
+- new file: sha256 496abf2567979ad1d300238278bf945f97aa6179ce37753a6604b73cfffdbc19, len 454, pure-LF (no CRLF, ends LF) -> no DISCLOSE-and-STOP, no .gitattributes line (D114 b; the file is read by TEXT sha, CRLF-immune).
+- contract mtimes IDENTICAL before and after the ENTIRE unit: c01 st_mtime_ns 1786193678674862500, c02 1786287132108040000 (measured at start and end).
+
+STEP 2 — new read-only preflight scripts/r3_3t_naming_preflight.py (stdlib-only module imports; imports transformers NOWHERE; writes nothing; reuses BY IMPORT the resolver's paths, _read_json, validate_naming, read_model_identity, snapshot_dir):
+- uv run --frozen pytest -q tests/test_r3_3t_naming_preflight.py -> 14 passed (N1..N4 SATISFIED+UNSATISFIED each, N2 len+sha-only never-embed, --require exit-2 vs default exit-0, stdlib-only imports, idempotent+writes-nothing).
+
+STEP 3 — the preflight, the env board, then the resolver UNMODIFIED, offline (HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1):
+- python scripts/r3_3t_naming_preflight.py -> EXIT 0; N1 SATISFIED (naming validates, unit=R3-3t); N2 SATISFIED (key 'chat_template' PRESENT as a string, len=2507 sha256=cd8e9439f0570856..); N3 SATISFIED (_render() reaches apply_chat_template at sft/kaggle/kernel_r3.py:212 — CORRESPONDENCE from the parse tree, D114 c); N4 SATISFIED ('chat_template' is not the code symbol '_render').
+- python scripts/r3_3t_naming_preflight.py --require -> EXIT 0 (all four SATISFIED).
+- python scripts/r3_3t_env_prepare.py -> EXIT 0; R1..R5 ALL SATISFIED (hf_repo_id 'Qwen/Qwen2.5-Coder-7B-Instruct', base_model_locked 'qwen2.5-coder-7b', model_revision c03e6d358207.., transformers required 5.14.1 == installed 5.14.1, snapshot resolved).
+- python scripts/r3_3t_env_prepare.py --require R4 R5 -> EXIT 0.
+- python scripts/r3_3t_resolve_open_items.py -> EXIT 2, REFUSED, receipt ABSENT. VERBATIM stderr:
+  "CONTRACT UNSATISFIABLE: the pre-registered slot "O2: observed add_special_tokens default True CONTRADICTS the naming file's declared value False -- hard-fail, no repair, no 'prefer the observation'" has no accepted parameter on the installed DPO trainer/config. Observed: ['False', 'True']. Refusing before any weight loads — dropping a mandated hyperparameter would train a recipe nobody pre-registered (D103/D105)."
+  (harmless "[transformers] PyTorch was not found" tokenizer-only notice precedes it.)
+
+WHAT MOVED AND WHAT DID NOT: the re-authoring cleared the PREVIOUS refusal point — O1 (chat template) now passes; the resolver advanced to O2 and refused on a GENUINE contradiction between the naming file's add_special_tokens.value=false (operator input, NOT edited by the model) and the installed tokenizer __call__ default True. Per D113 b / D114 d the resolver ran UNMODIFIED and its refusal is the RESULT: nothing edited, no receipt written, no "prefer the observation". The operator must reconcile add_special_tokens (a NEW unit, disclosed) — the model does not edit the frozen operator input (D113 a).
+
+DoD (refusal branch):
+- receipt docs/evidence/r3/open_items_resolution_01.json -> ABSENT (correct); verbatim stderr captured above.  [DoD 5, refusal form]
+- git diff HEAD (pre-commit) -- scripts/r3_3t_resolve_open_items.py scripts/r3_3t_env_prepare.py docs/specs/r3_train_contract_01.json docs/specs/r3_train_contract_02.json docs/specs/r3_model_identity_01.json scripts/unit_gate.sh -> ALL UNCHANGED (twenty-first unit VERBATIM).  [DoD 1]
+- git diff HEAD -- docs/specs/r3_open_items_naming_01.json -> exactly the one JSON line ("_render" -> "chat_template").  [DoD 2]
+- uv run --frozen pytest -q (full host) -> 990 passed, 778 skipped (976 + 14 new; skips FLAT at 778; ZERO new skips).  [DoD 3]
+- registries UNMOVED at FIVE / ELEVEN; the naming and identity files pinned in NEITHER.  [DoD]
+
+The two open items remain UNRESOLVED (chat_template now resolvable, add_special_tokens CONTRADICTS); contract 02's measured_over stays LITERAL NULL; no receipt exists; NOTHING counted or measured over the 183 pairs (D109 g). R3-3t (apply the bound) and R3-3l (train) stay BLOCKED — now on the operator RECONCILING add_special_tokens in the naming file (declared false vs observed default True), plus the still-owed NEW probe against contract 02 (D106 b). scripts/unit_gate.sh LEFT VERBATIM (twenty-first unit).
