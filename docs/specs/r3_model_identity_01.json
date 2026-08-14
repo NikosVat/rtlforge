@@ -1,0 +1,11 @@
+{
+  "applies_no_bound": true,
+  "authored_by_operator": true,
+  "base_model_locked": "qwen2.5-coder-7b",
+  "counts_nothing": true,
+  "hf_repo_id": "Qwen/Qwen2.5-Coder-7B-Instruct",
+  "model_revision": "c03e6d358207e414f1eca0bb1891e29f1db0e242",
+  "pins_nothing": true,
+  "provenance": "Kaggle kernel run for R3 generation",
+  "schema": "r3_model_identity_01"
+}

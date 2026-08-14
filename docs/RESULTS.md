@@ -5117,3 +5117,27 @@ Commands (host, uv run --frozen):
 
 DISCLOSED test-helper edits (behaviour reconciliation of "existing tests unchanged"): the existing suites' shared `_setup`/`_ctx` helpers gained the now-required declaration and dropped the absent base_model_id from their fake cand_env; test_neither_contract_is_opened_for_writing (inline ctx) gained a declaration; the env test_board_r3 g2 assertion moved from "None" to "declaration absent". All 10 other resolver test bodies and the remaining env bodies are byte-unchanged and green.
 Registries UNMOVED at FIVE / ELEVEN; no frozen file opened for writing; nothing resolved, receipted, counted or measured over the 183 pairs. R3-3t (apply the bound) and R3-3l (train) stay BLOCKED on the operator's two files.
+
+## 2026-08-14 — R3-3t-res — RUN THE OPEN-ITEMS RESOLVER UNMODIFIED; RECEIPT THE RESOLUTION (D113) — REFUSED AT O1
+STEP 0: D113 appended to docs/DECISIONS.md BEFORE any run or edit — (a) operator answer files are FROZEN INPUTS, byte-unchanged, never model-edited; (b) the resolver runs UNMODIFIED and its refusal is a result; (c) the bare slug "qwen2.5-coder-7b" is resolved by revision (c03e6d358207.. inside Qwen/Qwen2.5-Coder-7B-Instruct, _render applies a chat template the base lacks), a FINDING not an edit.
+STEP 1: operator inputs committed AS AUTHORED (byte-unchanged, no reformat/re-sort):
+- docs/specs/r3_open_items_naming_01.json   sha256 fb25ac9c80f0328b14d7404d2532027682b72eb5ab49f9c4a5bf318aeac0a4d5  bytes=448  CRLF=False
+- docs/specs/r3_model_identity_01.json       sha256 b50d40dc8d68e0fd19dde5cb5d3e4d37a4540d8fe1384848bd2856c259b2ac23  bytes=361  CRLF=False
+Both pure-LF: no .gitattributes line added (neither is raw-byte pinned; both consumed via json.load, so CRLF inert — a future raw pin would need eol=lf first). Contract mtimes st_mtime_ns IDENTICAL before/after the run: contract_01 1786193678674862500, contract_02 1786287132108040000 (neither opened for writing).
+
+Commands (host, offline: HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 uv run --frozen):
+- python scripts/r3_3t_resolve_open_items.py  -> EXIT 2. Cleared R1..R5, REFUSED at O1. Verbatim stderr:
+    CONTRACT UNSATISFIABLE: the pre-registered slot "O1: chat template key '_render' is not a string in the snapshot tokenizer_config.json (got NoneType); the naming file names a key the snapshot does not carry" has no accepted parameter on the installed DPO trainer/config. Observed: ['_render']. Refusing before any weight loads - dropping a mandated hyperparameter would train a recipe nobody pre-registered (D103/D105).
+  Root: O1 reads snapshot/tokenizer_config.json[source_key_or_symbol]; the naming file sets source_key_or_symbol="_render" (a CODE SYMBOL, per the HUMAN ACTION "prompt path is sft.kaggle.kernel_r3._render"), but the resolver expects a tokenizer_config.json KEY (the file carries "chat_template", not "_render"). Observer built BLIND under D110; the mismatch surfaces only now the observation is possible. Per D113 (a)/(b): the resolver is NOT edited, the naming file is NOT edited; the OPERATOR re-authors (a new unit with a disclosure).
+- python scripts/r3_3t_env_prepare.py            -> EXIT 0; R1..R5 ALL SATISFIED (board pasted below).
+- python scripts/r3_3t_env_prepare.py --require R4 R5 -> EXIT 0 (was 2). Both boards identical:
+    R1: SATISFIED / R2: SATISFIED / R3: SATISFIED / R4: SATISFIED / R5: SATISFIED
+    hf_repo_id 'Qwen/Qwen2.5-Coder-7B-Instruct' | base_model_locked 'qwen2.5-coder-7b' | model_revision 'c03e6d358207e414f1eca0bb1891e29f1db0e242' | transformers required '5.14.1' installed 5.14.1
+    snapshot: ~/.cache/huggingface/hub/models--Qwen--Qwen2.5-Coder-7B-Instruct/snapshots/c03e6d358207e414f1eca0bb1891e29f1db0e242
+- test ! -f docs/evidence/r3/open_items_resolution_01.json  -> ABSENT (refusal branch: the artifact MUST NOT exist)  [DoD 5 refusal form]
+- pytest -q (full host)  -> 976 passed, 778 skipped (UNCHANGED; refusal branch adds NO receipt tests — STEP 5 reads a committed artifact that does not exist; ZERO new tests, ZERO new skips)  [DoD 7]
+- git diff HEAD~1 -- scripts/r3_3t_resolve_open_items.py scripts/r3_3t_env_prepare.py -> (to be) EMPTY  [DoD 2]
+- git diff HEAD~1 -- docs/specs/r3_train_contract_01.json docs/specs/r3_train_contract_02.json -> (to be) EMPTY  [DoD 3]
+- git diff HEAD~1 -- scripts/unit_gate.sh -> (to be) EMPTY (twentieth unit VERBATIM)  [DoD 4]
+
+The two open items remain UNRESOLVED and contract 02's measured_over stays LITERAL NULL; no receipt exists; NOTHING counted or measured over the 183 pairs (D109 g). R3-3t (apply the bound) and R3-3l (train) stay BLOCKED — now on the operator re-authoring the naming file's chat_template.source_key_or_symbol to the tokenizer_config.json key the resolver reads (the file carries "chat_template"), plus the still-owed NEW probe against contract 02 (D106 b). Registries UNMOVED at FIVE / ELEVEN.

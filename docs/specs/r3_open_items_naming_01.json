@@ -1,0 +1,18 @@
+{
+  "add_special_tokens": {
+    "source_file": "sft/kaggle/kernel_r3.py",
+    "source_symbol": "_render",
+    "value": false
+  },
+  "authored_by_operator": true,
+  "chat_template": {
+    "applied_through": "tokenizer.apply_chat_template",
+    "source_file": "sft/kaggle/kernel_r3.py",
+    "source_key_or_symbol": "_render"
+  },
+  "resolves_only": [
+    "measured_over.chat_template",
+    "measured_over.add_special_tokens"
+  ],
+  "unit": "R3-3t"
+}
