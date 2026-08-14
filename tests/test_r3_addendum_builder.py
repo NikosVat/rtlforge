@@ -244,7 +244,7 @@ def test_this_unit_pins_nothing_and_writes_no_artifact():
     import r3_cand_protocol as C
     from sft.eval import r3_p1_protocol as P
 
-    assert P.frozen_drift() == [] and len(P.FROZEN_SHAS) == 5, "the P1-P4 registry is FIVE since R3-3s pinned contract 02 (D109)"
+    assert P.frozen_drift() == [] and len(P.FROZEN_SHAS) == 6, "the P1-P4 registry is SIX since R3-3v pinned the kernel retarget spec (D118)"
     assert C.frozen_drift() == [] and len(C.FROZEN_SHAS) == 11, "the candidate registry stays at 11"
     # R3-3r RETIRED the third assertion here (`not AB.DEFAULT_OUT.exists()`). It asserted a TRANSIENT
     # repo state — that no receipt had landed yet — and R3-3r is the pre-registered unit whose whole

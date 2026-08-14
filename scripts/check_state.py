@@ -62,7 +62,7 @@ def main():
     check_human_action(t)
     print(f"STATE OK  |  phase='{phase}'  active='{a}'"); sys.exit(0)
 
-EXPECTED_P1_PINS = 5    # sft/eval/r3_p1_protocol.FROZEN_SHAS  — R3-3s added contract 02 (D109)
+EXPECTED_P1_PINS = 6    # sft/eval/r3_p1_protocol.FROZEN_SHAS  — R3-3v added the retarget spec (D118)
 EXPECTED_CAND_PINS = 11  # scripts/r3_cand_protocol.FROZEN_SHAS — unchanged since R3-3f/3h
 
 
@@ -82,7 +82,8 @@ def check_frozen():
     from sft.eval import r3_p1_protocol as P  # stdlib-only, safe on the bare host interpreter
     # R3-3s: the COUNTS were only ever asserted in the test mirrors, so a pin silently DROPPED from a
     # registry left check_state.py green — drift is a sha comparison over the keys that ARE present,
-    # and a key that is gone has no sha to compare. FIVE (+contract 02 @R3-3s, D109) / ELEVEN.
+    # and a key that is gone has no sha to compare. SIX (+contract 02 @R3-3s D109, +the kernel
+    # retarget spec @R3-3v D118) / ELEVEN.
     if len(P.FROZEN_SHAS) != EXPECTED_P1_PINS:
         fail(f"P1-P4 registry holds {len(P.FROZEN_SHAS)} pins, expected {EXPECTED_P1_PINS} — a pin "
              "was added or dropped without updating this count and its literal test mirror.")

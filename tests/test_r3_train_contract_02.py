@@ -270,7 +270,7 @@ def test_contract_02_is_pinned_by_text_and_by_raw_bytes_and_contract_01_did_not_
     from sft.eval import r3_p1_protocol as P
 
     assert P.frozen_drift() == [], P.frozen_drift()
-    assert len(P.FROZEN_SHAS) == 5, "FIVE since R3-3s pinned contract 02 (D109)"
+    assert len(P.FROZEN_SHAS) == 6, "SIX since R3-3v pinned the kernel retarget spec (D118)"
     assert len(C.FROZEN_SHAS) == 11, "the kernel registry is untouched at ELEVEN"
     assert P.FROZEN_SHAS[REGISTRY_KEY] == CONTRACT_02_SHA
     assert P.FROZEN_RAW_SHAS[REGISTRY_KEY] == CONTRACT_02_SHA

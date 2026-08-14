@@ -202,12 +202,21 @@ PINNED_AT_R3_3O = {
     # above is UNMOVED — this is an addition BESIDE it, never a supersession.
     "docs/specs/r3_train_contract_02.json@R3-3s":
         "b40db0a1f5692e5ab9c153260ab3839aa8a3495601f7d0193169a9cb3237c78e",
+    # ADDED at R3-3v (D118): the PRE-REGISTERED spec for the kernel retarget — the derivation that
+    # replaces the static CONFIG_SLOTS tuple, its exclusion list, the address move and the acceptance
+    # pair. Not a contract; pinned because it governs a CODE EDIT in a LATER unit and must not drift
+    # between the unit that wrote it and the unit that executes it. No sha above moved.
+    "docs/specs/r3_kernel_retarget_01.json@R3-3v":
+        "6fa1c0fb48923cd0f0a349ba94a0f1bd6d782ca599eeca9fb5274c09d25881e7",
 }
 
 # The THREE as they stood at R3-3n. Kept as the negative control on R3-3o's "this is an ADDITION,
-# not a re-pin" claim: every one of these keys must still be present AND carry the SAME sha.
+# not a re-pin" claim: every one of these keys must still be present AND carry the SAME sha. The
+# filter widens with each pre-registration added since (contract 01 @R3-3o, contract 02 @R3-3s, the
+# retarget spec @R3-3v), so what it holds stays exactly the pre-R3-3o three.
+ADDED_SINCE_R3_3N = ("docs/specs/r3_train_contract_", "docs/specs/r3_kernel_retarget_")
 THREE_BEFORE_R3_3O = {k: v for k, v in PINNED_AT_R3_3O.items()
-                      if not k.startswith("docs/specs/r3_train_contract_")}
+                      if not k.startswith(ADDED_SINCE_R3_3N)}
 
 
 def test_registry_matches_the_literal_mirror():
@@ -215,7 +224,7 @@ def test_registry_matches_the_literal_mirror():
     dropped, re-keyed or re-valued in sft/eval/r3_p1_protocol.py without the matching literal edit
     here fails RIGHT HERE — the R3-3f pattern, now applied to the P1-P4 registry too."""
     assert P.FROZEN_SHAS == PINNED_AT_R3_3O
-    assert len(P.FROZEN_SHAS) == 5
+    assert len(P.FROZEN_SHAS) == 6
 
 
 def test_r3_3o_was_an_addition_and_moved_no_existing_sha():
@@ -226,7 +235,8 @@ def test_r3_3o_was_an_addition_and_moved_no_existing_sha():
         assert P.FROZEN_SHAS.get(key) == sha, f"{key} moved — that is a RE-PIN, not an addition"
     assert set(P.FROZEN_SHAS) - set(THREE_BEFORE_R3_3O) == {
         "docs/specs/r3_train_contract_01.json@R3-3o",
-        "docs/specs/r3_train_contract_02.json@R3-3s"}
+        "docs/specs/r3_train_contract_02.json@R3-3s",
+        "docs/specs/r3_kernel_retarget_01.json@R3-3v"}
 
 
 def test_no_superseded_key_survives_as_a_sibling():

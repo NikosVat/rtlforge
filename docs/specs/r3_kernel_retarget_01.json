@@ -1,0 +1,263 @@
+{
+  "acceptance": {
+    "conditions": [
+      "scripts/r3_3u_sat_rehearse.py, re-run UNMODIFIED, returns RESOLVED for contract 02",
+      "AND the contract-01 control is STILL-UNSATISFIED at `max_prompt_length`"
+    ],
+    "different_slot_is_legitimate": "contract 02 refusing at a DIFFERENT slot after the retarget is a LEGITIMATE outcome: it is RECORDED, not repaired, and it means the retarget was necessary but not sufficient (D118 f)",
+    "fills_library_fields": false,
+    "licenses_gpu": "only RESOLVED-with-a-refusing-control licenses the probe (D117 c). Neither outcome fills training.library.{name,version} -- only a validator-GREEN receipt from a real run may (D106 b)",
+    "new_receipt_path": "docs/evidence/r3/contract_02_satisfiability_rehearsal_02.json",
+    "predicts_outcome": false,
+    "receipt_01_never_overwritten": true,
+    "rehearsal_must_be": "byte-unchanged",
+    "rehearsal_script": "scripts/r3_3u_sat_rehearse.py"
+  },
+  "build_call_signature": {
+    "adaptation": "caller adapts by inspect.signature (scripts/r3_3u_sat_rehearse.py already does)",
+    "changes": false,
+    "current": "(contract: dict, trainer_params, config_params)"
+  },
+  "contract_address": {
+    "constants": {
+      "CONTRACT_NAME": {
+        "lineno": 90,
+        "value": "r3_train_contract_01.json"
+      },
+      "CONTRACT_TEXT_SHA256": {
+        "lineno": 94,
+        "value": "d7b48c46e1da439d59ea52b4c0e77a764546a0b8151adb87058da37ef9dbac38"
+      }
+    },
+    "from": "r3_train_contract_01.json",
+    "sha_kind": "text_sha256",
+    "sha_source": "sft/eval/r3_p1_protocol.py::frozen_shas()",
+    "sha_value": "b40db0a1f5692e5ab9c153260ab3839aa8a3495601f7d0193169a9cb3237c78e",
+    "test_owed": "a repo test must `ast`-locate BOTH kernel literals and compare them to that accessor, so a kernel that drifts away from the registry fails on the host and not inside a GPU session (D118 d)",
+    "to": "r3_train_contract_02.json"
+  },
+  "contracts": {
+    "contract_01": {
+      "path": "r3_train_contract_01.json",
+      "registry_key": "docs/specs/r3_train_contract_01.json@R3-3o",
+      "text_sha256": "d7b48c46e1da439d59ea52b4c0e77a764546a0b8151adb87058da37ef9dbac38",
+      "training_leaf_names": [
+        "adapter",
+        "base_model_locked",
+        "beta",
+        "checkpoint_selection",
+        "early_stopping",
+        "effective_batch_size",
+        "epochs",
+        "epochs_fixed",
+        "gradient_accumulation_steps",
+        "gradient_checkpointing",
+        "learning_rate",
+        "library",
+        "loss",
+        "lr_scheduler_type",
+        "max_length",
+        "max_prompt_length",
+        "n_runs",
+        "n_runs_rule",
+        "objective",
+        "per_device_train_batch_size",
+        "precision",
+        "reference_model",
+        "seed",
+        "warmup_ratio"
+      ]
+    },
+    "contract_02": {
+      "path": "r3_train_contract_02.json",
+      "raw_sha256": "b40db0a1f5692e5ab9c153260ab3839aa8a3495601f7d0193169a9cb3237c78e",
+      "registry_key": "docs/specs/r3_train_contract_02.json@R3-3s",
+      "text_sha256": "b40db0a1f5692e5ab9c153260ab3839aa8a3495601f7d0193169a9cb3237c78e",
+      "training_leaf_names": [
+        "adapter",
+        "base_model_locked",
+        "beta",
+        "checkpoint_selection",
+        "early_stopping",
+        "effective_batch_size",
+        "epochs",
+        "epochs_fixed",
+        "gradient_accumulation_steps",
+        "gradient_checkpointing",
+        "learning_rate",
+        "library",
+        "loss",
+        "lr_scheduler_type",
+        "max_length",
+        "n_runs",
+        "n_runs_rule",
+        "objective",
+        "per_device_train_batch_size",
+        "precision",
+        "reference_model",
+        "seed",
+        "warmup_ratio"
+      ]
+    },
+    "shas_read_through": "the EXISTING frozen_shas() / frozen_raw_shas() accessors, never re-spelled as literals"
+  },
+  "decision": "D118",
+  "delta_01_to_02": {
+    "added": [],
+    "removed": [
+      "max_prompt_length"
+    ],
+    "unchanged": [
+      "beta",
+      "epochs",
+      "gradient_accumulation_steps",
+      "gradient_checkpointing",
+      "learning_rate",
+      "loss",
+      "lr_scheduler_type",
+      "max_length",
+      "per_device_train_batch_size",
+      "precision",
+      "seed",
+      "warmup_ratio"
+    ]
+  },
+  "derivation": {
+    "excluded": [
+      {
+        "name": "adapter",
+        "reason": "LoRA geometry, realised as a peft LoraConfig and passed as the peft_config TRAINER kwarg. It never reaches the config object, so it is not a config slot"
+      },
+      {
+        "name": "base_model_locked",
+        "reason": "model IDENTITY, consumed by the loader (kernel_r3._load_base) before a trainer exists. Routing it would make the base model a trainer kwarg, which it is not"
+      },
+      {
+        "name": "checkpoint_selection",
+        "reason": "a POLICY narrated in prose. It is spelled to the trainer as non-contract plumbing (EXTRA_CONFIG save_strategy), which is filtered against the observed names and is not a mandated slot"
+      },
+      {
+        "name": "early_stopping",
+        "reason": "a POLICY ASSERTION, not a value: no callback is constructed, so there is nothing to route. Its content is that the trainer is left at its default"
+      },
+      {
+        "name": "effective_batch_size",
+        "reason": "a DERIVED PRODUCT of per_device_train_batch_size and gradient_accumulation_steps, both of which ARE mandated. Routing it as well would double-specify the batch and could contradict its own factors"
+      },
+      {
+        "name": "epochs_fixed",
+        "reason": "a POLICY FLAG over `epochs` (the recipe is not a tuning surface), not an independent trainer input"
+      },
+      {
+        "name": "library",
+        "reason": "an OBSERVATION slot (D105 a). Both fields are null in both contracts and only a validator-GREEN receipt from a real run may fill them (D106 b); it is filled FROM the environment and is never routed INTO the call"
+      },
+      {
+        "name": "n_runs",
+        "reason": "run-count policy, executed by the OPERATOR across sessions. A trainer has no parameter for how many times it will be invoked"
+      },
+      {
+        "name": "n_runs_rule",
+        "reason": "prose stating which run IS the arm (D103). Not a value"
+      },
+      {
+        "name": "objective",
+        "reason": "names WHICH trainer/config class the kernel resolves (TRAINER_ATTR / CONFIG_ATTR). It SELECTS the API rather than parameterising it, so it is consumed before any slot is routed"
+      },
+      {
+        "name": "reference_model",
+        "reason": "a CONSTRUCTION rule realised as ref_model=None plus peft_config. It is routed as a TRAINER kwarg by REFERENCE_NAMES and asserted there; it is not a config slot"
+      }
+    ],
+    "never_routed": [
+      "dataset_prompt_budget",
+      "dataset_prompt_budget.budget_tokens"
+    ],
+    "never_routed_rule": "derived out of contract 02: a top-level section declaring itself dataset-side lies OUTSIDE the derivation root by construction, and is enumerated anyway (D118 e)",
+    "root_key_path": "training",
+    "rule": "AT CALL TIME, from the contract object build_call is handed: the leaf names directly under `training` and nothing else, minus the exclusion list below. NO alias table, NO fuzzy or prefix matching, NO drop-on-miss, NO skip-unknown"
+  },
+  "equivalence_control": {
+    "compared_as": "the set of `training` leaves each side MANDATES",
+    "derived_minus_static": [],
+    "identical": true,
+    "located_by": "ast",
+    "rule_adjusted_to_fit": false,
+    "static_minus_derived": [],
+    "static_slot_to_leaf": {
+      "batch": "per_device_train_batch_size",
+      "beta": "beta",
+      "epochs": "epochs",
+      "fp16": "precision",
+      "grad_accum": "gradient_accumulation_steps",
+      "grad_checkpointing": "gradient_checkpointing",
+      "learning_rate": "learning_rate",
+      "loss_type": "loss",
+      "lr_schedule": "lr_scheduler_type",
+      "max_length": "max_length",
+      "max_prompt_length": "max_prompt_length",
+      "seed": "seed",
+      "warmup": "warmup_ratio"
+    },
+    "static_source": "sft/kaggle/kernel_r3_pref.py::CONFIG_SLOTS"
+  },
+  "flags": {
+    "applies_no_bound": true,
+    "closes_library_fields": false,
+    "counts_nothing": true,
+    "edits_no_code": true,
+    "licenses_gpu_session": false,
+    "observes_no_api": true,
+    "predicts_no_outcome": true
+  },
+  "forbidden": [
+    "dropping or renaming `max_prompt_length`",
+    "relaxing the router",
+    "editing either contract",
+    "moving any hyperparameter VALUE",
+    "pinning the addendum (D109 f)",
+    "staging PREF=1 PROBE=0",
+    "booking a T4"
+  ],
+  "mandated_slots_contract_01": {
+    "names": [
+      "beta",
+      "epochs",
+      "gradient_accumulation_steps",
+      "gradient_checkpointing",
+      "learning_rate",
+      "loss",
+      "lr_scheduler_type",
+      "max_length",
+      "max_prompt_length",
+      "per_device_train_batch_size",
+      "precision",
+      "seed",
+      "warmup_ratio"
+    ],
+    "sha256": "3cd1c6ce53d048d31f39fc52c153ff4529dcd434da9289b1d9e31bbdaf2ae5a4",
+    "size": 13
+  },
+  "mandated_slots_contract_02": {
+    "names": [
+      "beta",
+      "epochs",
+      "gradient_accumulation_steps",
+      "gradient_checkpointing",
+      "learning_rate",
+      "loss",
+      "lr_scheduler_type",
+      "max_length",
+      "per_device_train_batch_size",
+      "precision",
+      "seed",
+      "warmup_ratio"
+    ],
+    "sha256": "b0933190e9e548183f20b6d4b1b7b492400b79af26dbbfec3475d740cbc657ae",
+    "size": 12
+  },
+  "note": "PRE-REGISTRATION ONLY (D118 a). This unit performs NONE of the retarget: the kernel, both contracts, the rehearsal script and its first receipt are all byte-unchanged. Nothing here is a probe result, a retention count or a P1-P4 number.",
+  "refusal_semantics": "UNCHANGED: a mandated slot with no home among the observed parameter names still raises ContractUnsatisfiable before any weight loads. Deriving the slot list removes a hardcoded MEMBERSHIP, never the REFUSAL (D118 b)",
+  "unit": "R3-3v",
+  "what": "the PRE-REGISTERED spec for retargeting sft/kaggle/kernel_r3_pref.py from contract 01 to contract 02 and for replacing the static mandated-slot tuple with a derivation over the contract build_call is handed, frozen BEFORE any of it is performed"
+}

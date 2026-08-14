@@ -71,3 +71,8 @@ docs/evidence/r3/upstream_trl_removal_01.json text eol=lf
 # path red together. Contract 01 needs no such line: it is pinned by TEXT sha only, which is
 # CRLF-immune. Same hazard, seventh recording: R3-2u/2y/3a/3i/3r/3s-a.
 docs/specs/r3_train_contract_02.json text eol=lf
+# R3-3v: the kernel retarget spec (D118). Same hazard, eighth recording: it is pinned in the P1-P4
+# registry by TEXT sha AND by RAW BYTES, and its writer proves idempotency by rebuilding LF bytes
+# into a temp path and comparing them byte for byte against the committed file — so without this
+# line a fresh clone under core.autocrlf=true turns the raw pin and the NO-OP path red together.
+docs/specs/r3_kernel_retarget_01.json text eol=lf

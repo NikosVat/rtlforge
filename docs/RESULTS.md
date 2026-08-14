@@ -5288,3 +5288,95 @@ NOTHING TRAINED, GENERATED, STAGED, PUSHED OR PINNED. The addendum is still UNPI
 fields are still null, no bound was applied, the 183 was not re-measured, and no R3 number exists.
 base@4bit stays EXACT & FINAL (public 46/155, held 6/12, probe 8/30). scripts/unit_gate.sh LEFT
 VERBATIM (twenty-first unit).
+
+## 2026-08-14 — R3-3v PRE-REGISTER THE KERNEL RETARGET: THE DECISION, THEN ONE FROZEN SPEC, AND NO CODE
+
+D118 was appended FIRST, before any script, test or artifact existed, and it is pure pre-registration
+(a)-(g): the retarget is pre-registered BEFORE it is performed; the slot list stops being a static
+tuple BY DERIVATION, not by deletion, with refusal semantics UNCHANGED; an EQUIVALENCE CONTROL over
+contract 01 must reproduce the current static CONFIG_SLOTS exactly or the unit REFUSES and writes
+nothing; the contract address moves BY READING the registry accessor, never by typing a sha;
+`dataset_prompt_budget` is dataset-side and is never routed; ACCEPTANCE is a two-condition pair that
+PREDICTS NO OUTCOME (a refusal at a DIFFERENT slot is a legitimate result, recorded not repaired);
+and the forbidden list is restated. NOTHING in this unit performs any of it.
+
+Commands
+    uv run --frozen python scripts/r3_3v_retarget_spec_write.py      # run 1 -> WRITTEN, exit 0
+    uv run --frozen python scripts/r3_3v_retarget_spec_write.py      # run 2 -> NO-OP (rebuild identical)
+    uv run --frozen python scripts/r3_3v_retarget_spec_write.py      # run 3 -> NO-OP
+    uv run --frozen pytest -q tests/test_r3_3v_retarget_spec.py      # 21 passed
+    uv run --frozen pytest -q                                        # 1030 passed, 779 skipped
+    git diff --stat -- <the six protected paths>                     # EMPTY
+    python scripts/check_state.py                                    # STATE OK
+
+THE ARTIFACT. docs/specs/r3_kernel_retarget_01.json, 10296 bytes, sha256
+6fa1c0fb48923cd0f0a349ba94a0f1bd6d782ca599eeca9fb5274c09d25881e7 (TEXT == RAW: pure-LF, ASCII,
+sort_keys, trailing newline). Written once; run 2 rebuilds into a SEPARATE temp path
+(`*.rebuild.tmp`, removed afterwards), compares byte for byte and is a NO-OP; run 3 is a NO-OP; a
+differing rebuild HARD-FAILS rather than overwriting. The writer hard-REFUSES (exit 2, writes
+nothing) unless D118 is on disk.
+
+THE EQUIVALENCE CONTROL PASSED ON THE FIRST DERIVATION AND WAS NOT TUNED TO IT (D118 c). The rule —
+the leaf names directly under `training` in the contract build_call is handed, minus an EXCLUSION
+LIST of ELEVEN leaves each carrying a reason (adapter, base_model_locked, checkpoint_selection,
+early_stopping, effective_batch_size, epochs_fixed, library, n_runs, n_runs_rule, objective,
+reference_model) — applied to CONTRACT 01 reproduces the static CONFIG_SLOTS EXACTLY: 13 = 13, both
+set differences EMPTY. The comparison is over CONTRACT LEAVES, not slot names: the static tuple's
+slot vocabulary is the kernel's own (loss_type/lr_schedule/warmup/batch/grad_accum/fp16), so each
+entry is resolved BY `ast` to the one `training` leaf it reads — following `_seed_by_code` into its
+body for the seed slot, and resolving the nested `precision.compute` read to `precision`. Nothing is
+quoted out of the kernel.
+
+MANDATED SLOTS. contract 01 = 13 (sha 3cd1c6ce53d0..), contract 02 = 12 (sha b0933190e9e5..).
+delta_01_to_02: removed ['max_prompt_length'], added [], unchanged 12 — asserted, not assumed: a pair
+that does not REMOVE that slot makes the writer refuse. never_routed = ['dataset_prompt_budget',
+'dataset_prompt_budget.budget_tokens'], DERIVED out of contract 02 (the top-level section declaring
+itself dataset-side, plus its unique integer leaf), and it appears in NEITHER mandated set (D118 e).
+
+THE ADDRESS MOVES BY READING (D118 d). contract_address records from `r3_train_contract_01.json` (the
+kernel's CONTRACT_NAME, `ast`-located together with CONTRACT_TEXT_SHA256 and their line numbers) to
+`r3_train_contract_02.json`, sha_kind text_sha256, sha_source
+"sft/eval/r3_p1_protocol.py::frozen_shas()", sha_value READ from that accessor — b40db0a1f569.. is
+spelled NOWHERE in the writer, asserted by the test. build_call_signature is READ by
+`inspect.signature` and records changes=false.
+
+PINNED SIXTH. sft/eval/r3_p1_protocol.py gains the spec in FROZEN_PATHS, FROZEN_SHAS (text) AND
+FROZEN_RAW_SHAS (raw bytes); scripts/check_state.py EXPECTED_P1_PINS 5 -> 6 (EXPECTED_CAND_PINS stays
+ELEVEN); .gitattributes gains ONE `eol=lf` line for it (REQUIRED — core.autocrlf=true and the file is
+raw-pinned; eighth recording of that hazard). The D97 {.jsonl,.txt} enumeration is UNTOUCHED and
+tests/test_eol_pins.py is green. Registries are now SIX / ELEVEN; NO existing sha moved and contract
+01 is byte-for-byte what R3-3o froze.
+
+GUARDS, ALL MEASURED. `git diff --stat` over sft/kaggle/kernel_r3_pref.py, both contracts,
+scripts/r3_3u_sat_rehearse.py, docs/evidence/r3/contract_02_satisfiability_rehearsal_01.json and
+scripts/unit_gate.sh printed NOTHING. Both contracts' st_mtime_ns are identical before and after the
+whole unit (1786193678674862500 / 1786287132108040000, measured not pinned). scripts/unit_gate.sh
+LEFT VERBATIM (twenty-second unit). No new dependency; module-level imports stdlib only (the P1-P4
+registry and the kernel are both loaded lazily), and the writer contains exactly TWO write-mode opens,
+both on the emit path.
+
+TESTS: 21 new in tests/test_r3_3v_retarget_spec.py — D118 absent refuses; registry mismatch refuses;
+equivalence control passes on the real pair and REFUSES on a planted stand-in kernel; slots located by
+`ast` incl. the named-function and nested cases; delta removes the bound and a wrong pair refuses;
+never_routed; every exclusion carries a reason; sha_value == frozen_shas() and is absent from the
+source; signature by introspection; the acceptance pair and the seven flags; write/rebuild/NO-OP and
+a differing rebuild hard-failing; LF+sort_keys+ASCII+trailing newline; the committed artifact ==
+what the writer rebuilds; registry counts SIX / ELEVEN; a CRLF variant passing the text pin while
+FAILING the raw pin (the negative control); stdlib-only imports; no hyperparameter literal in the
+writer's parse tree (with a planted 512/1536 file proving the check has teeth); and both contracts
+plus the kernel keeping their mtimes across a full build.
+
+Host 1009 -> **1030 passed** (+21), skips FLAT at 779, ZERO new skips.
+
+DISCLOSED EDITS BEYOND THE DECISION/SCRIPT/TEST/ARTIFACT/BRAIN SET, all count mirrors and none
+weakening a gate: sft/eval/r3_p1_protocol.py (the sixth pin, text and raw), scripts/check_state.py
+(EXPECTED_P1_PINS), .gitattributes (one eol=lf line), and SIX literal "the registry is FIVE" mirrors
+bumped to SIX — tests/test_r3_p1_protocol.py (the mirror dict, `len == 6`, the addition set, and the
+THREE_BEFORE_R3_3O filter widened from one path prefix to a tuple of two so it still holds exactly the
+pre-R3-3o three), tests/test_r3_train_contract.py, tests/test_r3_train_contract_02.py,
+tests/test_r3_addendum_builder.py, tests/test_r3_addendum_ingest.py, tests/test_r3_upstream_evidence.py.
+
+NOTHING WAS REPAIRED, TRAINED, PROBED, STAGED, PUSHED OR MEASURED. The kernel still executes contract
+01 and its call still mandates the slot contract 02 removed — that is the state this spec describes,
+not a state it changes. No GPU session is licensed; the addendum stays UNPINNED; the 183 was not
+re-opened; no R3 number exists.

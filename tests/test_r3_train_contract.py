@@ -57,7 +57,7 @@ def test_the_addition_moved_nothing_and_the_candidate_registry_is_untouched():
     """ADDITION, not re-pin. The candidate registry is a different family and stays at ELEVEN."""
     import r3_cand_protocol as C
 
-    assert len(P.FROZEN_SHAS) == 5
+    assert len(P.FROZEN_SHAS) == 6
     assert len(C.FROZEN_SHAS) == 11
     assert CONTRACT_KEY not in C.FROZEN_SHAS, "the contract belongs to ONE registry, not both"
 

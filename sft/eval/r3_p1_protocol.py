@@ -87,6 +87,8 @@ FROZEN_PATHS = {
         ROOT / "docs/specs/r3_train_contract_01.json",
     "docs/specs/r3_train_contract_02.json@R3-3s":
         ROOT / "docs/specs/r3_train_contract_02.json",
+    "docs/specs/r3_kernel_retarget_01.json@R3-3v":
+        ROOT / "docs/specs/r3_kernel_retarget_01.json",
 }
 FROZEN_SHAS = {
     "scripts/r3_p1p4.py@f2bbb10":
@@ -104,6 +106,14 @@ FROZEN_SHAS = {
     # Pinned in the SAME commit that creates it, BEFORE any retention count over the 183 pairs exists.
     "docs/specs/r3_train_contract_02.json@R3-3s":
         "b40db0a1f5692e5ab9c153260ab3839aa8a3495601f7d0193169a9cb3237c78e",
+    # R3-3v adds a SIXTH entry (D118). It is not a contract: it is the PRE-REGISTERED SPEC for a CODE
+    # EDIT a LATER unit performs on sft/kaggle/kernel_r3_pref.py — the derivation that replaces the
+    # static CONFIG_SLOTS tuple, the exclusion list with its reasons, the address move, and the
+    # acceptance pair the retarget will be judged against. It is pinned for exactly the reason a
+    # contract is: it governs work in a FUTURE unit, so it must not drift between the unit that wrote
+    # it and the unit that executes it. Neither contract is re-pinned and no sha above moved.
+    "docs/specs/r3_kernel_retarget_01.json@R3-3v":
+        "6fa1c0fb48923cd0f0a349ba94a0f1bd6d782ca599eeca9fb5274c09d25881e7",
 }
 
 # RAW-BYTE pins, keyed into FROZEN_PATHS above. The text sha is CRLF-immune, which is what makes it
@@ -115,6 +125,12 @@ FROZEN_SHAS = {
 FROZEN_RAW_SHAS = {
     "docs/specs/r3_train_contract_02.json@R3-3s":
         "b40db0a1f5692e5ab9c153260ab3839aa8a3495601f7d0193169a9cb3237c78e",
+    # R3-3v: the retarget spec is raw-pinned for the same reason contract 02 is — its writer proves
+    # idempotency by rebuilding LF bytes into a temp path and comparing them BYTE FOR BYTE against
+    # the committed file, so a CRLF checkout would turn the raw pin and the NO-OP path red together.
+    # .gitattributes carries the matching eol=lf line (eighth recording of that hazard).
+    "docs/specs/r3_kernel_retarget_01.json@R3-3v":
+        "6fa1c0fb48923cd0f0a349ba94a0f1bd6d782ca599eeca9fb5274c09d25881e7",
 }
 
 # Files that would prove an R3 number exists. If ANY appears, this amendment is VOID (it stops
