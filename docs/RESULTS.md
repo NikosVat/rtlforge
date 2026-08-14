@@ -5433,3 +5433,52 @@ Commands + numbers:
   scripts/r3_3u_sat_rehearse.py, receipt _01, scripts/unit_gate.sh) -> EMPTY.
 - registries SIX / ELEVEN unmoved; kernel_r3_pref.py in NEITHER; unit_gate.sh VERBATIM (eighteenth
   unit). Nothing probed, trained, licensed or pinned; library fields still null; no P1-P4 number.
+
+## 2026-08-15 — R3-3x PRE-REGISTER THE CONTRACT-02 PROBE (D120); THE OFFLINE PRE-FLIGHT REFUSES — THE PAYLOAD CANNOT REACH CONTRACT 02
+Recon (read-only): kernel_r3_pref.py PROBE flag at module line 44 (`# PROBE_FLAG_LINE`), env-resolved
+line 70; probe entry = the `if PROBE:` branch of main() -> resolve_dpo_env() + build_call; contract
+bytes obtained by a FILE READ from the pushed payload (read_contract opens DATASET/CONTRACT_NAME,
+asserts text sha); receipt out {WORKING}/probe_receipt.json; ast address CONTRACT_NAME=
+"r3_train_contract_02.json" (l.90), CONTRACT_TEXT_SHA256 (l.94). build_and_push.sh: PREF selects the
+kernel, PROBE baked via PROBE_FLAG_LINE (default 1), STAGE fresh-or-refuse, PUSH gates upload; **PREF
+payload-presence check requires r3_train_contract_01.json (l.299-307)**. R3-3f staging pattern is
+asserted BY READING (test_r3_segment_namespacing.py) — bash is unresolvable in the hermetic image.
+HUMAN ACTION mechanism = STATE's `## HUMAN ACTION` section, validated by check_state.check_human_action
+(no-op `HUMAN ACTION: none` or a >=2-step cmd:/expect: guide with DONE WHEN:, <=30 lines). Addendum
+builder scripts/r3_addendum_build.py + validator scripts/r3_pref_probe.py::validate (imported later,
+never copied).
+
+THE FINDING. R3-3w retargeted the kernel to contract 02 (read by name from the payload) but the
+payload manifest + payload.py FILES still ship r3_train_contract_01.json ONLY, and the PREF check
+guards contract 01. So the payload cannot reach the contract the committed kernel is addressed at.
+
+- D120 appended to docs/DECISIONS.md FIRST (clauses a-g + the finding), before any other file.
+- scripts/r3_3x_stage_probe02.py (stdlib-only at module level; reuses r3_3u_sat_rehearse's paths, ast
+  contract-address locator, receipt-prefix/keys, and r3_p1_protocol's frozen_shas()/frozen_raw_shas()
+  BY IMPORT). Clears every provenance guard — D120 on disk; contract-02 text+raw shas via the
+  accessors == registry == bytes; LIVE kernel CONTRACT_NAME/CONTRACT_TEXT_SHA256 (ast) == contract 02
+  name+sha READ from the accessors (no sha typed); probe receipt carries prefix 153881224761e3;
+  st_mtime_ns of both contracts + rehearsal script + both receipts stable — THEN REFUSES on
+  contract-02 unreachability. `uv run --frozen python scripts/r3_3x_stage_probe02.py` -> **EXIT 2**,
+  "the manifest ships no r3_train_contract_02.json (contract files present:
+  ['r3_train_contract_01.json'])", WROTE NOTHING. The R3-3e/D93 refuse-by-pre-flight precedent.
+- tests/test_r3_3x_stage_probe02.py — 16 tests: the reachability refusal (real repo) + kernel-is-
+  contract-02 confirmation; refusal branches (D120 absent, contract sha mismatch, touched probe
+  receipt, contract-01-address-reversed kernel copy, missing input); the pure contract_reachable both
+  directions; the GREEN NEGATIVE CONTROL (a synthetic reachable manifest makes the same path return
+  0); writes-nothing/mtimes-stable; reuse-not-copy; purity greps (no sha, no hyperparameter value, no
+  library name typed in script or tests). `uv run --frozen pytest -q tests/test_r3_3x_stage_probe02.py`
+  -> 16 passed.
+- `uv run --frozen pytest -q` -> **1062 passed, 779 skipped** (R3-3w 1046 -> +16 here; skips FLAT, zero
+  new skips). HUMAN ACTION stays 'none' (the probe cannot run until the payload reaches contract 02),
+  so no skip toggles.
+- git diff --exit-code over the frozen set (kernel_r3_pref.py, both contracts,
+  scripts/r3_3u_sat_rehearse.py, receipt _01 contract_02_satisfiability_rehearsal_01.json,
+  probe_receipt_15388122.json, scripts/unit_gate.sh) -> EMPTY. registries SIX / ELEVEN unmoved; kernel
+  in NEITHER; unit_gate.sh VERBATIM (nineteenth unit). Nothing probed, trained, licensed, pinned or
+  staged; library fields still null; no GPU licensed; no P1-P4 number.
+- NOTE (scope, D120): shipping contract 02 in the payload (payload.py FILES + a manifest re-freeze +
+  the PREF presence check) is a DEDICATED FOLLOW-UP unit; the operator chose to keep R3-3x pure
+  pre-registration and let the pre-flight surface the gap. The DoD's `python scripts/... # exit 0`
+  line is therefore NOT met: the pre-flight exits 2 BY DESIGN (the finding), which is the recorded
+  result of this unit, not a failure.
