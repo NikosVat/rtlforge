@@ -65,10 +65,14 @@ def _ctx(tmp_path, *, naming="MISSING", c02=(None, None), cand_id=MODEL_ID, revi
     _wj(c02f, {"dataset_prompt_budget": {"measured_over":
               {"chat_template": c02[0], "add_special_tokens": c02[1]}}})
     cand = d / "cand.json"
-    cobj = {"model_revision": revision}
+    _wj(cand, {"model_revision": revision})   # cand_env records NO base_model_id (D112 c)
+    ident = d / "identity.json"               # the operator's model-identity declaration
     if cand_id is not None:
-        cobj["base_model_id"] = cand_id
-    _wj(cand, cobj)
+        _wj(ident, {"hf_repo_id": cand_id, "base_model_locked": cand_id, "model_revision": revision,
+                    "provenance": "t", "authored_by_operator": True, "schema": "r3_model_identity_01",
+                    "counts_nothing": True, "applies_no_bound": True, "pins_nothing": True})
+    elif ident.exists():                      # a prior call reused this tmp_path -> declaration absent
+        ident.unlink()
     probe = d / "probe.json"
     _wj(probe, {"env": {"versions": {"transformers": tver_receipt}}})
     hub = d / "hub"
@@ -78,8 +82,8 @@ def _ctx(tmp_path, *, naming="MISSING", c02=(None, None), cand_id=MODEL_ID, revi
         snap.mkdir(parents=True, exist_ok=True)
         _wj(snap / "tokenizer_config.json", {"chat_template": ct_body})
     return R.ResolveCtx(
-        naming_file=nf, contract_01=c01, contract_02=c02f, cand_env=cand, probe_receipt=probe,
-        hf_cache_hub=hub, receipt_out=d / "receipt.json",
+        naming_file=nf, model_identity=ident, contract_01=c01, contract_02=c02f, cand_env=cand,
+        probe_receipt=probe, hf_cache_hub=hub, receipt_out=d / "receipt.json",
         observe_transformers_version=lambda: tver_installed,
         observe_python_version=lambda: "3.11.9",
         observe_add_special_default=lambda mid, sp: True)
@@ -128,10 +132,12 @@ def test_board_r2_unsatisfied_when_resolved(tmp_path):
 
 
 def test_board_r3_unsatisfied_on_mismatch_and_absent(tmp_path):
+    # declaration disagrees with contract 01's locked base -> R3 names the disagreement
     g1, _ = ENV.evaluate_gates(_ctx(tmp_path, cand_id="wrong/model", snapshot=False))
     assert g1["R3"][0] is False and "wrong/model" in g1["R3"][1]
+    # declaration absent (cand_id None -> _ctx writes none) -> R3 names the missing declaration
     g2, _ = ENV.evaluate_gates(_ctx(tmp_path, cand_id=None, snapshot=False))
-    assert g2["R3"][0] is False and "None" in g2["R3"][1]
+    assert g2["R3"][0] is False and "declaration absent" in g2["R3"][1]
 
 
 def test_board_r4_unsatisfied_without_snapshot(tmp_path):

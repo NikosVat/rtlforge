@@ -39,6 +39,8 @@ EVID = ROOT / "docs" / "evidence" / "r3"
 
 NAMING_FILE = SPECS / "r3_open_items_naming_01.json"
 NAMING_TEMPLATE = SPECS / "r3_open_items_naming_01.template.json"
+MODEL_IDENTITY = SPECS / "r3_model_identity_01.json"
+MODEL_IDENTITY_TEMPLATE = SPECS / "r3_model_identity_01.template.json"
 CONTRACT_01 = SPECS / "r3_train_contract_01.json"
 CONTRACT_02 = SPECS / "r3_train_contract_02.json"
 CAND_ENV = ROOT / "sft" / "runs" / "r3_cand" / "cand_env.json"
@@ -54,9 +56,20 @@ CHAT_KEYS = {"source_file", "source_key_or_symbol", "applied_through"}
 ADD_KEYS = {"value", "source_file", "source_symbol"}
 RESOLVES_ONLY = ["measured_over.chat_template", "measured_over.add_special_tokens"]
 
-# cand_env records the model id under the SAME key manifest.json uses; model_revision holds the
-# pinned snapshot commit. Neither the id nor the revision is hardcoded -- both are READ.
+# cand_env records the pinned snapshot commit under model_revision. It records NO base_model_id
+# (an ABSENCE, D111 b / D112 c) -- so R3 no longer reads this key for the identity; the identity
+# comes from the operator's declaration below. Kept only for the env preflight's disclosure line.
 CAND_ENV_MODEL_ID_KEY = "base_model_id"
+
+# ---- the MODEL-IDENTITY declaration (D112). An OPERATOR INPUT that supplies an ADDRESS, not an
+# answer: the base model's fetchable HF repo id, re-verified against frozen bytes on every read.
+# Never an edit to cand_env, never a literal id in code. Structural: exact key set, no null answer.
+IDENTITY_TOP_KEYS = {"hf_repo_id", "base_model_locked", "model_revision", "provenance",
+                     "authored_by_operator", "schema", "counts_nothing", "applies_no_bound",
+                     "pins_nothing"}
+IDENTITY_ANSWER_KEYS = ("hf_repo_id", "base_model_locked", "model_revision", "provenance")
+# a proper HF repo id is <owner>/<name>; a bare slug (no slash) carries no fetchable address.
+HF_REPO_ID_RE = r"^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$"
 
 _CU_CACHE = None
 
@@ -130,6 +143,7 @@ def _observe_add_special_default(model_id, snapshot_path):
 @dataclasses.dataclass
 class ResolveCtx:
     naming_file: pathlib.Path = NAMING_FILE
+    model_identity: pathlib.Path = MODEL_IDENTITY
     contract_01: pathlib.Path = CONTRACT_01
     contract_02: pathlib.Path = CONTRACT_02
     cand_env: pathlib.Path = CAND_ENV
@@ -178,6 +192,66 @@ def validate_naming(naming, CU):
                  [str(naming["resolves_only"])])
 
 
+def validate_model_identity(decl, cand_revision, CU):
+    """STRUCTURAL + semantic validation of the operator's model-identity declaration (D112),
+    mirroring validate_naming: any missing key, extra key, null answer field, non-True
+    authored_by_operator, a counts/bounds/pins flag that is not literal true, a bare-slug
+    hf_repo_id, or a model_revision that is empty / 'main' / != cand_env's REFUSES. It supplies an
+    ADDRESS, not an answer -- it cannot change what is measured (D112 b)."""
+    import re   # lazy: module-level imports stay stdlib-only per the imports test
+    if not isinstance(decl, dict):
+        raise CU("R3: model identity declaration is not a JSON object",
+                 [f"type={type(decl).__name__}"])
+    keys = set(decl)
+    if keys != IDENTITY_TOP_KEYS:
+        raise CU(f"R3: model identity keys {sorted(keys)} != required {sorted(IDENTITY_TOP_KEYS)} "
+                 f"(missing {sorted(IDENTITY_TOP_KEYS - keys)}, extra {sorted(keys - IDENTITY_TOP_KEYS)})",
+                 sorted(keys))
+    for k in IDENTITY_ANSWER_KEYS:
+        if decl[k] is None:
+            raise CU(f"R3: model identity {k} is null -- an answer field cannot be null (D112 a)",
+                     [k])
+    if decl["authored_by_operator"] is not True:
+        raise CU(f"R3: authored_by_operator must be literal true, got "
+                 f"{decl['authored_by_operator']!r}", [repr(decl["authored_by_operator"])])
+    for k in ("counts_nothing", "applies_no_bound", "pins_nothing"):
+        if decl[k] is not True:
+            raise CU(f"R3: model identity {k} must be literal true (it counts/bounds/pins nothing, "
+                     f"D112 e), got {decl[k]!r}", [repr(decl[k])])
+    if not isinstance(decl["schema"], str) or not decl["schema"]:
+        raise CU(f"R3: model identity schema must be a non-empty string, got {decl['schema']!r}",
+                 [repr(decl["schema"])])
+    repo = decl["hf_repo_id"]
+    if not isinstance(repo, str) or not re.match(HF_REPO_ID_RE, repo):
+        raise CU(f"R3: hf_repo_id {repo!r} is not an <owner>/<name> repo id -- a bare slug carries "
+                 "no fetchable address (D112 d)", [repr(repo)])
+    rev = decl["model_revision"]
+    if not isinstance(rev, str) or not rev:
+        raise CU(f"R3: model identity model_revision is not a non-empty string: {rev!r}", [repr(rev)])
+    if rev == "main":
+        raise CU("R3: model identity model_revision is the literal 'main' -- a moving ref is not a "
+                 "pin", [rev])
+    if rev != cand_revision:
+        raise CU(f"R3: model identity model_revision {rev!r} != cand_env model_revision "
+                 f"{cand_revision!r} -- the declaration must address the revision the run used",
+                 [repr(rev), repr(cand_revision)])
+
+
+def read_model_identity(ctx):
+    """Read + validate the operator's declaration against cand_env's recorded revision. Returns the
+    declaration dict on success. Raises ContractUnsatisfiable (declaration absent or invalid) so the
+    resolver writes nothing. NEVER reads cand_env.base_model_id (it does not exist -- D112 c)."""
+    CU = _cu()
+    if not ctx.model_identity.exists():
+        raise CU(f"R3: model identity declaration absent at {_rel(ctx.model_identity)} -- the "
+                 "operator must NAME the base model in a file (never edit cand_env, never hardcode "
+                 "an id); nothing resolved (D112 a)", [_rel(ctx.model_identity)])
+    revision = _read_json(ctx.cand_env).get("model_revision")
+    decl = _read_json(ctx.model_identity)
+    validate_model_identity(decl, revision, CU)
+    return decl
+
+
 def _write_receipt_idempotent(path, obj):
     """Written ONLY on the all-clear path. Idempotent: a byte-identical rebuild is a NO-OP; a
     differing rebuild HARD-FAILS (the receipt is not editable in place)."""
@@ -218,19 +292,18 @@ def resolve_open_items(ctx):
                  "unit refuses to re-resolve an item that is no longer open",
                  [repr(mo["chat_template"]), repr(mo["add_special_tokens"])])
 
-    # R3 -- the pinned snapshot identity must match the locked base, with a real revision.
+    # R3 -- the identity is closed by the operator's declaration (D112): a THREE-WAY agreement among
+    # sources that EXIST -- contract 01 base_model_locked (READ), cand_env model_revision (READ),
+    # and the declaration. cand_env.base_model_id is NOT read (it is absent, D112 c). The declaration
+    # supplies the hf_repo_id ADDRESS used for the snapshot; R4 still proves it by the revision SHA.
     base_locked = _read_json(ctx.contract_01)["training"]["base_model_locked"]
-    cand = _read_json(ctx.cand_env)
-    model_id = cand.get(CAND_ENV_MODEL_ID_KEY)
-    revision = cand.get("model_revision")
-    if model_id != base_locked:
-        raise CU(f"R3: cand_env recorded model id {model_id!r} != contract 01 base_model_locked "
-                 f"{base_locked!r} -- the count would read an arbitrary model, not the locked base",
-                 [repr(model_id), repr(base_locked)])
-    if not (isinstance(revision, str) and revision):
-        raise CU(f"R3: cand_env model_revision is not a non-empty string: {revision!r} -- without "
-                 "a pinned revision the tokenizer read is not provenance-matched",
-                 [repr(revision)])
+    revision = _read_json(ctx.cand_env).get("model_revision")
+    decl = read_model_identity(ctx)   # declaration exists + validates (incl. revision == cand_env's)
+    if decl["base_model_locked"] != base_locked:
+        raise CU(f"R3: declaration base_model_locked {decl['base_model_locked']!r} != contract 01 "
+                 f"base_model_locked {base_locked!r} -- the declaration names a different base than "
+                 "the locked one", [repr(decl["base_model_locked"]), repr(base_locked)])
+    model_id = decl["hf_repo_id"]
 
     # R4 -- a local HF snapshot must exist for that id AT THAT REVISION (match on the revision).
     snapshot = snapshot_dir(ctx.hf_cache_hub, model_id, revision)

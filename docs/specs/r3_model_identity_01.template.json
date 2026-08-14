@@ -1,0 +1,11 @@
+{
+  "applies_no_bound": true,
+  "authored_by_operator": null,
+  "base_model_locked": null,
+  "counts_nothing": true,
+  "hf_repo_id": null,
+  "model_revision": null,
+  "pins_nothing": true,
+  "provenance": null,
+  "schema": "r3_model_identity_01"
+}

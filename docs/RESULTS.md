@@ -5097,3 +5097,23 @@ nothing except — in Part B — transformers.
   slug "qwen2.5-coder-7b", not a fetchable HF repo id). The preflight and --fetch are correct and
   WOULD satisfy R4 once a model identity is recorded/reconciled; this unit refuses rather than
   fabricating one. R1 stayed shut throughout — no environment work touched the answer.
+
+## 2026-08-14 — R3-3t-id — SANCTION THE MODEL IDENTITY, DON'T INVENT IT (D112, UNRUN)
+STEP 0: D112 appended to docs/DECISIONS.md BEFORE any code edit (closure = operator-authored declaration; R3 repaired not relaxed; R4 unchanged; bare-directory alternative enumerated+rejected; declaration in neither registry; R1 untouched).
+STEP 1: docs/specs/r3_model_identity_01.template.json shipped — answer fields (hf_repo_id, base_model_locked, model_revision, provenance, authored_by_operator) ALL literal null; metadata schema="r3_model_identity_01", counts_nothing/applies_no_bound/pins_nothing=true. LF, sort_keys, trailing newline. r3_model_identity_01.json NOT created.
+STEP 2: scripts/r3_3t_resolve_open_items.py — added read_model_identity()+validate_model_identity() (exact key set / no-null-answer / authored literal True / hf_repo_id regex ^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$ / model_revision non-empty, != 'main', == cand_env's full-string); re imported lazily. R3 rewritten to the three-way agreement; R4 keyed on declaration.hf_repo_id with the SAME revision-SHA match. Module-level imports stay stdlib-only.
+STEP 3: scripts/r3_3t_env_prepare.py amended BY IMPORT — evaluate_gates R3 reads the declaration; board prints declaration reads; with the file absent BOTH R3 and R4 read "model identity declaration absent"; do_fetch sources hf_repo_id from the declaration and refuses "model identity declaration absent" (keeping weight-suffix / empty-or-'main' / revision-SHA refusals).
+STEP 4: tests/test_r3_3t_model_identity.py — 16 tests: template all-null FAILS validation; good declaration CLEARS R3 + writes receipt; negative controls (slug != contract 01, revision != cand_env, authored false, authored absent, extra key, bare-slug hf_repo_id, revision 'main') each REFUSE; R4 refuses with no snapshot AND on a snapshot at a DIFFERENT revision; grep-assert no literal model id/name in the two resolution scripts; assert D112 names the declaration path; assert re is lazy.
+
+Commands (host, uv run --frozen):
+- pytest -q tests/test_r3_3t_resolve_open_items.py tests/test_r3_3t_env_prepare.py tests/test_r3_3t_model_identity.py  -> 47 passed
+- pytest -q (full host)                                          -> 976 passed, 778 skipped (was 960/778; +16, skips FLAT, ZERO new skips)
+- python scripts/r3_3t_resolve_open_items.py                     -> EXIT 2, refuses at R1 (naming file absent), writes nothing  [DoD 2]
+- python scripts/r3_3t_env_prepare.py                            -> EXIT 0; R5 SATISFIED; R3 + R4 both "model identity declaration absent"  [DoD 3]
+- python scripts/r3_3t_env_prepare.py --require R4 R5            -> EXIT 2 naming R4  [DoD 4]
+- python scripts/r3_3t_env_prepare.py --fetch                   -> EXIT 2 "model identity declaration absent"  [DoD 5]
+- test ! -f docs/specs/r3_model_identity_01.json && test ! -f docs/specs/r3_open_items_naming_01.json  -> both absent  [DoD 6]
+- git diff HEAD~1 -- scripts/unit_gate.sh                        -> EMPTY (nineteenth unit VERBATIM)  [DoD 7]
+
+DISCLOSED test-helper edits (behaviour reconciliation of "existing tests unchanged"): the existing suites' shared `_setup`/`_ctx` helpers gained the now-required declaration and dropped the absent base_model_id from their fake cand_env; test_neither_contract_is_opened_for_writing (inline ctx) gained a declaration; the env test_board_r3 g2 assertion moved from "None" to "declaration absent". All 10 other resolver test bodies and the remaining env bodies are byte-unchanged and green.
+Registries UNMOVED at FIVE / ELEVEN; no frozen file opened for writing; nothing resolved, receipted, counted or measured over the 183 pairs. R3-3t (apply the bound) and R3-3l (train) stay BLOCKED on the operator's two files.

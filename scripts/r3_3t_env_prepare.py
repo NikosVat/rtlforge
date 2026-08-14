@@ -72,25 +72,35 @@ def evaluate_gates(ctx):
     except Exception as e:
         gates["R2"] = (False, f"contract 02 unreadable: {e}")
 
-    # R3 -- pinned snapshot identity must match the locked base, with a real revision.
-    base_locked = model_id = revision = None
+    # R3 -- identity closed by the operator's declaration (D112): the three-way agreement among
+    # contract 01 base_model_locked (READ), cand_env model_revision (READ), and the declaration.
+    # cand_env.base_model_id is NOT read (it is absent). Reuses the resolver's validator by import.
+    base_locked = model_id = revision = declared_repo_id = None
     try:
         base_locked = R._read_json(ctx.contract_01)["training"]["base_model_locked"]
     except Exception:
         pass
     try:
-        cand = R._read_json(ctx.cand_env)
-        model_id = cand.get(R.CAND_ENV_MODEL_ID_KEY)
-        revision = cand.get("model_revision")
+        revision = R._read_json(ctx.cand_env).get("model_revision")
     except Exception:
         pass
-    if model_id is None or model_id != base_locked:
-        gates["R3"] = (False, f"cand_env {R.CAND_ENV_MODEL_ID_KEY} {model_id!r} != contract 01 "
-                              f"base_model_locked {base_locked!r}")
-    elif not (isinstance(revision, str) and revision):
-        gates["R3"] = (False, f"cand_env model_revision is not a non-empty string: {revision!r}")
+    if not ctx.model_identity.exists():
+        gates["R3"] = (False, "model identity declaration absent")
     else:
-        gates["R3"] = (True, "")
+        try:
+            decl = R._read_json(ctx.model_identity)
+            declared_repo_id = decl.get("hf_repo_id")
+            R.validate_model_identity(decl, revision, CU)
+            if decl["base_model_locked"] != base_locked:
+                gates["R3"] = (False, f"declaration base_model_locked {decl['base_model_locked']!r} "
+                                      f"!= contract 01 base_model_locked {base_locked!r}")
+            else:
+                model_id = decl["hf_repo_id"]
+                gates["R3"] = (True, "")
+        except CU as e:
+            gates["R3"] = (False, str(e))
+        except Exception as e:
+            gates["R3"] = (False, f"model identity declaration unreadable: {e}")
 
     # R4 -- a local HF snapshot must exist for that id AT THAT REVISION (resolver's exact match).
     snap = None
@@ -98,6 +108,8 @@ def evaluate_gates(ctx):
         snap = R.snapshot_dir(ctx.hf_cache_hub, model_id, revision)
         gates["R4"] = ((True, "") if snap.is_dir()
                        else (False, f"no local snapshot at {R._rel(snap)}"))
+    elif not ctx.model_identity.exists():
+        gates["R4"] = (False, "model identity declaration absent")   # same read as R3 (D112)
     else:
         gates["R4"] = (False, "no model id/revision to locate a snapshot (blocked by R3)")
 
@@ -116,7 +128,7 @@ def evaluate_gates(ctx):
         gates["R5"] = (True, "")
 
     values = {
-        "base_model_id": model_id,
+        "hf_repo_id": declared_repo_id if declared_repo_id is not None else "ABSENT",
         "base_model_locked": base_locked,
         "model_revision": revision,
         "transformers_required": tv_required,
@@ -133,7 +145,7 @@ def render_board(gates, values):
         ok, reason = gates[g]
         lines.append(f"  {g}: SATISFIED" if ok else f"  {g}: UNSATISFIED: {reason}")
     lines.append("  ---- values read ----")
-    lines.append(f"  base_model_id (cand_env):        {values['base_model_id']!r}")
+    lines.append(f"  hf_repo_id (declaration):        {values['hf_repo_id']!r}")
     lines.append(f"  base_model_locked (contract 01): {values['base_model_locked']!r}")
     lines.append(f"  model_revision (cand_env):       {values['model_revision']!r}")
     lines.append(f"  transformers required (receipt): {values['transformers_required']!r}")
@@ -149,13 +161,21 @@ def do_fetch(ctx, download=None):
     absent id/library, or a revision mismatch. Idempotent: a second fetch is a no-op, same board.
     Returns an exit code; every refusal names the gate and the missing thing, and repairs nothing."""
     R = _R()
+    if not ctx.model_identity.exists():
+        sys.stderr.write(f"R4 --fetch REFUSED: model identity declaration absent at "
+                         f"{R._rel(ctx.model_identity)} -- the operator must NAME the base model "
+                         "(never edit cand_env, never hardcode an id); nothing to fetch (D112)\n")
+        return 2
     try:
-        cand = R._read_json(ctx.cand_env)
+        model_id = R._read_json(ctx.model_identity).get("hf_repo_id")
+    except Exception as e:
+        sys.stderr.write(f"R4 --fetch REFUSED: model identity declaration unreadable: {e}\n")
+        return 2
+    try:
+        revision = R._read_json(ctx.cand_env).get("model_revision")
     except Exception as e:
         sys.stderr.write(f"R4 --fetch REFUSED: cand_env unreadable: {e}\n")
         return 2
-    model_id = cand.get(R.CAND_ENV_MODEL_ID_KEY)
-    revision = cand.get("model_revision")
 
     if not (isinstance(revision, str) and revision):
         sys.stderr.write(f"R4 --fetch REFUSED: cand_env model_revision is empty ({revision!r}) "
@@ -166,8 +186,8 @@ def do_fetch(ctx, download=None):
                          "not a pin; refusing\n")
         return 2
     if not model_id:
-        sys.stderr.write(f"R4 --fetch REFUSED: {R.CAND_ENV_MODEL_ID_KEY} absent in "
-                         f"{R._rel(ctx.cand_env)} -- nothing to fetch\n")
+        sys.stderr.write(f"R4 --fetch REFUSED: hf_repo_id absent in the declaration "
+                         f"{R._rel(ctx.model_identity)} -- nothing to fetch\n")
         return 2
 
     if download is None:

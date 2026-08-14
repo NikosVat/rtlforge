@@ -70,7 +70,12 @@ def _setup(tmp_path, *, naming="VALID", c02_measured=(None, None), cand_model_id
     _wj(c02, {"dataset_prompt_budget": {"measured_over":
               {"chat_template": c02_measured[0], "add_special_tokens": c02_measured[1]}}})
     cand = d / "cand.json"
-    _wj(cand, {"base_model_id": cand_model_id, "model_revision": cand_revision})
+    _wj(cand, {"model_revision": cand_revision})   # cand_env records NO base_model_id (D112 c)
+    ident = d / "identity.json"                     # the operator's model-identity declaration
+    _wj(ident, {"hf_repo_id": cand_model_id, "base_model_locked": cand_model_id,
+                "model_revision": cand_revision, "provenance": "test-provenance",
+                "authored_by_operator": True, "schema": "r3_model_identity_01",
+                "counts_nothing": True, "applies_no_bound": True, "pins_nothing": True})
     probe = d / "probe.json"
     _wj(probe, {"env": {"versions": {"transformers": tver_receipt}}})
     hub = d / "hub"
@@ -81,8 +86,8 @@ def _setup(tmp_path, *, naming="VALID", c02_measured=(None, None), cand_model_id
         _wj(snap / "tokenizer_config.json",
             {"chat_template": CT_TEXT} if tconf == "DEFAULT" else tconf)
     return MOD.ResolveCtx(
-        naming_file=naming_file, contract_01=c01, contract_02=c02, cand_env=cand,
-        probe_receipt=probe, hf_cache_hub=hub, receipt_out=d / "receipt.json",
+        naming_file=naming_file, model_identity=ident, contract_01=c01, contract_02=c02,
+        cand_env=cand, probe_receipt=probe, hf_cache_hub=hub, receipt_out=d / "receipt.json",
         observe_transformers_version=lambda: tver_observed,
         observe_python_version=lambda: python_observed,
         observe_add_special_default=lambda mid, sp: add_observed,
@@ -236,15 +241,19 @@ def test_neither_contract_is_opened_for_writing(tmp_path):
     naming = tmp_path / "naming.json"
     naming.write_text(json.dumps(_valid_naming()), encoding="utf-8")
     cand = tmp_path / "cand.json"
-    cand.write_text(json.dumps({"base_model_id": base, "model_revision": "deadbeef"}),
-                    encoding="utf-8")
+    cand.write_text(json.dumps({"model_revision": "deadbeef"}), encoding="utf-8")
+    ident = tmp_path / "identity.json"
+    ident.write_text(json.dumps({
+        "hf_repo_id": "acme/tok-7b", "base_model_locked": base, "model_revision": "deadbeef",
+        "provenance": "test", "authored_by_operator": True, "schema": "r3_model_identity_01",
+        "counts_nothing": True, "applies_no_bound": True, "pins_nothing": True}), encoding="utf-8")
     probe = tmp_path / "probe.json"
     probe.write_text(json.dumps({"env": {"versions": {"transformers": TVER}}}), encoding="utf-8")
     hub = tmp_path / "hub"
     hub.mkdir()
     ctx = MOD.ResolveCtx(
-        naming_file=naming, contract_01=c01, contract_02=c02, cand_env=cand, probe_receipt=probe,
-        hf_cache_hub=hub, receipt_out=tmp_path / "r.json",
+        naming_file=naming, model_identity=ident, contract_01=c01, contract_02=c02, cand_env=cand,
+        probe_receipt=probe, hf_cache_hub=hub, receipt_out=tmp_path / "r.json",
         observe_transformers_version=lambda: TVER, observe_python_version=lambda: "3.11.9",
         observe_add_special_default=lambda mid, sp: True)
     with pytest.raises(CU) as ei:
