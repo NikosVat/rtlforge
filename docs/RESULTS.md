@@ -5380,3 +5380,8 @@ NOTHING WAS REPAIRED, TRAINED, PROBED, STAGED, PUSHED OR MEASURED. The kernel st
 01 and its call still mandates the slot contract 02 removed — that is the state this spec describes,
 not a state it changes. No GPU session is licensed; the addendum stays UNPINNED; the 183 was not
 re-opened; no R3 number exists.
+
+GATE, MEASURED LIVE BY report_back AT R3-3v: **1800 passed, 3 skipped, 6 deselected** in the hermetic
+R0 image. The 1685-passed / 2-skipped figure STATE had carried since R3-3s was STALE — it was never
+re-measured between units — so it is CORRECTED in STATE rather than re-asserted. Deselected is
+UNCHANGED at 6. FLAGS: none; tree clean at 5b30c4b.
