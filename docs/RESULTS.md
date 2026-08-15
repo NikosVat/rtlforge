@@ -5572,8 +5572,10 @@ guards contract 01. So the payload cannot reach the contract the committed kerne
   The tool behaves exactly as specified on missing/invalid credentials. The real push (and the T4 run +
   pull + preserve) is therefore an OPERATOR step, rendered in HUMAN ACTION; the NO-OP / differing-sha
   idempotence and the readback-gated receipt write are proven by tests instead (network faked).
-- DoD 4 — `uv run --frozen pytest -q` -> 1092 passed, 779 skipped (was 1070/779: +22 = the new test
-  file; skips FLAT, ZERO new skips). The 22: rehearse green over the real repo (writes nothing);
+- DoD 4 — `uv run --frozen pytest -q` -> 1093 passed, 778 skipped (was 1070/779). +23 passed = 22 new
+  tests + tests/test_state_human_action.py:135 UN-skipping (it skips only on the `HUMAN ACTION: none`
+  form; this unit ends on a human step so HUMAN ACTION is now a guide, which un-skips and validates it
+  — the mirror of D116 f, so skips 779 -> 778 is NOT a new skip and ZERO skips were added). The 22: rehearse green over the real repo (writes nothing);
   refusals (kernel address reversed to contract 01, PROBE semantics unlocatable / default flipped, PREF
   staging rc!=0, destination collision); push NO-OP on equal manifest sha and REFUSE on a differing one,
   receipt written only on a faked confirmed readback, fail-loud on push error / no readback; preserve
