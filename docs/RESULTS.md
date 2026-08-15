@@ -5542,3 +5542,48 @@ guards contract 01. So the payload cannot reach the contract the committed kerne
   scripts/unit_gate.sh VERBATIM (twentieth unit). st_mtime_ns of both contracts unchanged across the
   unit (never written; freeze only reads them). The whole-suite container gate is verified by
   report_back.py below.
+
+## 2026-08-15 — R3-3z STAGE+PUSH THE CONTRACT-02 PROBE AND SHIP A REFUSAL-FIRST PULL-BACK TOOL (D122)
+- WHAT WAS BUILT (no rule invented, no outcome predicted, nothing trained). Two scripts + one test
+  file. scripts/r3_3z_push_probe02.py (subcommands `rehearse`, `push`); scripts/r3_3z_preserve_probe02.py
+  (operator pull-back); tests/test_r3_3z_probe02_push.py (22 tests). Both scripts import stdlib only at
+  module level; the R3-3x pre-flight (paths + ast address locator + reachability + provenance guards),
+  r3_p1_protocol's frozen_shas()/frozen_raw_shas(), and (preserve) scripts/r3_pref_probe.py::validate
+  are reused BY IMPORT. The contract-02 text/raw shas are spelled NOWHERE (grep-asserted in tests).
+- DoD 1 — REFUSE-FIRST GATE. `python scripts/r3_3x_stage_probe02.py; echo EXIT=$?` -> "R3-3x GREEN:
+  the payload reaches contract 02 and the committed kernel is addressed at it." / EXIT=0. Wrote nothing.
+- DoD 2 — `python scripts/r3_3z_push_probe02.py rehearse` -> `REHEARSE: GREEN`, staged manifest sha
+  ff4ab834abce63437a56e7cc38a8a940994d60d7d458ef5f162b10a5ec20270c, wrote nothing (docs/evidence/r3/
+  unchanged). rehearse: (1) X.preflight clears every R3-3x provenance+reachability guard; (2) ast/parse
+  proves PROBE=1 selects the OBSERVE path in main() (dict `"trained": False`, a Return, no `_load_base`
+  / no `.train(` in that branch — both exist only after it) and the committed `PROBE = True   #
+  PROBE_FLAG_LINE` default, plus build_and_push.sh `PROBE="${PROBE:-1}"` and PROBE=1 -> PROBEFLAG=True;
+  (3) stages PREF=1 PROBE=1 PUSH=0 into a FRESH mkdtemp (never the shared .push) and asserts on the
+  STAGED bytes — 25 files, both contracts present at their SOURCE bytes, staged kernel addressed at
+  contract 02 (ast), `PROBE = True   # PROBE_FLAG_LINE` present and no `PROBE = False` line, PREF
+  presence check passed (staging rc==0); (4) the pull-back dir holds no probe_receipt_02_* and cannot
+  collide with probe_receipt_15388122.json (does not match the rule) or the R3-3g dir (sft/runs/
+  r3_pool_growth/, a different directory).
+- DoD 3 — `python scripts/r3_3z_push_probe02.py push` -> DEVIATION, DISCLOSED. The staging ran (kernel
+  baked PROBE=True, PINNED_MANIFEST_SHA=ff4ab834..) then the push FAILED LOUD at the Kaggle step: this
+  box has no `kaggle` CLI and a 0-byte ~/.kaggle/kaggle.json, so `kaggle datasets version` gave
+  `kaggle: command not found`, run_kaggle exited 127, build_and_push.sh exited 127, and push() re-raised
+  SystemExit(127) — writing NO receipt (correct: never write a receipt without a confirmed readback).
+  The tool behaves exactly as specified on missing/invalid credentials. The real push (and the T4 run +
+  pull + preserve) is therefore an OPERATOR step, rendered in HUMAN ACTION; the NO-OP / differing-sha
+  idempotence and the readback-gated receipt write are proven by tests instead (network faked).
+- DoD 4 — `uv run --frozen pytest -q` -> 1092 passed, 779 skipped (was 1070/779: +22 = the new test
+  file; skips FLAT, ZERO new skips). The 22: rehearse green over the real repo (writes nothing);
+  refusals (kernel address reversed to contract 01, PROBE semantics unlocatable / default flipped, PREF
+  staging rc!=0, destination collision); push NO-OP on equal manifest sha and REFUSE on a differing one,
+  receipt written only on a faked confirmed readback, fail-loud on push error / no readback; preserve
+  refuses on the R3-3r sha, a differing-bytes collision and non-JSON, and names the destination from the
+  sha of the bytes (property-checked); validate IMPORTED not reimplemented (ast); purity greps.
+- DoD 5 — `git diff --exit-code` over the eleven forbidden files (kernel, payload.py, the manifest,
+  build_and_push.sh, both contracts, r3_3x_stage_probe02.py, r3_3u_sat_rehearse.py, unit_gate.sh,
+  probe_receipt_15388122.json, contract_02_satisfiability_rehearsal_01.json) -> EMPTY.
+- DoD 6 — registries SIX / ELEVEN unmoved (check_state), kernel_r3_pref.py in NEITHER.
+- S4 — scripts/unit_gate.sh LEFT VERBATIM (twenty-first unit); no unit-specific gate command added.
+- Nothing probed, trained, licensed, pinned or pushed; both library fields still null in both
+  contracts; no GPU licensed; no P1-P4 number exists. The whole-suite container gate is verified by
+  report_back.py below.
