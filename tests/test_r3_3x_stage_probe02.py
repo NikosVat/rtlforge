@@ -46,13 +46,12 @@ def _expect_refusal(ctx):
 
 # --- the reachability finding (the real repo) ----------------------------------------------------
 
-def test_real_repo_refuses_at_reachability():
-    """The payload ships contract 01 only, so the committed kernel's contract 02 is unreachable. The
-    pre-flight clears every provenance guard first, then refuses here."""
-    msg = _expect_refusal(_real_ctx())
-    assert "cannot reach contract 02" in msg
-    assert X.CONTRACT_02_PAYLOAD_NAME in msg
-    assert "FOLLOW-UP" in msg
+def test_real_repo_now_reaches_contract_02():
+    """R3-3y shipped contract 02 into the payload (payload.py FILES + a manifest re-freeze), so the
+    D120 reachability gap this pre-flight surfaced is CLOSED: it clears every provenance guard and
+    now returns 0 over the real tree. (The refusal branch is still exercised synthetically below, so
+    the check remains live rather than a hardcoded verdict.)"""
+    assert X.preflight(_real_ctx()) == 0
 
 
 def test_the_kernel_really_is_addressed_at_contract_02():
@@ -146,10 +145,12 @@ def test_preflight_writes_nothing_and_leaves_mtimes(tmp_path):
     guarded = [ctx.contract_01, ctx.contract_02, ctx.kernel, ctx.probe_receipt,
                ctx.rehearsal_receipt, ctx.rehearsal_script, ctx.manifest]
     before = {p: p.stat().st_mtime_ns for p in guarded}
-    _expect_refusal(ctx)                       # the real (refusing) path
-    good = tmp_path / "payload_manifest.json"
-    good.write_text(json.dumps(_reachable_manifest(ctx)) + "\n", encoding="utf-8")
-    X.preflight(dataclasses.replace(ctx, manifest=good))   # the green path
+    X.preflight(ctx)                           # the real (now-green) path, R3-3y shipped contract 02
+    absent = tmp_path / "payload_manifest.json"
+    absent.write_text(json.dumps(
+        {"files": [{"src": "x", "dst": "r3_train_contract_01.json", "sha256": "d" * 64}]}) + "\n",
+        encoding="utf-8")
+    _expect_refusal(dataclasses.replace(ctx, manifest=absent))   # a synthetic refusing path
     assert {p: p.stat().st_mtime_ns for p in guarded} == before
     assert not (X.ROOT / "docs/evidence/r3/probe02_staging_rehearsal_01.json").exists()
 
@@ -212,6 +213,6 @@ def test_no_hyperparameter_value_is_typed():
 
 
 if __name__ == "__main__":
-    test_real_repo_refuses_at_reachability()
+    test_real_repo_now_reaches_contract_02()
     test_preflight_goes_green_on_a_reachable_payload(Path("."))
     print("r3_3x pre-flight: OK")

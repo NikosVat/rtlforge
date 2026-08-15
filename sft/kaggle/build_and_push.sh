@@ -292,12 +292,15 @@ elif [ "$PREF" = "1" ]; then
   assert_one_marker PROBE_FLAG_LINE
   sed -i -E "s/^PROBE = (True|False).*# PROBE_FLAG_LINE/PROBE = ${PROBEFLAG}   # PROBE_FLAG_LINE/" "$STAGE/$CODE_FILE"
   assert_readback PROBE_FLAG_LINE "PROBE = ${PROBEFLAG}   # PROBE_FLAG_LINE"
-  # The kernel opens these three BY NAME out of the payload — the frozen contract it executes and
-  # asserts by sha, the ADMITTED pair set it trains on, and the referent preds it reads the LEG_A id
-  # list off for the disjointness check. An absent file kills the run on the GPU, after the session
-  # is spent, so assert them in the ASSEMBLED payload (the SEGMENT precedent, three files not one).
-  for PREF_FILE in r3_train_contract_01.json pairs.union_None_pool_growth_01.jsonl \
-                   r3_baseline_preds.jsonl; do
+  # The kernel opens these BY NAME out of the payload — the frozen contract it EXECUTES and asserts
+  # by sha (r3_train_contract_02.json since the R3-3w retarget: read_contract reads THIS name and no
+  # other, so it is the address that MUST be reachable), contract 01 shipped ALONGSIDE it (the R3-3u
+  # positive control and the R3-3r recorded refusal, reproducible only from a loadable payload), the
+  # ADMITTED pair set it trains on, and the referent preds it reads the LEG_A id list off for the
+  # disjointness check. An absent file kills the run on the GPU, after the session is spent, so
+  # assert them in the ASSEMBLED payload (the SEGMENT precedent — four files now, both contracts).
+  for PREF_FILE in r3_train_contract_02.json r3_train_contract_01.json \
+                   pairs.union_None_pool_growth_01.jsonl r3_baseline_preds.jsonl; do
     [ -f "$OUT/$PREF_FILE" ] || {
       echo "[stage] PREF=1 needs ${PREF_FILE} in the assembled payload at $OUT — add it to" \
            "sft/kaggle/payload.py FILES and re-freeze the manifest (python sft/kaggle/payload.py" \

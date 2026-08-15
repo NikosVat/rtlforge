@@ -5482,3 +5482,63 @@ guards contract 01. So the payload cannot reach the contract the committed kerne
   pre-registration and let the pre-flight surface the gap. The DoD's `python scripts/... # exit 0`
   line is therefore NOT met: the pre-flight exits 2 BY DESIGN (the finding), which is the recorded
   result of this unit, not a failure.
+
+## 2026-08-15 — R3-3y SHIP CONTRACT 02 IN THE PUSHED PAYLOAD (close the R3-3x/D120 reachability gap)
+- WHAT CHANGED (one code unit, D121). Added `("docs/specs/r3_train_contract_02.json",
+  "r3_train_contract_02.json")` to sft/kaggle/payload.py FILES (adjacent to contract 01, obeying the
+  file's manual PREFERENCE-TRAINING grouping — no programmatic sort exists); re-froze the manifest;
+  and moved the PREF payload-presence check in sft/kaggle/build_and_push.sh (l.~299) to require
+  r3_train_contract_02.json (named as the kernel-read address) AND keep requiring contract 01.
+  Nothing probed, trained, licensed, pinned, or pushed; no GPU; PUSH stayed 0.
+- READ FIRST (never assumed). payload.py FILES is a manually-ordered `list[tuple[str,str]]`, no sort;
+  `freeze()` iterates it in order and writes a raw-byte sha256 per entry; `build()` hash-verifies
+  then assembles. contract_reachable in scripts/r3_3x_stage_probe02.py reads the MANIFEST (not FILES)
+  and requires a `dst=="r3_train_contract_02.json"` entry whose sha256 == frozen_raw_shas(contract02);
+  its GREEN path writes nothing (returns 0, prints). build_and_push.sh's PREF loop `exit 3`s on an
+  absent `$OUT/<name>`; PINNED_MANIFEST_SHA is computed at PUSH TIME over the freshly-staged
+  `$OUT/payload_manifest.json` (l.327), never a tracked literal. The kernel reads
+  r3_train_contract_02.json BY NAME (kernel_r3_pref.py:90) and asserts CONTRACT_TEXT_SHA256 b40db0a1..
+- S2 — FREEZE (twice). `python sft/kaggle/payload.py freeze` -> "froze 25 files" (was 24). Manifest
+  contract-02 entry sha256 = b40db0a1f5692e5a.. == sha256 of docs/specs/r3_train_contract_02.json on
+  disk. contract-01 entry byte-identical to HEAD (d7b48c46e1da..). Delta vs HEAD: added
+  ['r3_train_contract_02.json'], removed [] (5 insertions / 0 deletions). Second freeze byte-identical
+  (NO-OP); after `git add`, a third freeze left `git diff --exit-code sft/kaggle/payload_manifest.json`
+  EMPTY.
+- S3 — MANIFEST-SHA LITERALS. The old manifest raw sha (fb69b5518a04..) appears as a tracked literal
+  NOWHERE (`git grep`); PINNED_MANIFEST_SHA in kernel_r3_pref.py is `""`, a marker filled at push
+  time. Nothing to update.
+- S5 — EOL HAZARD. sft/kaggle/payload_manifest.json is NOT covered by a .gitattributes eol=lf line,
+  and its OWN sha is only ever computed at push time over freshly-staged bytes (build_and_push.sh:327)
+  — never sha-compared as a tracked literal; contract_reachable reads the JSON-parsed entry value,
+  which is EOL-agnostic. Per S5's own rule, ADDED NOTHING; .gitattributes and tests/test_eol_pins.py
+  unchanged. (contract 02 itself is already eol=lf pinned, .gitattributes:73.)
+- S6 — OFFLINE STAGING PROOF (PUSH=0). `PREF=1 PUSH=0 STAGE=<tmp> bash sft/kaggle/build_and_push.sh
+  --out <tmp>` reached `[push] SKIPPED (PUSH=0)` exit 0 (no kaggle called). On the STAGED bytes:
+  r3_train_contract_02.json present, sha256 == source (b40db0a1..); r3_train_contract_01.json present
+  and == source (d7b48c46..); the PREF presence loop passed (it did not exit 3). Staged into mkdtemp
+  dirs, NOT the shared bind-mounted .push (R3-3g/R3-3s race precedent).
+- S7 — RE-RAN THE R3-3x PRE-FLIGHT UNMODIFIED. `python scripts/r3_3x_stage_probe02.py; echo EXIT=$?`
+  -> "R3-3x GREEN: the payload reaches contract 02 and the committed kernel is addressed at it." /
+  EXIT=0. The D120 refusal is CLEARED. The GREEN path writes nothing (no artifact, no .push staging) —
+  disclosed and confirmed by reading the script; there is no result artifact to pin or suppress.
+- S8 — TESTS. NEW tests/test_r3_3y_payload_contract02.py (8 tests): FILES carries the exact pair via
+  module IMPORT (contract 01 still present); manifest entry sha == re-derived on-disk sha and re-freeze
+  is a NO-OP (proven by asserting the manifest is already in sync with the repo, without writing the
+  tracked file); the PREF check names BOTH contracts (grep of the shell source); reachability still
+  REFUSES without contract 02 via r3_3x's pure predicate BY IMPORT; no duplicate destination in FILES;
+  purity greps (no training library imported at module level in the test or in payload.py).
+- SIBLING MIRRORS (disclosed, necessary — the finding R3-3x recorded is now resolved). Two tests in
+  tests/test_r3_3x_stage_probe02.py that asserted the real-repo REFUSAL were flipped to the now-GREEN
+  reality: test_real_repo_refuses_at_reachability -> test_real_repo_now_reaches_contract_02 (asserts
+  preflight==0); test_preflight_writes_nothing_and_leaves_mtimes now runs the real GREEN path plus a
+  SYNTHETIC refusing path (a manifest lacking contract 02), so both branches and the mtime/no-write
+  guarantee stay covered; the __main__ self-check follows. scripts/r3_3x_stage_probe02.py itself is
+  byte-untouched. test_r3_pref_kernel.py needed no edit (PREF_PAYLOAD_DSTS is used in per-element /
+  subset checks, which an addition keeps green).
+- GATES. `uv run --frozen pytest -q` -> 1070 passed, 779 skipped (was 1062/779; +8 = the new file's
+  8 tests). Skips FLAT at 779, ZERO new skips. Guard-set `git diff --exit-code` (kernel_r3_pref.py,
+  both contracts, scripts/r3_3u_sat_rehearse.py, both receipts, scripts/unit_gate.sh) EMPTY.
+  check_state.py -> STATE OK; registries SIX / ELEVEN unmoved; kernel_r3_pref.py in NEITHER;
+  scripts/unit_gate.sh VERBATIM (twentieth unit). st_mtime_ns of both contracts unchanged across the
+  unit (never written; freeze only reads them). The whole-suite container gate is verified by
+  report_back.py below.

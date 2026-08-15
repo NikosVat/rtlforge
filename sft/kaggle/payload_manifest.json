@@ -42,6 +42,11 @@
       "sha256": "d7b48c46e1da439d59ea52b4c0e77a764546a0b8151adb87058da37ef9dbac38"
     },
     {
+      "src": "docs/specs/r3_train_contract_02.json",
+      "dst": "r3_train_contract_02.json",
+      "sha256": "b40db0a1f5692e5ab9c153260ab3839aa8a3495601f7d0193169a9cb3237c78e"
+    },
+    {
       "src": "sft/runs/r3_pairs/pairs.union_None_pool_growth_01.jsonl",
       "dst": "pairs.union_None_pool_growth_01.jsonl",
       "sha256": "6fb32f3720e60274758f24b352f0000c5e1b2820f2e344c18fe5311e5e13294c"

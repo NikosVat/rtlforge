@@ -57,6 +57,13 @@ FILES: list[tuple[str, str]] = [
     # exactly as scripts/r3_cand_overlap.eval_ids reads them — a hardcoded id list would be a second
     # declaration of the eval split that can drift from the artifact P1-P4 actually scores.
     ("docs/specs/r3_train_contract_01.json", "r3_train_contract_01.json"),
+    # R3-3y: contract 02 is the address the RETARGETED kernel_r3_pref reads BY NAME (D119) —
+    # read_contract opens r3_train_contract_02.json and asserts its text sha before any weight loads.
+    # It ships ALONGSIDE contract 01, never instead of it: contract 01 stays the R3-3u positive
+    # control and the R3-3r receipt's recorded refusal, both reproducible only from a payload the
+    # kernel could load. The retarget moved the kernel but not the payload — R3-3x/D120 refused on
+    # exactly this gap; this line closes it.
+    ("docs/specs/r3_train_contract_02.json", "r3_train_contract_02.json"),
     ("sft/runs/r3_pairs/pairs.union_None_pool_growth_01.jsonl",
      "pairs.union_None_pool_growth_01.jsonl"),
     ("sft/data/r3_baseline_preds.jsonl", "r3_baseline_preds.jsonl"),
